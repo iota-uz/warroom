@@ -1,4 +1,4 @@
-# GoReleaser config for warroom — GitHub Releases + Homebrew tap
+# GoReleaser config for warroom — GitHub Releases + curl|bash install
 # https://goreleaser.com
 version: 2
 
@@ -17,6 +17,10 @@ builds:
     ldflags:
       - -s -w
 
+# macOS: single universal binary (arm64 + amd64) per release
+universal_binaries:
+  - replace: true
+
 archives:
   - id: warroom
     format: tar.gz
@@ -33,17 +37,3 @@ release:
     owner: iota-uz
     name: warroom2
   draft: false
-
-# Homebrew cask (v2; brews/formulas are deprecated since v2.10)
-# For CI: add secret HOMEBREW_TAP_TOKEN and set skip_upload: false to publish to the tap.
-homebrew_casks:
-  - repository:
-      owner: iota-uz
-      name: homebrew-warroom
-    name: warroom
-    homepage: "https://github.com/iota-uz/warroom2"
-    description: "6-model strategy debate TUI — multi-LLM debate with OpenRouter"
-    license: "MIT"
-    install: |
-      bin.install "warroom" => "warroom"
-    skip_upload: true

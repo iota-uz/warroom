@@ -4,17 +4,17 @@ Automated multi-LLM strategy debate system. 6 frontier models argue through 6 st
 
 ## Install
 
-**Homebrew (macOS, one command):**
+**One-line install (macOS & Linux):**
 
 ```bash
-brew install iota-uz/warroom/warroom
+curl -fsSL https://raw.githubusercontent.com/iota-uz/warroom2/main/install.sh | bash
 ```
 
-*(Requires the [Homebrew tap](https://github.com/iota-uz/homebrew-warroom) to be set up. After the first release, tap the repo once: `brew tap iota-uz/warroom` then install as above.)*
+Installs the latest release to `/usr/local/bin/warroom` (override with `INSTALL_PATH=/path/to/bin curl -fsSL ...`). Uses SHA256 checksums from the release.
 
-**Download a binary (macOS & Linux):**
+**Download a binary manually:**
 
-Go to [Releases](https://github.com/iota-uz/warroom2/releases), pick the latest version and the archive for your OS/arch (e.g. `warroom_Darwin_arm64_v1.0.0.tar.gz` for Apple Silicon). Unpack and put `warroom` in your `PATH`.
+Go to [Releases](https://github.com/iota-uz/warroom2/releases), pick the latest version and the archive for your OS (e.g. `warroom_Darwin_all_*` for macOS universal, `warroom_Linux_amd64_*` or `warroom_Linux_arm64_*` for Linux). Unpack and put `warroom` in your `PATH`.
 
 **From source (with [just](https://github.com/casey/just)):**
 
@@ -153,9 +153,7 @@ git tag v1.0.0
 git push --tags
 ```
 
-CI installs [just](https://github.com/casey/just) and runs `just release`, which publishes the GitHub Release with binaries for Linux and macOS (amd64 and arm64).
-
-To publish the Homebrew formula to the tap from CI: create the repo `iota-uz/homebrew-warroom`, set `skip_upload: false` under `homebrew:` in `.goreleaser.yaml`, add a repo-scoped PAT as `HOMEBREW_TAP_TOKEN`, and in the workflow set `GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}` so the job can push to both repos.
+CI installs [just](https://github.com/casey/just) and runs `just release`, which publishes the GitHub Release with binaries for Linux (amd64, arm64) and macOS (universal binary). The `install.sh` script in the repo root is used for the one-line install (`curl -fsSL ... | bash`).
 
 ## Requirements
 
