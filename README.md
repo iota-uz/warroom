@@ -28,44 +28,40 @@ Or without just: `go install github.com/iota-uz/warroom2/cmd/warroom@latest`. En
 ## Quick Start
 
 ```bash
-export OPENROUTER_API_KEY="sk-or-..."
-warroom "Your topic"
+warroom
 warroom --topic-file path/to/brief.txt
 warroom --resume latest
 ```
 
-On launch, Opus interviews you to build a detailed brief (3-10 back-and-forth questions about your situation, constraints, resources). Once Opus has enough context, it locks the brief and the 6-round debate begins automatically.
+If `OPENROUTER_API_KEY` is not set, the TUI will prompt you once and store it in your system keychain (macOS Keychain). You then enter your mission or topic in the TUI. Opus uses that to build a detailed brief (or you can skip discovery with `--no-discovery` and use the topic as-is). Once the brief is locked, the 6-round debate begins automatically.
 
 The whole run takes ~2 hours and costs $5-10 on OpenRouter.
 
 ## CLI Parameters
 
 ```
-./warroom [OPTIONS] [TOPIC]
+./warroom [OPTIONS]
 ```
+
+The topic or mission is always entered in the TUI (or loaded from a file). There is no topic CLI argument.
 
 | Parameter | Description |
 |-----------|-------------|
-| `TOPIC` | Free-text topic (positional). Opus will interview you to expand it into a full brief. |
-| `--topic "..."` | Same as positional topic, explicit flag form. |
-| `--topic-file path` | Load the full debate brief from a text file. Skips the Opus interview entirely. |
-| `--no-discovery` | Skip the Opus interview. Uses the topic string as-is. |
+| `--topic-file path` | Load the full debate brief from a text file. Skips the topic prompt and Opus interview. |
+| `--no-discovery` | After you enter the topic in the TUI, use it as-is and skip the Opus interview. |
 | `--resume SESSION` | Resume a crashed/interrupted session. Pass the session folder name (e.g. `20260208_214722`) or `latest`. |
 
 ### Examples
 
 ```bash
-# Interactive — Opus interviews you
+# Interactive — enter topic in TUI, then Opus builds the brief
 ./warroom
 
-# One-liner topic — Opus still interviews for details
-./warroom "How to get our first 10 enterprise customers"
-
-# Pre-written brief from file — no interview
+# Pre-written brief from file — no topic prompt, no interview
 ./warroom --topic-file briefs/eai_situation.txt
 
-# Quick run — topic used as-is, no Opus interview
-./warroom --topic "Should we raise a seed round?" --no-discovery
+# Enter topic in TUI, then use as-is (no Opus interview)
+./warroom --no-discovery
 
 # Resume a crashed session
 ./warroom --resume latest

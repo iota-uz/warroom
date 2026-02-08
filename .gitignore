@@ -1,5 +1,5 @@
-# Binaries
-warroom
+# Binaries (binary at repo root only; cmd/warroom is source)
+/warroom
 *.exe
 *.exe~
 *.dll
