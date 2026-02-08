@@ -1,6 +1,4 @@
-# War Room — Agent guide
-
-Canonical instructions for AI agents (single source of truth). **agent-guide.md** is the canonical file; **AGENTS.md** and **CLAUDE.md** symlink to it.
+# War Room — Instructions for coding agents
 
 ## What this project is
 
