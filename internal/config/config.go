@@ -1,6 +1,10 @@
 package config
 
-import "os"
+import (
+	"os"
+
+	"github.com/iota-uz/warroom2/internal/keychain"
+)
 
 var Models = map[string]string{
 	"deepseek": "deepseek/deepseek-v3.2",
@@ -83,6 +87,13 @@ const Reset = "\033[0m"
 const Bold = "\033[1m"
 const Dim = "\033[2m"
 
-func APIKey() string { return os.Getenv("OPENROUTER_API_KEY") }
+// APIKey returns the OpenRouter API key from OPENROUTER_API_KEY env first,
+// then from the system keyring (macOS Keychain) if not set.
+func APIKey() string {
+	if k := os.Getenv("OPENROUTER_API_KEY"); k != "" {
+		return k
+	}
+	return keychain.GetOpenRouterAPIKey()
+}
 
 func HasNativeSearch(modelID string) bool { return NativeSearchProviders[modelID] }
