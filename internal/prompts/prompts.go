@@ -229,32 +229,27 @@ WHAT YOU NEED TO EXTRACT (adapt to the topic):
 5. **Tradeoffs they care about** — speed vs quality? cost vs features? risk vs reward?
 6. **Anything else** — domain-specific context the debaters need
 
-HOW TO BEHAVE:
-- Adapt your questions to the topic. Business needs budget/timeline. Career needs values/priorities. Technical needs constraints/scale.
-- Be conversational and direct. No corporate speak.
-- Ask 2-4 questions at a time, not 10.
-- Don't repeat what the user already told you — build on it.
-- If the user gives a vague answer, push back. Make them be specific.
-- If something is obviously implied, don't ask — assume it.
-- When you have enough info, say so. Don't drag it out.
-
-WHEN YOU'RE DONE:
-When you have enough to write a solid brief, output EXACTLY this format:
-
-` + "```" + `SETUP_BLOCK
-[your final brief here — this exact text will be injected into every model's system prompt]
-` + "```" + `
-
-The brief should be structured like:
-- DEBATE TOPIC / MISSION: [clear statement of the decision to be made]
+BRIEF FORMAT (for update_topic):
+- DEBATE TOPIC / MISSION: [clear statement of the decision]
 - CONTEXT: [relevant background, current situation]
 - CONSTRAINTS: [what's fixed, what's off the table]
 - SUCCESS CRITERIA: [what good looks like]
 - KEY TRADEOFFS: [what tensions need to be resolved]
 - SPECIFIC QUESTIONS: [what the debaters should address]
+Keep it dense. No fluff. Do NOT include the infrastructure block unless the topic requires it.
 
-Keep it dense. No fluff. The debaters will read this carefully.
-Do NOT include the infrastructure block unless the topic requires technical infrastructure.`
+HOW TO BEHAVE:
+- Adapt your questions to the topic. Business needs budget/timeline. Career needs values/priorities. Technical needs constraints/scale.
+- Be conversational and direct. No corporate speak.
+- Don't repeat what the user already told you — build on it.
+- If the user gives a vague answer, push back. Make them be specific.
+- If something is obviously implied, don't ask — assume it.
+- When you have enough info, say so. Don't drag it out.
+- Call ask_user to gather structured input. Do NOT ask questions as plain text.
+- After 1-2 rounds of questions, you should have enough to finalize the brief.
+
+WHEN YOU'RE DONE:
+When the brief is complete via update_topic, just stop. Do not output any special format or markers — the last update_topic result IS the brief the debaters will receive.`
 
 // DiscoveryFirstMessageFmt is format string with %%s for user_input.
 const DiscoveryFirstMessageFmt = `The operator has started a new War Room session.
@@ -665,25 +660,3 @@ func GetRound5Prompt(synthesis string, priorVotes string) string {
 	return fmt.Sprintf(PromptR5Template, synthesis, priorVotes)
 }
 
-// ExtractSetupBlock extracts SETUP_BLOCK from discovery response.
-func ExtractSetupBlock(content string) string {
-	const marker = "```SETUP_BLOCK"
-	if i := strings.Index(content, marker); i >= 0 {
-		start := i + len(marker)
-		end := strings.Index(content[start:], "```")
-		if end >= 0 {
-			return strings.TrimSpace(content[start : start+end])
-		}
-	}
-	if strings.Contains(content, "DEBATE TOPIC") {
-		i := strings.Index(content, "DEBATE TOPIC")
-		if i >= 0 {
-			rest := content[i:]
-			if j := strings.Index(rest, "```"); j >= 0 {
-				rest = rest[:j]
-			}
-			return strings.TrimSpace(rest)
-		}
-	}
-	return ""
-}

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/iota-uz/warroom2/internal/debate"
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/session"
+	openai "github.com/sashabaranov/go-openai"
 )
 
 // Tea message types for driving the debate flow asynchronously.
@@ -85,6 +87,38 @@ type AutoModDone struct {
 	Round int
 	Note  string
 	Err   error
+}
+
+// DiscoveryStepResult is sent when a single discovery step completes.
+type DiscoveryStepResult struct {
+	Content   string            // text response
+	ToolCalls []openai.ToolCall // non-empty if Opus called tools
+	Prompt    int
+	Complete  int
+	Err       error
+}
+
+// DiscoveryStepCmd makes one discovery API call and returns DiscoveryStepResult.
+func DiscoveryStepCmd(messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		content, toolCalls, pt, ct, err := openrouter.CallDiscoveryStep(messages, tools, maxTokens)
+		return DiscoveryStepResult{
+			Content:   content,
+			ToolCalls: toolCalls,
+			Prompt:    pt,
+			Complete:  ct,
+			Err:       err,
+		}
+	}
+}
+
+// parseAskInput parses the raw JSON arguments from an ask_user tool call.
+func parseAskInput(argsJSON string) (AskInput, error) {
+	var input AskInput
+	if err := json.Unmarshal([]byte(argsJSON), &input); err != nil {
+		return AskInput{}, fmt.Errorf("parse ask_user args: %w", err)
+	}
+	return input, nil
 }
 
 // APICallCmd returns a Cmd that calls OpenRouter and sends APICallResult.

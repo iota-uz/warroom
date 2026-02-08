@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/prompts"
 	"github.com/iota-uz/warroom2/internal/session"
+	openai "github.com/sashabaranov/go-openai"
 )
 
 const (
@@ -23,12 +25,15 @@ const (
 	phaseAPIKeySetup  = "api_key_setup"
 	phaseTopicInput   = "topic_input"
 	phaseDiscovery    = "discovery"
+	phaseAskUser      = "ask_user"
 	phaseSmokeTest    = "smoke_test"
 	phaseRound        = "round"
 	phaseRoundSummary = "round_summary"
 	phaseRoundAutoMod = "round_automod"
 	phaseComplete     = "complete"
 	phaseError        = "error"
+
+	maxDiscoveryTurns = 5
 )
 
 type Model struct {
@@ -59,6 +64,14 @@ type Model struct {
 	APIKeyInput *textinput.Model
 	// TopicInput is used when Phase == phaseTopicInput to collect the mission/topic.
 	TopicInput *textinput.Model
+
+	// Discovery multi-turn state
+	DiscoveryMessages []openrouter.DiscoveryMessage // accumulated conversation
+	DiscoveryTurns    int                           // counter, cap at maxDiscoveryTurns
+	DiscoveryPending    []openai.ToolCall          // all tool calls from current step
+	DiscoveryResults    map[string]string         // tool call ID → result (collected incrementally)
+	DiscoveryAskToolID  string                    // tool call ID for the active ask_user (if any)
+	AskUser             *AskModel                 // active AskUserQuestion component
 }
 
 func NewModel(opts ModelOpts) Model {
@@ -160,11 +173,124 @@ func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
 	}
 	sys := discoverySystemPrompt()
 	firstMsg := prompts.BuildDiscoveryFirstMessage(userContent)
-	msgs := []openrouter.Message{
-		{Role: "system", Content: sys},
-		{Role: "user", Content: firstMsg},
+	m.DiscoveryMessages = openrouter.NewDiscoveryMessages(sys, firstMsg)
+	m.DiscoveryTurns = 0
+	return DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+}
+
+// finishDiscovery processes implicit termination (no tool calls).
+// If update_topic was already called, m.Topic is set — use it.
+// Otherwise fall back to the raw text content.
+func (m *Model) finishDiscovery(content string) tea.Cmd {
+	if m.Topic == "" {
+		m.Topic = strings.TrimSpace(content)
 	}
-	return APICallCmd("opus", msgs, 2000)
+	m.log("Brief locked. Starting debate.")
+	if err := m.ensureSessionDir(); err != nil {
+		m.Phase = phaseError
+		m.Err = err
+		return nil
+	}
+	m.Phase = phaseSmokeTest
+	m.StatusLine = "Running smoke test..."
+	return m.smokeTestCmd()
+}
+
+// dispatchDiscoveryTools iterates over DiscoveryPending and dispatches each tool.
+// Sync tools get their result stored immediately. Async tools (ask_user) start
+// a TUI sub-component; their result arrives later via a message.
+// Returns a tea.Cmd for the first async tool encountered (or nil if all sync).
+func (m *Model) dispatchDiscoveryTools() tea.Cmd {
+	var asyncCmd tea.Cmd
+	for _, tc := range m.DiscoveryPending {
+		switch tc.Function.Name {
+		case "ask_user":
+			askInput, err := parseAskInput(tc.Function.Arguments)
+			if err != nil {
+				m.log("Failed to parse ask_user: " + err.Error())
+				m.DiscoveryResults[tc.ID] = "Error parsing ask_user arguments: " + err.Error()
+				continue
+			}
+			askModel := NewAskModel(askInput)
+			m.AskUser = &askModel
+			m.DiscoveryAskToolID = tc.ID
+			m.Phase = phaseAskUser
+			m.StatusLine = "Opus has questions for you..."
+			m.log(fmt.Sprintf("Opus asked %d question(s) (turn %d/%d)", len(askInput.Questions), m.DiscoveryTurns+1, maxDiscoveryTurns))
+			asyncCmd = m.AskUser.Init()
+		case "update_topic":
+			m.DiscoveryResults[tc.ID] = m.executeUpdateTopic(tc.Function.Arguments)
+		default:
+			m.DiscoveryResults[tc.ID] = "Tool not supported during discovery: " + tc.Function.Name
+		}
+	}
+	return asyncCmd
+}
+
+// executeUpdateTopic applies an update_topic tool call to m.Topic.
+// Returns the tool result string for the LLM.
+func (m *Model) executeUpdateTopic(argsJSON string) string {
+	var args struct {
+		OldText string `json:"old_text"`
+		NewText string `json:"new_text"`
+	}
+	if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
+		return "Error parsing update_topic arguments: " + err.Error()
+	}
+	if args.OldText == "" {
+		// Full overwrite
+		m.Topic = args.NewText
+		m.log("Topic set (" + fmt.Sprintf("%d", len(args.NewText)) + " chars)")
+		return "Topic updated successfully."
+	}
+	// Find-and-replace
+	if !strings.Contains(m.Topic, args.OldText) {
+		return "old_text not found in current brief. Current brief:\n\n" + m.Topic
+	}
+	m.Topic = strings.Replace(m.Topic, args.OldText, args.NewText, 1)
+	m.log("Topic edited (" + fmt.Sprintf("%d", len(m.Topic)) + " chars)")
+	return "Topic updated successfully."
+}
+
+// allDiscoveryResultsReady returns true when every pending tool call has a result.
+func (m *Model) allDiscoveryResultsReady() bool {
+	for _, tc := range m.DiscoveryPending {
+		if _, ok := m.DiscoveryResults[tc.ID]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// continueDiscoveryLoop appends all tool results to the conversation,
+// cleans up pending state, increments the turn counter, and either
+// continues the loop or forces finalization if the turn cap is reached.
+func (m *Model) continueDiscoveryLoop() tea.Cmd {
+	m.DiscoveryMessages = openrouter.AppendToolResult(
+		m.DiscoveryMessages,
+		"", // assistant content alongside tool calls (usually empty)
+		m.DiscoveryPending,
+		m.DiscoveryResults,
+	)
+
+	m.DiscoveryPending = nil
+	m.DiscoveryResults = nil
+	m.DiscoveryTurns++
+
+	if m.DiscoveryTurns >= maxDiscoveryTurns {
+		m.log("Discovery turn cap reached. Finalizing brief...")
+		m.DiscoveryMessages = append(m.DiscoveryMessages, openrouter.DiscoveryMessage{
+			Role:    "user",
+			Content: "You've gathered enough information. Call update_topic now with the final debate brief, then stop.",
+		})
+		m.Phase = phaseDiscovery
+		m.StatusLine = "Opus finalizing brief..."
+		return DiscoveryStepCmd(m.DiscoveryMessages, nil, 3000)
+	}
+
+	m.Phase = phaseDiscovery
+	m.StatusLine = "Opus thinking..."
+	return DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
 }
 
 func (m *Model) smokeTestCmd() tea.Cmd {
@@ -216,11 +342,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.startPhase()
 
 	case tea.KeyMsg:
-		if msg.String() == "ctrl+c" || msg.String() == "q" {
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+		if msg.String() == "q" && m.Phase != phaseAskUser && m.Phase != phaseAPIKeySetup && m.Phase != phaseTopicInput {
 			return m, tea.Quit
 		}
 		if m.Phase == phaseComplete {
 			return m, tea.Quit
+		}
+		// Delegate to AskModel during phaseAskUser
+		if m.Phase == phaseAskUser && m.AskUser != nil {
+			updated, cmd := m.AskUser.Update(msg)
+			m.AskUser = &updated
+			return m, cmd
 		}
 		if m.Phase == phaseAPIKeySetup && m.APIKeyInput != nil {
 			switch msg.String() {
@@ -270,7 +405,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.smokeTestCmd()
 				}
 				m.Phase = phaseDiscovery
-				m.StatusLine = "Opus building brief..."
+				m.StatusLine = "Opus interviewing..."
 				return m, m.discoveryStartCmd(m.Topic)
 			}
 			var cmd tea.Cmd
@@ -329,30 +464,44 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.StatusLine = "Running smoke test..."
 		return m, m.smokeTestCmd()
 
-	case APICallResult:
+	case DiscoveryStepResult:
 		if msg.Err != nil {
 			m.Phase = phaseError
 			m.Err = msg.Err
-			m.log("API error: " + msg.Err.Error())
+			m.log("Discovery error: " + msg.Err.Error())
 			return m, nil
 		}
 		m.Cost.Record(msg.Prompt, msg.Complete)
-		if m.CostDetail != nil && (m.Phase == phaseRound || m.Phase == phaseDiscovery) {
-			rn := m.CurrentRound
-			if m.Phase == phaseDiscovery {
-				rn = 0
-			}
-			m.CostDetail.Record(rn, msg.ModelKey, msg.Prompt, msg.Complete)
+		if m.CostDetail != nil {
+			m.CostDetail.Record(0, "opus", msg.Prompt, msg.Complete)
 		}
-		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(msg.Content)))
 
-		switch m.Phase {
-		case phaseDiscovery:
-			m.Topic = prompts.ExtractSetupBlock(msg.Content)
-			if m.Topic == "" {
-				m.Topic = strings.TrimSpace(msg.Content)
+		if len(msg.ToolCalls) > 0 {
+			m.DiscoveryPending = msg.ToolCalls
+			m.DiscoveryResults = make(map[string]string)
+			cmd := m.dispatchDiscoveryTools()
+			if m.allDiscoveryResultsReady() {
+				return m, m.continueDiscoveryLoop()
 			}
-			m.log("Brief locked. Starting debate.")
+			return m, cmd
+		}
+
+		// No tool calls — implicit termination
+		return m, m.finishDiscovery(msg.Content)
+
+	case AskUserDoneMsg:
+		if msg.Output.Cancelled {
+			m.log("Discovery cancelled by user.")
+			m.AskUser = nil
+			m.DiscoveryPending = nil
+			m.DiscoveryResults = nil
+			m.DiscoveryAskToolID = ""
+			m.Phase = phaseDiscovery
+			m.StatusLine = "Discovery cancelled. Using topic as-is."
+			if m.Topic == "" {
+				m.Topic = prompts.DefaultTopic
+			}
+			m.log("Brief locked (fallback). Starting debate.")
 			if err := m.ensureSessionDir(); err != nil {
 				m.Phase = phaseError
 				m.Err = err
@@ -361,7 +510,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Phase = phaseSmokeTest
 			m.StatusLine = "Running smoke test..."
 			return m, m.smokeTestCmd()
+		}
 
+		// Store result for the ask_user tool call
+		answerText := FormatAnswers(m.AskUser.Input(), msg.Output)
+		m.log("User answered: " + trunc(answerText, 80))
+		m.DiscoveryResults[m.DiscoveryAskToolID] = answerText
+		m.AskUser = nil
+		m.DiscoveryAskToolID = ""
+
+		if m.allDiscoveryResultsReady() {
+			return m, m.continueDiscoveryLoop()
+		}
+		// Still waiting for other async tools (future extension)
+		return m, nil
+
+	case APICallResult:
+		if msg.Err != nil {
+			m.Phase = phaseError
+			m.Err = msg.Err
+			m.log("API error: " + msg.Err.Error())
+			return m, nil
+		}
+		m.Cost.Record(msg.Prompt, msg.Complete)
+		if m.CostDetail != nil && m.Phase == phaseRound {
+			m.CostDetail.Record(m.CurrentRound, msg.ModelKey, msg.Prompt, msg.Complete)
+		}
+		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(msg.Content)))
+
+		switch m.Phase {
 		case phaseSmokeTest:
 			m.log("Smoke test OK.")
 			// Write topic and assign anonymizer
@@ -496,6 +673,10 @@ func (m Model) View() string {
 		b.WriteString("\n\n")
 		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  Press Enter to start. q or ctrl+c to quit."))
 		b.WriteString("\n")
+		return b.String()
+	}
+	if m.Phase == phaseAskUser && m.AskUser != nil {
+		b.WriteString(m.AskUser.View())
 		return b.String()
 	}
 

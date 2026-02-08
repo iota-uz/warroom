@@ -18,7 +18,7 @@
 
 - **Go:** Module `github.com/iota-uz/warroom2`. Go 1.25+. Build/run via **just** (`just build`, `just test`, `just release`).
 - **Lint fixes:** When addressing golangci-lint (or other linter) issues, apply **canonical fixes**—fix the underlying cause and improve the code. Do not patch symptoms (e.g. avoid adding `//nolint` or minimal tweaks that only silence the linter). Prefer proper error handling, clearer control flow, and idiomatic Go.
-- **Prompts:** Single source of truth is `internal/prompts/prompts.go`. Keep wording in sync with any external spec (e.g. original Python prompts).
+- **Prompts:** Single source of truth is `internal/prompts/prompts.go`. Keep wording in sync with any external spec (e.g. original Python prompts). **Do NOT list available tools in system prompts** — the OpenAI/OpenRouter API automatically injects tool schemas when tools are registered. System prompts should only contain *usage guidelines* for tools (how to use them, constraints, formatting), not their names, descriptions, or parameter schemas.
 - **OpenRouter:** Use the shared client (BaseURL + auth/referer headers). No raw `net/http` calls to the API.
 - **Session paths:** Default base is `./sessions` or `$WARROOM_DIR`; each run gets a timestamped subdir.
 
