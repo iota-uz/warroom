@@ -1,1 +1,1 @@
-agent-guide.md
+CLAUDE.md

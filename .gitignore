@@ -1,21 +1,32 @@
-# Sessions — contain debate outputs, API keys may be in env
+# Binaries
+warroom
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# GoReleaser / release output
+dist/
+
+# Go test and coverage
+*.test
+*.out
+coverage.html
+coverage.txt
+
+# Go workspace (go.work)
+go.work
+go.work.sum
+
+# Sessions — debate outputs, may reference env
 sessions/
 analysis/
 
-# Python
-.venv/
-__pycache__/
-*.pyc
-*.pyo
-*.egg-info/
-.eggs/
-dist/
-build/
-*.egg
-
-# Environment / secrets
+# Environment and secrets
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 credentials*
@@ -28,10 +39,11 @@ Thumbs.db
 *.swo
 *~
 
-# IDE
+# IDE and editors
 .vscode/
 .idea/
 *.code-workspace
+*.sublime-*
 
-# Old verdict snapshots
+# Misc
 VERDICT_*.md
