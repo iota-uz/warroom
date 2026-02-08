@@ -135,8 +135,8 @@ func CallWithTools(
 				result = "Error: " + execErr.Error()
 			}
 			msgs = append(msgs, openai.ChatCompletionMessage{
-				Role:      openai.ChatMessageRoleTool,
-				Content:   result,
+				Role:       openai.ChatMessageRoleTool,
+				Content:    result,
 				ToolCallID: tc.ID,
 			})
 		}
@@ -149,14 +149,14 @@ func CallWithTools(
 var VoteSchema = map[string]interface{}{
 	"type": "object",
 	"properties": map[string]interface{}{
-		"vote":                 map[string]interface{}{"type": "string", "enum": []string{"YES", "NO"}},
+		"vote":                map[string]interface{}{"type": "string", "enum": []string{"YES", "NO"}},
 		"confidence":          map[string]interface{}{"type": "integer", "description": "0-100"},
 		"reasoning":           map[string]interface{}{"type": "string"},
 		"top_concern":         map[string]interface{}{"type": "string"},
 		"roi_range":           map[string]interface{}{"type": "string"},
 		"message_to_operator": map[string]interface{}{"type": "string"},
 	},
-	"required": []string{"vote", "confidence", "reasoning", "top_concern", "roi_range", "message_to_operator"},
+	"required":             []string{"vote", "confidence", "reasoning", "top_concern", "roi_range", "message_to_operator"},
 	"additionalProperties": false,
 }
 

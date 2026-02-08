@@ -378,4 +378,3 @@ func trunc(s string, n int) string {
 	}
 	return s[:n] + "..."
 }
-

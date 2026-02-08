@@ -11,7 +11,7 @@ type ToolDefinition struct {
 type ToolFunction struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
-	Parameters  json.RawMessage  `json:"parameters,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
 }
 
 // DebateTools are the tools debate models get (with warroom_search).

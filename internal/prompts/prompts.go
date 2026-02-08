@@ -7,13 +7,13 @@ import (
 
 // ─── Configurable limits (match Python) ──────────────────────────────────────
 const (
-	MaxMemoryChars            = 500
-	MaxResearchDossierChars   = 3000
-	MaxRoundSummaryInput      = 30000
-	MaxAutoModInput           = 25000
-	MaxSummarizerInput        = 20000
-	MaxTargetedContextChars   = 3000
-	MaxPriorRoundChars        = 2500
+	MaxMemoryChars          = 500
+	MaxResearchDossierChars = 3000
+	MaxRoundSummaryInput    = 30000
+	MaxAutoModInput         = 25000
+	MaxSummarizerInput      = 20000
+	MaxTargetedContextChars = 3000
+	MaxPriorRoundChars      = 2500
 )
 
 // ─── The Setup (injected into every system prompt) ─────────────

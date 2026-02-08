@@ -16,9 +16,9 @@ type Usage struct {
 
 // CostTracker tracks per-round, per-model usage and generates cost report.
 type CostTracker struct {
-	mu              sync.Mutex
-	Usage           map[int]map[string]Usage // round -> modelKey -> usage
-	ToolCallsCount  int
+	mu             sync.Mutex
+	Usage          map[int]map[string]Usage // round -> modelKey -> usage
+	ToolCallsCount int
 }
 
 func NewCostTracker() *CostTracker {

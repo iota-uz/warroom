@@ -21,6 +21,10 @@ test:
 vet:
   go vet ./...
 
+# Run golangci-lint (install with: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest)
+lint:
+  golangci-lint run ./...
+
 # Tidy and download dependencies
 deps:
   go mod tidy

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/iota-uz/warroom2/internal/config"
 	"github.com/iota-uz/warroom2/internal/debate"
@@ -19,16 +19,16 @@ import (
 )
 
 const (
-	phaseInit          = "init"
-	phaseAPIKeySetup   = "api_key_setup"
-	phaseTopicInput    = "topic_input"
-	phaseDiscovery     = "discovery"
-	phaseSmokeTest     = "smoke_test"
-	phaseRound         = "round"
-	phaseRoundSummary  = "round_summary"
-	phaseRoundAutoMod  = "round_automod"
-	phaseComplete      = "complete"
-	phaseError         = "error"
+	phaseInit         = "init"
+	phaseAPIKeySetup  = "api_key_setup"
+	phaseTopicInput   = "topic_input"
+	phaseDiscovery    = "discovery"
+	phaseSmokeTest    = "smoke_test"
+	phaseRound        = "round"
+	phaseRoundSummary = "round_summary"
+	phaseRoundAutoMod = "round_automod"
+	phaseComplete     = "complete"
+	phaseError        = "error"
 )
 
 type Model struct {
@@ -51,9 +51,9 @@ type Model struct {
 	Anon       *debate.Anonymizer
 	Executor   *debate.Executor
 
-	NoDiscovery    bool
-	TopicFilePath  string
-	ResumeSession  string
+	NoDiscovery   bool
+	TopicFilePath string
+	ResumeSession string
 
 	// APIKeyInput is used when Phase == phaseAPIKeySetup to collect the key.
 	APIKeyInput *textinput.Model
@@ -71,16 +71,16 @@ func NewModel(opts ModelOpts) Model {
 		Phase:          phaseInit,
 		RoundResults:   make(map[int]map[string]string),
 		RoundSummaries: make(map[int]string),
-		LogLines:        nil,
-		StatusLine:      "Starting...",
-		Cost:            cost,
-		CostDetail:      costDetail,
-		KB:              kb,
-		Anon:            anon,
-		Executor:        exec,
-		NoDiscovery:     opts.NoDiscovery,
-		TopicFilePath:   opts.TopicFile,
-		ResumeSession:   opts.ResumeSession,
+		LogLines:       nil,
+		StatusLine:     "Starting...",
+		Cost:           cost,
+		CostDetail:     costDetail,
+		KB:             kb,
+		Anon:           anon,
+		Executor:       exec,
+		NoDiscovery:    opts.NoDiscovery,
+		TopicFilePath:  opts.TopicFile,
+		ResumeSession:  opts.ResumeSession,
 	}
 }
 
