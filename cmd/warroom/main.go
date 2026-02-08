@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/iota-uz/warroom2/internal/tui"
@@ -16,22 +15,19 @@ func main() {
 }
 
 var (
-	topic       string
 	topicFile   string
 	noDiscovery bool
 	resume      string
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "warroom [topic]",
+	Use:   "warroom",
 	Short: "War Room — 6-model strategy debate TUI",
-	Long:  "Run a multi-LLM strategy debate. Optional positional topic; use flags for topic file, no-discovery, or resume.",
-	Args:  cobra.MaximumNArgs(1),
+	Long:  "Run a multi-LLM strategy debate. Topic is entered in the TUI. Use flags for topic file, no-discovery, or resume.",
 	RunE:  run,
 }
 
 func init() {
-	rootCmd.Flags().StringVar(&topic, "topic", "", "Topic or mission (alternative to positional)")
 	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load debate brief from file (skip discovery)")
 	rootCmd.Flags().BoolVar(&noDiscovery, "no-discovery", false, "Use topic as-is without Opus interview")
 	rootCmd.Flags().StringVar(&resume, "resume", "", "Resume session: session ID (e.g. 20260209_123456) or 'latest'")
@@ -39,13 +35,9 @@ func init() {
 
 func run(cmd *cobra.Command, args []string) error {
 	opts := tui.ModelOpts{
-		Topic:        topic,
-		NoDiscovery:  noDiscovery,
-		TopicFile:    topicFile,
+		NoDiscovery:   noDiscovery,
+		TopicFile:     topicFile,
 		ResumeSession: resume,
-	}
-	if opts.Topic == "" && len(args) > 0 {
-		opts.Topic = strings.TrimSpace(strings.Join(args, " "))
 	}
 
 	model := tui.NewModel(opts)

@@ -8,23 +8,27 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/iota-uz/warroom2/internal/config"
 	"github.com/iota-uz/warroom2/internal/debate"
+	"github.com/iota-uz/warroom2/internal/keychain"
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/prompts"
 	"github.com/iota-uz/warroom2/internal/session"
 )
 
 const (
-	phaseInit         = "init"
-	phaseDiscovery    = "discovery"
-	phaseSmokeTest    = "smoke_test"
-	phaseRound        = "round"
-	phaseRoundSummary = "round_summary"
-	phaseRoundAutoMod = "round_automod"
-	phaseComplete     = "complete"
-	phaseError        = "error"
+	phaseInit          = "init"
+	phaseAPIKeySetup   = "api_key_setup"
+	phaseTopicInput    = "topic_input"
+	phaseDiscovery     = "discovery"
+	phaseSmokeTest     = "smoke_test"
+	phaseRound         = "round"
+	phaseRoundSummary  = "round_summary"
+	phaseRoundAutoMod  = "round_automod"
+	phaseComplete      = "complete"
+	phaseError         = "error"
 )
 
 type Model struct {
@@ -47,10 +51,14 @@ type Model struct {
 	Anon       *debate.Anonymizer
 	Executor   *debate.Executor
 
-	TopicFromCLI   string
 	NoDiscovery    bool
 	TopicFilePath  string
 	ResumeSession  string
+
+	// APIKeyInput is used when Phase == phaseAPIKeySetup to collect the key.
+	APIKeyInput *textinput.Model
+	// TopicInput is used when Phase == phaseTopicInput to collect the mission/topic.
+	TopicInput *textinput.Model
 }
 
 func NewModel(opts ModelOpts) Model {
@@ -70,7 +78,6 @@ func NewModel(opts ModelOpts) Model {
 		KB:              kb,
 		Anon:            anon,
 		Executor:        exec,
-		TopicFromCLI:    opts.Topic,
 		NoDiscovery:     opts.NoDiscovery,
 		TopicFilePath:   opts.TopicFile,
 		ResumeSession:   opts.ResumeSession,
@@ -78,7 +85,6 @@ func NewModel(opts ModelOpts) Model {
 }
 
 type ModelOpts struct {
-	Topic         string
 	NoDiscovery   bool
 	TopicFile     string
 	ResumeSession string
@@ -104,26 +110,14 @@ func (m *Model) startPhase() tea.Cmd {
 			m.StatusLine = "Loading topic from file..."
 			return loadTopicFileCmd(m.TopicFilePath)
 		}
-		if m.TopicFromCLI != "" && m.NoDiscovery {
-			m.Topic = m.TopicFromCLI
-			m.log("Topic (no discovery): " + trunc(m.Topic, 80))
-			if err := m.ensureSessionDir(); err != nil {
-				m.Phase = phaseError
-				m.Err = err
-				return nil
-			}
-			m.Phase = phaseSmokeTest
-			m.StatusLine = "Running smoke test..."
-			return m.smokeTestCmd()
-		}
-		if m.TopicFromCLI != "" {
-			m.Phase = phaseDiscovery
-			m.StatusLine = "Opus building brief..."
-			return m.discoveryStartCmd(m.TopicFromCLI)
-		}
-		m.Phase = phaseDiscovery
-		m.StatusLine = "Opus building brief..."
-		return m.discoveryStartCmd("")
+		// No topic from file or resume: ask in TUI
+		ti := textinput.New()
+		ti.Placeholder = "e.g. Should we adopt microservices or a monolith?"
+		ti.Width = 60
+		m.TopicInput = &ti
+		m.Phase = phaseTopicInput
+		m.StatusLine = "Enter your mission or topic for the debate:"
+		return ti.Focus()
 	case phaseSmokeTest:
 		return m.smokeTestCmd()
 	case phaseRound:
@@ -206,9 +200,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case initMsg:
 		if config.APIKey() == "" {
-			m.Phase = phaseError
-			m.Err = fmt.Errorf("OPENROUTER_API_KEY not set")
-			return m, nil
+			ti := textinput.New()
+			ti.Placeholder = "Paste your OpenRouter API key (stored in Keychain)"
+			ti.EchoMode = textinput.EchoPassword
+			ti.EchoCharacter = '•'
+			ti.Width = 50
+			m.APIKeyInput = &ti
+			m.Phase = phaseAPIKeySetup
+			m.StatusLine = "OpenRouter API key not set. Enter key below (stored in macOS Keychain):"
+			return m, ti.Focus()
 		}
 		m.log("Key: " + maskKey(config.APIKey()))
 		m.log("Models: " + strings.Join(modelKeys(), ", "))
@@ -221,6 +221,61 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.Phase == phaseComplete {
 			return m, tea.Quit
+		}
+		if m.Phase == phaseAPIKeySetup && m.APIKeyInput != nil {
+			switch msg.String() {
+			case "enter":
+				key := strings.TrimSpace(m.APIKeyInput.Value())
+				if key == "" {
+					m.StatusLine = "Key cannot be empty. Enter your OpenRouter API key:"
+					return m, nil
+				}
+				if err := keychain.StoreOpenRouterAPIKey(key); err != nil {
+					m.Phase = phaseError
+					m.Err = fmt.Errorf("store key: %w", err)
+					m.APIKeyInput = nil
+					return m, nil
+				}
+				m.log("API key stored in Keychain.")
+				m.APIKeyInput = nil
+				m.Phase = phaseInit
+				m.StatusLine = "Starting..."
+				m.log("Key: " + maskKey(config.APIKey()))
+				m.log("Models: " + strings.Join(modelKeys(), ", "))
+				m.log("Moderator: " + config.ModeratorModel)
+				return m, m.startPhase()
+			}
+			var cmd tea.Cmd
+			*m.APIKeyInput, cmd = m.APIKeyInput.Update(msg)
+			return m, cmd
+		}
+		if m.Phase == phaseTopicInput && m.TopicInput != nil {
+			switch msg.String() {
+			case "enter":
+				m.Topic = strings.TrimSpace(m.TopicInput.Value())
+				if m.Topic == "" {
+					m.StatusLine = "Topic cannot be empty. Enter your mission or topic:"
+					return m, nil
+				}
+				m.TopicInput = nil
+				m.log("Topic: " + trunc(m.Topic, 80))
+				if m.NoDiscovery {
+					if err := m.ensureSessionDir(); err != nil {
+						m.Phase = phaseError
+						m.Err = err
+						return m, nil
+					}
+					m.Phase = phaseSmokeTest
+					m.StatusLine = "Running smoke test..."
+					return m, m.smokeTestCmd()
+				}
+				m.Phase = phaseDiscovery
+				m.StatusLine = "Opus building brief..."
+				return m, m.discoveryStartCmd(m.Topic)
+			}
+			var cmd tea.Cmd
+			*m.TopicInput, cmd = m.TopicInput.Update(msg)
+			return m, cmd
 		}
 
 	case SessionLoadedMsg:
@@ -426,6 +481,23 @@ func (m Model) View() string {
 
 	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  " + m.StatusLine))
 	b.WriteString("\n\n")
+
+	if m.Phase == phaseAPIKeySetup && m.APIKeyInput != nil {
+		b.WriteString("  ")
+		b.WriteString(m.APIKeyInput.View())
+		b.WriteString("\n\n")
+		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  Press Enter to save to Keychain and continue. q or ctrl+c to quit."))
+		b.WriteString("\n")
+		return b.String()
+	}
+	if m.Phase == phaseTopicInput && m.TopicInput != nil {
+		b.WriteString("  ")
+		b.WriteString(m.TopicInput.View())
+		b.WriteString("\n\n")
+		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  Press Enter to start. q or ctrl+c to quit."))
+		b.WriteString("\n")
+		return b.String()
+	}
 
 	// Last few log lines
 	start := 0
