@@ -27,24 +27,6 @@ const (
 	phaseError        = "error"
 )
 
-var roundNames = map[int]string{
-	0: "RESEARCH",
-	1: "PITCH",
-	2: "CHALLENGE",
-	3: "CONVERGENCE",
-	4: "SYNTHESIS",
-	5: "FINAL VOTE",
-}
-
-var speakingOrders = map[int][]string{
-	0: {"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
-	1: {"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
-	2: {"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
-	3: {"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
-	4: {"gpt", "opus"},
-	5: {"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
-}
-
 type Model struct {
 	Phase      string
 	Topic      string
@@ -102,17 +84,11 @@ type ModelOpts struct {
 	ResumeSession string
 }
 
+// initMsg is sent by Init so initial setup runs in Update (mutations are applied).
+type initMsg struct{}
+
 func (m Model) Init() tea.Cmd {
-	// Start by checking API key and then either discovery or smoke test
-	if config.APIKey() == "" {
-		m.Phase = phaseError
-		m.Err = fmt.Errorf("OPENROUTER_API_KEY not set")
-		return nil
-	}
-	m.log("Key: " + maskKey(config.APIKey()))
-	m.log("Models: " + strings.Join(modelKeys(), ", "))
-	m.log("Moderator: " + config.ModeratorModel)
-	return m.startPhase()
+	return func() tea.Msg { return initMsg{} }
 }
 
 func (m *Model) startPhase() tea.Cmd {
@@ -131,7 +107,11 @@ func (m *Model) startPhase() tea.Cmd {
 		if m.TopicFromCLI != "" && m.NoDiscovery {
 			m.Topic = m.TopicFromCLI
 			m.log("Topic (no discovery): " + trunc(m.Topic, 80))
-			m.ensureSessionDir()
+			if err := m.ensureSessionDir(); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				return nil
+			}
 			m.Phase = phaseSmokeTest
 			m.StatusLine = "Running smoke test..."
 			return m.smokeTestCmd()
@@ -200,7 +180,7 @@ func (m *Model) smokeTestCmd() tea.Cmd {
 }
 
 func (m *Model) runCurrentModelCmd() tea.Cmd {
-	order := speakingOrders[m.CurrentRound]
+	order := config.SpeakingOrderByRound[m.CurrentRound]
 	if m.CurrentModelIx >= len(order) {
 		return nil
 	}
@@ -224,6 +204,17 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case initMsg:
+		if config.APIKey() == "" {
+			m.Phase = phaseError
+			m.Err = fmt.Errorf("OPENROUTER_API_KEY not set")
+			return m, nil
+		}
+		m.log("Key: " + maskKey(config.APIKey()))
+		m.log("Models: " + strings.Join(modelKeys(), ", "))
+		m.log("Moderator: " + config.ModeratorModel)
+		return m, m.startPhase()
+
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" || msg.String() == "q" {
 			return m, tea.Quit
@@ -254,10 +245,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusLine = "Session already complete."
 			return m, nil
 		}
-		m.RoundResults[m.CurrentRound] = make(map[string]string) // start fresh for this round
-		m.CurrentModelIx = 0
+		existingResults := m.RoundResults[m.CurrentRound]
+		if existingResults == nil {
+			m.RoundResults[m.CurrentRound] = make(map[string]string)
+			m.CurrentModelIx = 0
+		} else {
+			m.CurrentModelIx = len(existingResults)
+		}
 		m.Phase = phaseRound
-		m.StatusLine = fmt.Sprintf("Round %d — %s (resumed)", m.CurrentRound, roundNames[m.CurrentRound])
+		m.StatusLine = fmt.Sprintf("Round %d — %s (resumed)", m.CurrentRound, config.RoundNames[m.CurrentRound])
 		return m, m.runCurrentModelCmd()
 
 	case TopicLoadedMsg:
@@ -269,7 +265,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Topic = msg.Topic
 		m.log("Topic loaded from file: " + trunc(m.Topic, 80))
-		m.ensureSessionDir()
+		if err := m.ensureSessionDir(); err != nil {
+			m.Phase = phaseError
+			m.Err = err
+			return m, nil
+		}
 		m.Phase = phaseSmokeTest
 		m.StatusLine = "Running smoke test..."
 		return m, m.smokeTestCmd()
@@ -298,7 +298,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.Topic = strings.TrimSpace(msg.Content)
 			}
 			m.log("Brief locked. Starting debate.")
-			m.ensureSessionDir()
+			if err := m.ensureSessionDir(); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				return m, nil
+			}
 			m.Phase = phaseSmokeTest
 			m.StatusLine = "Running smoke test..."
 			return m, m.smokeTestCmd()
@@ -316,11 +320,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.CurrentRound = 0
 			m.CurrentModelIx = 0
 			m.RoundResults[0] = make(map[string]string)
-			m.StatusLine = fmt.Sprintf("Round 0 — %s", roundNames[0])
+			m.StatusLine = fmt.Sprintf("Round 0 — %s", config.RoundNames[0])
 			return m, m.runCurrentModelCmd()
 
 		case phaseRound:
-			order := speakingOrders[m.CurrentRound]
+			order := config.SpeakingOrderByRound[m.CurrentRound]
 			modelKey := order[m.CurrentModelIx]
 			m.RoundResults[m.CurrentRound][modelKey] = msg.Content
 			// Write per-model output
@@ -333,7 +337,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if topic == "" {
 					topic = "(default)"
 				}
-				_ = sd.WriteRound(m.CurrentRound, roundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound])
+				_ = sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound])
 				m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
 				if m.CurrentRound >= 5 {
 					// Write VERDICT, cost report, knowledge base
@@ -396,7 +400,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.CurrentModelIx = 0
 		m.RoundResults[m.CurrentRound] = make(map[string]string)
 		m.Phase = phaseRound
-		m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, roundNames[m.CurrentRound])
+		m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, config.RoundNames[m.CurrentRound])
 		return m, m.runCurrentModelCmd()
 	}
 
@@ -446,7 +450,7 @@ func discoverySystemPrompt() string {
 }
 
 func (m Model) buildR1PriorPitches() string {
-	order := speakingOrders[1]
+	order := config.SpeakingOrderByRound[1]
 	var parts []string
 	for i := 0; i < m.CurrentModelIx; i++ {
 		key := order[i]
@@ -461,7 +465,7 @@ func (m Model) buildR1PriorPitches() string {
 }
 
 func (m Model) buildR5PriorVotes() string {
-	order := speakingOrders[5]
+	order := config.SpeakingOrderByRound[5]
 	var parts []string
 	for i := 0; i < m.CurrentModelIx; i++ {
 		key := order[i]
@@ -475,6 +479,43 @@ func (m Model) buildR5PriorVotes() string {
 	return strings.Join(parts, "\n\n")
 }
 
+// buildPriorRoundContent formats one round's results in stable speaker order (Proposal X: ...).
+func (m Model) buildPriorRoundContent(round int) string {
+	if round < 0 || round >= len(config.SpeakingOrderByRound) {
+		return ""
+	}
+	order := config.SpeakingOrderByRound[round]
+	results, ok := m.RoundResults[round]
+	if !ok {
+		return ""
+	}
+	var parts []string
+	for _, key := range order {
+		text, ok := results[key]
+		if !ok {
+			continue
+		}
+		code := m.Anon.GetCodename(key)
+		parts = append(parts, "Proposal "+code+":\n\n"+text)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// buildR4PriorDebate returns formatted R1 + R2 + R3 content for synthesis round.
+func (m Model) buildR4PriorDebate() string {
+	var sections []string
+	if s := m.buildPriorRoundContent(1); s != "" {
+		sections = append(sections, "Round 1 — Pitches:\n\n"+s)
+	}
+	if s := m.buildPriorRoundContent(2); s != "" {
+		sections = append(sections, "Round 2 — Challenges:\n\n"+s)
+	}
+	if s := m.buildPriorRoundContent(3); s != "" {
+		sections = append(sections, "Round 3 — Convergence:\n\n"+s)
+	}
+	return strings.Join(sections, "\n\n---\n\n")
+}
+
 func (m Model) systemPrompt(modelKey string, round int) string {
 	switch round {
 	case 0:
@@ -486,12 +527,18 @@ func (m Model) systemPrompt(modelKey string, round int) string {
 			priorCtx = "Proposals have already been made — see the user message. Acknowledge and respond to them."
 		}
 		return prompts.GetSystemPromptR1(modelKey, m.Topic, dossier, priorCtx)
+	case 2:
+		return prompts.GetSystemPromptR2(modelKey, m.Topic)
+	case 3:
+		return prompts.GetSystemPromptR3(modelKey, m.Topic)
+	case 4:
+		return prompts.GetSystemPromptR4(modelKey, m.Topic)
 	case 5:
 		return prompts.GetSystemPromptR5(modelKey, m.Topic)
 	default:
 		setup := prompts.BuildSetupBlock(m.Topic, round)
 		persona := prompts.GetPersonaBlock(modelKey)
-		return fmt.Sprintf("%s\n\nYOUR PERSONA:\n%s\n\nRound %d: %s. Respond with your analysis.", setup, persona, round, roundNames[round])
+		return fmt.Sprintf("%s\n\nYOUR PERSONA:\n%s\n\nRound %d: %s. Respond with your analysis.", setup, persona, round, config.RoundNames[round])
 	}
 }
 
@@ -525,6 +572,12 @@ func (m Model) roundPrompt(modelKey string, round int) string {
 			return prompts.GetRound1PromptWithPrior(m.buildR1PriorPitches())
 		}
 		return prompts.GetRound1Prompt()
+	case 2:
+		return prompts.GetRound2Prompt(m.buildPriorRoundContent(1))
+	case 3:
+		return prompts.GetRound3Prompt(m.buildPriorRoundContent(2))
+	case 4:
+		return prompts.GetRound4Prompt(m.buildR4PriorDebate())
 	case 5:
 		synth := ""
 		for _, t := range m.RoundResults[4] {
@@ -536,14 +589,22 @@ func (m Model) roundPrompt(modelKey string, round int) string {
 	}
 }
 
-func (m *Model) ensureSessionDir() {
+func (m *Model) ensureSessionDir() error {
 	base := os.Getenv("WARROOM_DIR")
 	if base == "" {
-		cwd, _ := os.Getwd()
+		cwd, err := os.Getwd()
+		if err != nil {
+			m.log("Session dir (getwd): " + err.Error())
+			return err
+		}
 		base = filepath.Join(cwd, "sessions")
 	}
 	id := time.Now().Format("20060102_150405")
 	m.SessionDir = filepath.Join(base, id)
-	_ = os.MkdirAll(m.SessionDir, 0755)
+	if err := os.MkdirAll(m.SessionDir, 0755); err != nil {
+		m.log("Session dir (mkdir): " + err.Error())
+		return err
+	}
 	m.log("Session: " + m.SessionDir)
+	return nil
 }

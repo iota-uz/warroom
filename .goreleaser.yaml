@@ -34,18 +34,16 @@ release:
     name: warroom2
   draft: false
 
-# Homebrew formula — publish to iota-uz/homebrew-warroom (create that repo first)
-# For CI: add secret HOMEBREW_TAP_TOKEN with a PAT that can push to the tap repo,
-# and set token: ${{ secrets.HOMEBREW_TAP_TOKEN }} in the workflow when running goreleaser.
-homebrew:
-  repository:
-    owner: iota-uz
-    name: homebrew-warroom
-  name: warroom
-  homepage: "https://github.com/iota-uz/warroom2"
-  description: "6-model strategy debate TUI — multi-LLM debate with OpenRouter"
-  license: "MIT"
-  install: |
-    bin.install "warroom" => "warroom"
-  # Set to false and add HOMEBREW_TAP_TOKEN in CI to auto-publish the formula to the tap repo
-  skip_upload: true
+# Homebrew cask (v2; brews/formulas are deprecated since v2.10)
+# For CI: add secret HOMEBREW_TAP_TOKEN and set skip_upload: false to publish to the tap.
+homebrew_casks:
+  - repository:
+      owner: iota-uz
+      name: homebrew-warroom
+    name: warroom
+    homepage: "https://github.com/iota-uz/warroom2"
+    description: "6-model strategy debate TUI — multi-LLM debate with OpenRouter"
+    license: "MIT"
+    install: |
+      bin.install "warroom" => "warroom"
+    skip_upload: true

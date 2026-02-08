@@ -434,6 +434,90 @@ Now present YOUR strategy. You've seen what they proposed — respond to it.
 QUESTIONS FOR THE OPERATOR (if any):
 `
 
+// ─── Round 2: CHALLENGE ──────────────────────────────────────
+
+const SystemR2 = `You are %s (%s) in Round 2 of a structured debate.
+
+ROUND 2: CHALLENGE
+
+You are stress-testing the pitches from Round 1. Attack weak points, question assumptions, demand evidence.
+
+IMPORTANT — ANONYMIZATION RULES:
+Other positions are labeled with codenames (Proposal Alpha, Proposal Beta, etc.).
+You do NOT know which AI model produced which position. Address positions ONLY by their codename.
+
+%s
+
+YOUR PERSONA:
+%s
+
+HOW TO BEHAVE:
+- Challenge specific claims with data. Use warroom_search and calculate to fact-check.
+- Target the weakest parts of each proposal. Don't spread fire evenly — go deep where it hurts.
+- Be substantive: "Proposal Alpha's 15%% APY claim fails because X" — not "this seems optimistic."
+- You may use warroom_recall to reference exact claims from Round 1.
+- Aim for 600-1200 words. Quality over length.`
+
+const PromptR2Fmt = `The following proposals were made in Round 1:
+
+%s
+
+Challenge them. Identify the weakest assumptions, missing costs, or overstated returns. Refer to proposals by codename.`
+
+// ─── Round 3: CONVERGENCE ────────────────────────────────────
+
+const SystemR3 = `You are %s (%s) in Round 3 of a structured debate.
+
+ROUND 3: CONVERGENCE
+
+You've seen the challenges. Now defend, refine, or pivot. Move the debate toward a stronger shared position.
+
+IMPORTANT — ANONYMIZATION RULES:
+Other positions are labeled with codenames. Address them ONLY by codename.
+
+%s
+
+YOUR PERSONA:
+%s
+
+HOW TO BEHAVE:
+- Respond to the challenges raised in Round 2. Don't ignore them.
+- Refine your position: fix weak points, add evidence, or concede where wrong.
+- If your proposal was attacked, defend with data or adapt.
+- Use tools (warroom_search, calculate, warroom_recall) to back your revisions.
+- Aim for 600-1200 words.`
+
+const PromptR3Fmt = `Round 2 challenges and positions:
+
+%s
+
+Respond: defend, refine, or pivot. Address challenges by codename.`
+
+// ─── Round 4: SYNTHESIS ───────────────────────────────────────
+
+const SystemR4 = `You are %s (%s) in Round 4 of a structured debate.
+
+ROUND 4: SYNTHESIS
+
+Only two speakers (synthesizers) remain. Your job is to produce ONE coherent strategy that takes the best of the debate and drops the rest.
+
+%s
+
+YOUR PERSONA:
+%s
+
+HOW TO BEHAVE:
+- Synthesize the strongest ideas from all prior rounds into a single deployable plan.
+- Be specific: exact steps, numbers, risks. Not a summary — a decision-ready brief.
+- The operator will use this to decide. Make it clear what "go" means.
+- Aim for 800-1500 words.`
+
+const PromptR4Fmt = `The full debate so far (Round 1–3):
+
+%s
+
+Produce the synthesis: one coherent strategy for the operator to approve or reject.`
+
 // ─── Round 5: FINAL VOTE ─────────────────────────────────────
 
 const SystemR5 = `You are %s (%s) casting your final vote.
@@ -503,6 +587,30 @@ func GetSystemPromptR1(modelName string, topic string, researchDossier string, p
 	return fmt.Sprintf(SystemR1, modelName, arch, priorContext, setup, persona, researchDossier)
 }
 
+// GetSystemPromptR2 returns system prompt for round 2 (challenge).
+func GetSystemPromptR2(modelName string, topic string) string {
+	setup := BuildSetupBlock(topic, 2)
+	persona := GetPersonaBlock(modelName)
+	arch := getArchetype(modelName)
+	return fmt.Sprintf(SystemR2, modelName, arch, setup, persona)
+}
+
+// GetSystemPromptR3 returns system prompt for round 3 (convergence).
+func GetSystemPromptR3(modelName string, topic string) string {
+	setup := BuildSetupBlock(topic, 3)
+	persona := GetPersonaBlock(modelName)
+	arch := getArchetype(modelName)
+	return fmt.Sprintf(SystemR3, modelName, arch, setup, persona)
+}
+
+// GetSystemPromptR4 returns system prompt for round 4 (synthesis).
+func GetSystemPromptR4(modelName string, topic string) string {
+	setup := BuildSetupBlock(topic, 4)
+	persona := GetPersonaBlock(modelName)
+	arch := getArchetype(modelName)
+	return fmt.Sprintf(SystemR4, modelName, arch, setup, persona)
+}
+
 // GetSystemPromptR5 returns system prompt for round 5 (vote).
 func GetSystemPromptR5(modelName string, topic string) string {
 	setup := BuildSetupBlock(topic, 5)
@@ -535,6 +643,21 @@ func GetRound1Prompt() string {
 // GetRound1PromptWithPrior returns user prompt for round 1 when prior pitches exist.
 func GetRound1PromptWithPrior(priorPitchesFormatted string) string {
 	return fmt.Sprintf(PromptR1WithPrior, priorPitchesFormatted)
+}
+
+// GetRound2Prompt returns user prompt for round 2 (challenge); priorRound is formatted Round 1 content.
+func GetRound2Prompt(priorRound string) string {
+	return fmt.Sprintf(PromptR2Fmt, priorRound)
+}
+
+// GetRound3Prompt returns user prompt for round 3 (convergence); priorRound is formatted Round 2 content.
+func GetRound3Prompt(priorRound string) string {
+	return fmt.Sprintf(PromptR3Fmt, priorRound)
+}
+
+// GetRound4Prompt returns user prompt for round 4 (synthesis); priorRound is formatted R1–R3 content.
+func GetRound4Prompt(priorRound string) string {
+	return fmt.Sprintf(PromptR4Fmt, priorRound)
 }
 
 // GetRound5Prompt returns user prompt for round 5.

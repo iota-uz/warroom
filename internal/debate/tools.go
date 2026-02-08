@@ -57,7 +57,7 @@ func (e *Executor) toolWarroomSearch(args map[string]interface{}, sourceModel st
 		return "Research failed: " + err.Error(), nil
 	}
 	if e.CostTracker != nil {
-		e.CostTracker.Record(e.RoundForRecord, "sonar_pro", pt, ct)
+		e.CostTracker.Record(e.RoundForRecord, "sonar", pt, ct)
 		e.CostTracker.ToolCallsCount++
 	}
 
@@ -117,51 +117,66 @@ func safeEval(expr string) (string, error) {
 
 func evalExpr(s string) (float64, error) {
 	s = strings.TrimSpace(s)
-	if len(s) >= 4 && s[:3] == "abs" && s[3] == '(' {
-		inner, _, err := matchParen(s[3:])
-		if err != nil {
-			return 0, err
+	// Parse a leading function call and feed value + remainder back so e.g. abs(3)+1 works
+	if v, consumed, ok := evalExprFunction(s); ok {
+		rest := strings.TrimSpace(s[consumed:])
+		if rest == "" {
+			return v, nil
 		}
-		v, err := evalExpr(inner)
-		if err != nil {
-			return 0, err
-		}
-		return math.Abs(v), nil
-	}
-	if len(s) >= 3 && s[:3] == "min" && s[3] == '(' {
-		inner, _, err := matchParen(s[3:])
-		if err != nil {
-			return 0, err
-		}
-		a, b, err := parseTwoArgs(inner)
-		if err != nil {
-			return 0, err
-		}
-		return math.Min(a, b), nil
-	}
-	if len(s) >= 3 && s[:3] == "max" && s[3] == '(' {
-		inner, _, err := matchParen(s[3:])
-		if err != nil {
-			return 0, err
-		}
-		a, b, err := parseTwoArgs(inner)
-		if err != nil {
-			return 0, err
-		}
-		return math.Max(a, b), nil
-	}
-	if len(s) >= 5 && s[:5] == "round" && s[5] == '(' {
-		inner, _, err := matchParen(s[5:])
-		if err != nil {
-			return 0, err
-		}
-		v, err := evalExpr(inner)
-		if err != nil {
-			return 0, err
-		}
-		return math.Round(v), nil
+		// Re-parse as "value" + rest so binary ops apply (e.g. "3" + "+1" -> 4)
+		return evalAddSub(strconv.FormatFloat(v, 'f', -1, 64) + rest)
 	}
 	return evalAddSub(s)
+}
+
+// evalExprFunction parses a single function call at the start of s. Returns (value, bytesConsumed, true) or (0, 0, false).
+func evalExprFunction(s string) (float64, int, bool) {
+	s = strings.TrimSpace(s)
+	if len(s) >= 4 && s[:3] == "abs" && s[3] == '(' {
+		inner, end, err := matchParen(s[3:])
+		if err != nil {
+			return 0, 0, false
+		}
+		v, err := evalExpr(inner)
+		if err != nil {
+			return 0, 0, false
+		}
+		return math.Abs(v), 3 + end + 1, true
+	}
+	if len(s) >= 4 && s[:3] == "min" && s[3] == '(' {
+		inner, end, err := matchParen(s[3:])
+		if err != nil {
+			return 0, 0, false
+		}
+		a, b, err := parseTwoArgs(inner)
+		if err != nil {
+			return 0, 0, false
+		}
+		return math.Min(a, b), 3 + end + 1, true
+	}
+	if len(s) >= 4 && s[:3] == "max" && s[3] == '(' {
+		inner, end, err := matchParen(s[3:])
+		if err != nil {
+			return 0, 0, false
+		}
+		a, b, err := parseTwoArgs(inner)
+		if err != nil {
+			return 0, 0, false
+		}
+		return math.Max(a, b), 3 + end + 1, true
+	}
+	if len(s) >= 6 && s[:5] == "round" && s[5] == '(' {
+		inner, end, err := matchParen(s[5:])
+		if err != nil {
+			return 0, 0, false
+		}
+		v, err := evalExpr(inner)
+		if err != nil {
+			return 0, 0, false
+		}
+		return math.Round(v), 5 + end + 1, true
+	}
+	return 0, 0, false
 }
 
 func matchParen(s string) (inner string, end int, err error) {
@@ -184,7 +199,19 @@ func matchParen(s string) (inner string, end int, err error) {
 }
 
 func parseTwoArgs(inner string) (a, b float64, err error) {
-	comma := strings.Index(inner, ",")
+	// Find comma at depth 0 so nested calls like min(max(1,2),3) work
+	comma := -1
+	depth := 0
+	for i, r := range inner {
+		if r == '(' {
+			depth++
+		} else if r == ')' {
+			depth--
+		} else if r == ',' && depth == 0 {
+			comma = i
+			break
+		}
+	}
 	if comma < 0 {
 		return 0, 0, fmt.Errorf("expected two args")
 	}
@@ -269,6 +296,10 @@ func evalUnary(s string) (float64, error) {
 			return 0, err
 		}
 		return evalExpr(inner)
+	}
+	// function calls so e.g. 1+abs(3) works when evalMulDiv parses "abs(3)"
+	if v, _, ok := evalExprFunction(s); ok {
+		return v, nil
 	}
 	// number
 	return strconv.ParseFloat(s, 64)

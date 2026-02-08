@@ -183,14 +183,18 @@ func CallWithResponseFormat(modelKey string, messages []Message, maxTokens int, 
 
 	msgs := messagesToOpenAI(messages)
 
-	// Use VoteSchema for response_format (e.g. R5 vote). responseFormat param kept for API compatibility.
-	_ = responseFormat
+	schema := VoteSchema
+	if responseFormat != nil {
+		if m, ok := responseFormat.(map[string]interface{}); ok {
+			schema = m
+		}
+	}
 	respFormat := &openai.ChatCompletionResponseFormat{
 		Type: openai.ChatCompletionResponseFormatTypeJSONSchema,
 		JSONSchema: &openai.ChatCompletionResponseFormatJSONSchema{
 			Name:   "vote",
 			Strict: true,
-			Schema: jsonSchemaMarshaler(VoteSchema),
+			Schema: jsonSchemaMarshaler(schema),
 		},
 	}
 

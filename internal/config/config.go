@@ -37,6 +37,7 @@ var ModelPricing = map[string][2]float64{
 	"x-ai/grok-4":                   {3.00, 15.00},
 	"google/gemini-3-flash-preview": {0.15, 0.60},
 	"perplexity/sonar-pro":          {1.00, 5.00},
+	"anthropic/claude-sonnet-4.5":   {3.00, 15.00},
 }
 
 // ModelConfig: max_tokens per model
@@ -47,7 +48,8 @@ var ModelConfig = map[string]int{
 	"anthropic/claude-opus-4.6":     64000,
 	"google/gemini-3-pro-preview":   65536,
 	"x-ai/grok-4":                   128000,
-	"google/gemini-3-flash-preview": 2000,
+	"google/gemini-3-flash-preview": 8192,
+	"anthropic/claude-sonnet-4.5":   8192,
 }
 
 // NativeSearchProviders get built-in web search; others use warroom_search.
@@ -55,6 +57,26 @@ var NativeSearchProviders = map[string]bool{
 	"openai/gpt-5.2":            true,
 	"anthropic/claude-opus-4.6": true,
 	"x-ai/grok-4":              true,
+}
+
+// RoundNames maps round index to display name (RESEARCH, PITCH, etc.).
+var RoundNames = map[int]string{
+	0: "RESEARCH",
+	1: "PITCH",
+	2: "CHALLENGE",
+	3: "CONVERGENCE",
+	4: "SYNTHESIS",
+	5: "FINAL VOTE",
+}
+
+// SpeakingOrderByRound is the speaker order per round (used for resume and deterministic output).
+var SpeakingOrderByRound = [][]string{
+	{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
+	{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
+	{"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
+	{"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
+	{"gpt", "opus"},
+	{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
 }
 
 const Reset = "\033[0m"

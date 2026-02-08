@@ -5,6 +5,10 @@
 build:
   go build -o warroom ./cmd/warroom
 
+# Run warroom locally without building (go run under the hood)
+run:
+  go run ./cmd/warroom
+
 # Install the binary to $GOPATH/bin or $HOME/go/bin
 install:
   go install ./cmd/warroom

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/iota-uz/warroom2/internal/config"
 	"github.com/iota-uz/warroom2/internal/debate"
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/session"
@@ -140,10 +141,24 @@ func loadTopicFileCmd(path string) tea.Cmd {
 // RoundSummaryCmd runs the summarizer and sends RoundSummaryDone.
 func RoundSummaryCmd(round int, results map[string]string, topic string) tea.Cmd {
 	return func() tea.Msg {
-		// Build input: format proposals
+		// Build input in stable speaker order
 		var parts []string
-		for k, v := range results {
-			parts = append(parts, "---\n### "+k+"\n"+v)
+		if round >= 0 && round < len(config.SpeakingOrderByRound) {
+			order := config.SpeakingOrderByRound[round]
+			for _, k := range order {
+				if v, ok2 := results[k]; ok2 {
+					parts = append(parts, "---\n### "+k+"\n"+v)
+				}
+			}
+			for k, v := range results {
+				if !sliceContains(order, k) {
+					parts = append(parts, "---\n### "+k+"\n"+v)
+				}
+			}
+		} else {
+			for k, v := range results {
+				parts = append(parts, "---\n### "+k+"\n"+v)
+			}
 		}
 		input := strings.Join(parts, "\n")
 		if len(input) > 30000 {
@@ -165,8 +180,22 @@ func RoundSummaryCmd(round int, results map[string]string, topic string) tea.Cmd
 func AutoModCmd(round int, results map[string]string) tea.Cmd {
 	return func() tea.Msg {
 		var parts []string
-		for k, v := range results {
-			parts = append(parts, "---\n### "+k+"\n"+v)
+		if round >= 0 && round < len(config.SpeakingOrderByRound) {
+			order := config.SpeakingOrderByRound[round]
+			for _, k := range order {
+				if v, ok2 := results[k]; ok2 {
+					parts = append(parts, "---\n### "+k+"\n"+v)
+				}
+			}
+			for k, v := range results {
+				if !sliceContains(order, k) {
+					parts = append(parts, "---\n### "+k+"\n"+v)
+				}
+			}
+		} else {
+			for k, v := range results {
+				parts = append(parts, "---\n### "+k+"\n"+v)
+			}
 		}
 		input := strings.Join(parts, "\n")
 		if len(input) > 25000 {
@@ -230,4 +259,13 @@ func LoadResumeCmd(sessionID string) tea.Cmd {
 			ResumeRound: resumeRound,
 		}
 	}
+}
+
+func sliceContains(s []string, x string) bool {
+	for _, v := range s {
+		if v == x {
+			return true
+		}
+	}
+	return false
 }

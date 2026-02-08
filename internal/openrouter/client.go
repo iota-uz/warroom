@@ -60,6 +60,7 @@ type openRouterTransport struct {
 }
 
 func (t *openRouterTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
 	req.Header.Set("Authorization", "Bearer "+t.apiKey)
 	req.Header.Set("HTTP-Referer", "https://warroom.local")
 	req.Header.Set("X-Title", "War Room Debate")

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/iota-uz/warroom2/internal/config"
 )
 
 // Dir is the session output directory (sessions/<id> or WARROOM_DIR/<id>).
@@ -50,14 +52,6 @@ func LoadState(sessionDir string) (
 		}
 	}
 
-	orderByRound := [][]string{
-		{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
-		{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
-		{"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
-		{"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
-		{"gpt", "opus"},
-		{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
-	}
 	for r := 0; r <= 5; r++ {
 		roundPath := filepath.Join(sessionDir, fmt.Sprintf("round_%d.json", r))
 		if b, e := os.ReadFile(roundPath); e == nil {
@@ -70,16 +64,17 @@ func LoadState(sessionDir string) (
 		}
 		if history[r] == nil {
 			history[r] = make(map[string]string)
-			for _, name := range orderByRound[r] {
+			for _, name := range config.SpeakingOrderByRound[r] {
 				p := filepath.Join(sessionDir, fmt.Sprintf("round_%d_%s.txt", r, name))
 				if b, e := os.ReadFile(p); e == nil {
 					history[r][name] = string(b)
 				}
 			}
-			if len(history[r]) == 0 {
-				resumeRound = r
-				return topic, masterMap, reverseMap, history, summaries, resumeRound, nil
-			}
+		}
+		// If this round has fewer outputs than expected (including zero), resume from here.
+		if len(history[r]) < len(config.SpeakingOrderByRound[r]) {
+			resumeRound = r
+			return topic, masterMap, reverseMap, history, summaries, resumeRound, nil
 		}
 		sumPath := filepath.Join(sessionDir, fmt.Sprintf("round_%d_summary.md", r))
 		if b, e := os.ReadFile(sumPath); e == nil {
@@ -140,8 +135,17 @@ func (d Dir) WriteRound(round int, title string, topic string, results map[strin
 	var lines []string
 	lines = append(lines, fmt.Sprintf("# Round %d — %s", round, title))
 	lines = append(lines, fmt.Sprintf("*%s*", time.Now().UTC().Format(time.RFC3339)))
+	if round >= 0 && round < len(config.SpeakingOrderByRound) {
+		for _, name := range config.SpeakingOrderByRound[round] {
+			if resp, ok := results[name]; ok {
+				lines = append(lines, "", "---", fmt.Sprintf("## %s", strings.ToUpper(name)), "", resp)
+			}
+		}
+	}
 	for name, resp := range results {
-		lines = append(lines, "", "---", fmt.Sprintf("## %s", strings.ToUpper(name)), "", resp)
+		if round >= len(config.SpeakingOrderByRound) || !sliceContains(config.SpeakingOrderByRound[round], name) {
+			lines = append(lines, "", "---", fmt.Sprintf("## %s", strings.ToUpper(name)), "", resp)
+		}
 	}
 	return os.WriteFile(d.Path(fmt.Sprintf("round_%d.md", round)), []byte(strings.Join(lines, "\n")), 0644)
 }
@@ -212,9 +216,31 @@ func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string
 }
 
 // VoteTally computes weighted YES/NO from r5 responses.
+// Tries JSON first (from CallWithResponseFormat/VoteSchema), then falls back to regex/plain text.
 func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details []string) {
-	confRe := regexp.MustCompile(`CONFIDENCE[:\s]*(\d+)\s*/\s*100`)
+	confRe := regexp.MustCompile(`(?i)CONFIDENCE[:\s]*(\d+)(?:\s*/\s*100)?`)
 	for name, resp := range r5 {
+		var vote struct {
+			Vote       string `json:"vote"`
+			Confidence int    `json:"confidence"`
+		}
+		if err := json.Unmarshal([]byte(resp), &vote); err == nil && vote.Vote != "" {
+			if vote.Confidence <= 0 {
+				vote.Confidence = 50
+			}
+			w := float64(vote.Confidence)
+			if strings.EqualFold(vote.Vote, "YES") {
+				weightedYes += w
+				details = append(details, fmt.Sprintf("- **%s**: YES @ %d/100 (weight: %d)", strings.ToUpper(name), vote.Confidence, vote.Confidence))
+			} else if strings.EqualFold(vote.Vote, "NO") {
+				weightedNo += w
+				details = append(details, fmt.Sprintf("- **%s**: NO @ %d/100 (weight: %d)", strings.ToUpper(name), vote.Confidence, vote.Confidence))
+			} else {
+				details = append(details, fmt.Sprintf("- **%s**: UNCLEAR (confidence: %d/100)", strings.ToUpper(name), vote.Confidence))
+			}
+			continue
+		}
+		// Fallback: regex-based parsing for plain-text responses
 		u := strings.ToUpper(resp)
 		conf := 50
 		if m := confRe.FindStringSubmatch(resp); len(m) > 1 {
@@ -264,4 +290,13 @@ func (d Dir) AppendDebugLog(round int, line string) error {
 	defer f.Close()
 	_, err = f.WriteString(line + "\n")
 	return err
+}
+
+func sliceContains(s []string, x string) bool {
+	for _, v := range s {
+		if v == x {
+			return true
+		}
+	}
+	return false
 }

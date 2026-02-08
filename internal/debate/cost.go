@@ -3,6 +3,7 @@ package debate
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/iota-uz/warroom2/internal/config"
 )
@@ -15,8 +16,9 @@ type Usage struct {
 
 // CostTracker tracks per-round, per-model usage and generates cost report.
 type CostTracker struct {
-	Usage         map[int]map[string]Usage // round -> modelKey -> usage
-	ToolCallsCount int
+	mu              sync.Mutex
+	Usage           map[int]map[string]Usage // round -> modelKey -> usage
+	ToolCallsCount  int
 }
 
 func NewCostTracker() *CostTracker {
@@ -24,11 +26,15 @@ func NewCostTracker() *CostTracker {
 }
 
 func (c *CostTracker) Reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.Usage = make(map[int]map[string]Usage)
 	c.ToolCallsCount = 0
 }
 
 func (c *CostTracker) Record(roundN int, modelKey string, promptTokens, completionTokens int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.Usage[roundN] == nil {
 		c.Usage[roundN] = make(map[string]Usage)
 	}
@@ -47,6 +53,8 @@ func (c *CostTracker) getCost(modelID string, pt, ct int) float64 {
 }
 
 func (c *CostTracker) TotalCost() float64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	var total float64
 	for rn, models := range c.Usage {
 		for modelKey, u := range models {
@@ -63,6 +71,8 @@ func (c *CostTracker) TotalCost() float64 {
 }
 
 func (c *CostTracker) GenerateReport() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	var b strings.Builder
 	b.WriteString("# War Room — Cost Report\n\n")
 	var grandTotal float64
@@ -76,11 +86,7 @@ func (c *CostTracker) GenerateReport() string {
 		b.WriteString("| Model | Prompt Tokens | Completion Tokens | Cost (USD) |\n")
 		b.WriteString("|-------|--------------|-------------------|------------|\n")
 		var roundTotal float64
-		for _, modelKey := range []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok", "moderator", "summarizer"} {
-			u, ok := models[modelKey]
-			if !ok {
-				continue
-			}
+		for modelKey, u := range models {
 			modelID := config.Models[modelKey]
 			if modelID == "" {
 				modelID = config.ModeratorModel
