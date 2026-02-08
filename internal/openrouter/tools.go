@@ -1,40 +1,32 @@
 package openrouter
 
-import "encoding/json"
+import (
+	"encoding/json"
 
-// ToolDefinition is one tool in the OpenRouter tools array.
-type ToolDefinition struct {
-	Type     string       `json:"type"`
-	Function ToolFunction `json:"function"`
-}
-
-type ToolFunction struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Parameters  json.RawMessage `json:"parameters,omitempty"`
-}
+	openai "github.com/sashabaranov/go-openai"
+)
 
 // DebateTools are the tools debate models get (with warroom_search).
-var DebateTools = []ToolDefinition{
+var DebateTools = []openai.Tool{
 	{
-		Type: "function",
-		Function: ToolFunction{
+		Type: openai.ToolTypeFunction,
+		Function: &openai.FunctionDefinition{
 			Name:        "warroom_search",
 			Description: "Request research from the War Room's research assistant. Performs deep web search and returns a concise factual brief. Results are cached. Use for verifying claims, checking prices/rates, finding market data.",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","description":"Specific research question"},"context":{"type":"string","description":"Brief context: why you need this"}},"required":["query"]}`),
 		},
 	},
 	{
-		Type: "function",
-		Function: ToolFunction{
+		Type: openai.ToolTypeFunction,
+		Function: &openai.FunctionDefinition{
 			Name:        "calculate",
 			Description: "Evaluate a mathematical expression. Use for EV calculations, compound interest, fee computations. Supports +, -, *, /, **, %, abs(), min(), max(), round().",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"expression":{"type":"string","description":"Python math expression"}},"required":["expression"]}`),
 		},
 	},
 	{
-		Type: "function",
-		Function: ToolFunction{
+		Type: openai.ToolTypeFunction,
+		Function: &openai.FunctionDefinition{
 			Name:        "warroom_recall",
 			Description: "Recall specific details from earlier debate rounds. Use when you need to reference a claim, number, or argument from a prior round.",
 			Parameters:  json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","description":"What specific information do you need from prior rounds?"}},"required":["query"]}`),
@@ -43,18 +35,18 @@ var DebateTools = []ToolDefinition{
 }
 
 // DebateToolsNoSearch is for models with native web search (no warroom_search).
-var DebateToolsNoSearch = []ToolDefinition{
+var DebateToolsNoSearch = []openai.Tool{
 	DebateTools[1], // calculate
 	DebateTools[2], // warroom_recall
 }
 
 // DiscoveryTools are the tools available during discovery (Opus interview).
-var DiscoveryTools = []ToolDefinition{
+var DiscoveryTools = []openai.Tool{
 	{
-		Type: "function",
-		Function: ToolFunction{
+		Type: openai.ToolTypeFunction,
+		Function: &openai.FunctionDefinition{
 			Name:        "ask_user",
-			Description: "Ask the operator structured questions to clarify their debate topic. Present 1-4 questions with predefined options. An 'Other' free-text option is always added automatically — do NOT include it in the options array.",
+			Description: "Ask the operator structured questions to clarify their debate topic. Present 1-4 questions with predefined options. An 'Other' free-text option is always added automatically — do NOT include it in the options array. Ask the most important clarifying questions FIRST. You can call ask_user multiple times if needed.",
 			Parameters: json.RawMessage(`{
 				"type": "object",
 				"properties": {
@@ -104,6 +96,27 @@ var DiscoveryTools = []ToolDefinition{
 					}
 				},
 				"required": ["questions"]
+			}`),
+		},
+	},
+	{
+		Type: openai.ToolTypeFunction,
+		Function: &openai.FunctionDefinition{
+			Name:        "update_topic",
+			Description: "Create or edit the debate brief. Call with just new_text to set the entire brief. Call with old_text and new_text to find-and-replace a section. You can call this multiple times — each call updates the current brief. The last version when you stop is what the debaters receive. Start building the brief early — even a rough draft after the first answer. Refine it as you gather more info.",
+			Parameters: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"old_text": {
+						"type": "string",
+						"description": "Text to find and replace in the current brief. Omit or leave empty to set/overwrite the entire brief."
+					},
+					"new_text": {
+						"type": "string",
+						"description": "Replacement text (when old_text is provided) or the full new brief (when old_text is omitted/empty)."
+					}
+				},
+				"required": ["new_text"]
 			}`),
 		},
 	},

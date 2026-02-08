@@ -12,6 +12,7 @@ import (
 	"github.com/iota-uz/warroom2/internal/debate"
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/session"
+	openai "github.com/sashabaranov/go-openai"
 )
 
 // Tea message types for driving the debate flow asynchronously.
@@ -90,15 +91,15 @@ type AutoModDone struct {
 
 // DiscoveryStepResult is sent when a single discovery step completes.
 type DiscoveryStepResult struct {
-	Content   string                  // text response (may contain SETUP_BLOCK)
-	ToolCalls []openrouter.ToolCallInfo // non-empty if Opus called ask_user
+	Content   string            // text response
+	ToolCalls []openai.ToolCall // non-empty if Opus called tools
 	Prompt    int
 	Complete  int
 	Err       error
 }
 
 // DiscoveryStepCmd makes one discovery API call and returns DiscoveryStepResult.
-func DiscoveryStepCmd(messages []openrouter.DiscoveryMessage, tools []openrouter.ToolDefinition, maxTokens int) tea.Cmd {
+func DiscoveryStepCmd(messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int) tea.Cmd {
 	return func() tea.Msg {
 		content, toolCalls, pt, ct, err := openrouter.CallDiscoveryStep(messages, tools, maxTokens)
 		return DiscoveryStepResult{

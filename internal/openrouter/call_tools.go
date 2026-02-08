@@ -17,24 +17,6 @@ type ToolExecutor interface {
 	ExecuteTool(name string, args map[string]interface{}, sourceModel string, round int) (string, error)
 }
 
-// DebateTools and DebateToolsNoSearch remain in tools.go; we convert to openai.Tool when calling.
-
-func toOpenAITools(defs []ToolDefinition) []openai.Tool {
-	out := make([]openai.Tool, 0, len(defs))
-	for i := range defs {
-		d := &defs[i]
-		out = append(out, openai.Tool{
-			Type: openai.ToolTypeFunction,
-			Function: &openai.FunctionDefinition{
-				Name:        d.Function.Name,
-				Description: d.Function.Description,
-				Parameters:  d.Function.Parameters,
-			},
-		})
-	}
-	return out
-}
-
 // CallWithTools runs the model with optional tools; loops until no tool_calls or max iterations.
 func CallWithTools(
 	modelKey string,
@@ -64,11 +46,10 @@ func CallWithTools(
 
 	msgs := messagesToOpenAI(messages)
 	nativeSearch := config.HasNativeSearch(modelID)
-	toolDefs := DebateTools
+	tools := DebateTools
 	if nativeSearch {
-		toolDefs = DebateToolsNoSearch
+		tools = DebateToolsNoSearch
 	}
-	openAITools := toOpenAITools(toolDefs)
 
 	for iter := 0; iter <= maxToolIterations; iter++ {
 		req := openai.ChatCompletionRequest{
@@ -77,7 +58,7 @@ func CallWithTools(
 			MaxTokens: maxTokens,
 		}
 		if useTools && iter < maxToolIterations {
-			req.Tools = openAITools
+			req.Tools = tools
 			req.ToolChoice = "auto"
 		}
 

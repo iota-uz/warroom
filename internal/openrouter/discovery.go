@@ -8,13 +8,6 @@ import (
 	openai "github.com/sashabaranov/go-openai"
 )
 
-// ToolCallInfo holds the details of a single tool call from the model response.
-type ToolCallInfo struct {
-	ID        string
-	Name      string
-	Arguments string // raw JSON
-}
-
 // DiscoveryMessage wraps openai.ChatCompletionMessage for multi-turn discovery.
 // We use the raw openai type because the simple Message struct can't represent
 // tool_calls (assistant) or tool results (tool role with ToolCallID).
@@ -33,27 +26,14 @@ func NewDiscoveryMessages(system, user string) []DiscoveryMessage {
 func AppendToolResult(
 	msgs []DiscoveryMessage,
 	assistantContent string,
-	toolCalls []ToolCallInfo,
+	toolCalls []openai.ToolCall,
 	results map[string]string, // toolCallID -> result content
 ) []DiscoveryMessage {
-	// Build openai tool calls for the assistant message
-	oaiToolCalls := make([]openai.ToolCall, len(toolCalls))
-	for i, tc := range toolCalls {
-		oaiToolCalls[i] = openai.ToolCall{
-			ID:   tc.ID,
-			Type: openai.ToolTypeFunction,
-			Function: openai.FunctionCall{
-				Name:      tc.Name,
-				Arguments: tc.Arguments,
-			},
-		}
-	}
-
 	// Assistant message with tool calls
 	msgs = append(msgs, DiscoveryMessage{
 		Role:      openai.ChatMessageRoleAssistant,
 		Content:   assistantContent,
-		ToolCalls: oaiToolCalls,
+		ToolCalls: toolCalls,
 	})
 
 	// Tool result messages
@@ -73,9 +53,9 @@ func AppendToolResult(
 // It returns EITHER text content OR tool calls — the caller drives the loop.
 // Uses []DiscoveryMessage (openai.ChatCompletionMessage) directly to support
 // tool call/result messages in the conversation history.
-func CallDiscoveryStep(messages []DiscoveryMessage, tools []ToolDefinition, maxTokens int) (
+func CallDiscoveryStep(messages []DiscoveryMessage, tools []openai.Tool, maxTokens int) (
 	content string,
-	toolCalls []ToolCallInfo,
+	toolCalls []openai.ToolCall,
 	promptTokens, completionTokens int,
 	err error,
 ) {
@@ -99,7 +79,7 @@ func CallDiscoveryStep(messages []DiscoveryMessage, tools []ToolDefinition, maxT
 	}
 
 	if len(tools) > 0 {
-		req.Tools = toOpenAITools(tools)
+		req.Tools = tools
 		req.ToolChoice = "auto"
 	}
 
@@ -116,15 +96,7 @@ func CallDiscoveryStep(messages []DiscoveryMessage, tools []ToolDefinition, maxT
 	completionTokens = resp.Usage.CompletionTokens
 
 	if len(choice.Message.ToolCalls) > 0 {
-		for _, tc := range choice.Message.ToolCalls {
-			toolCalls = append(toolCalls, ToolCallInfo{
-				ID:        tc.ID,
-				Name:      tc.Function.Name,
-				Arguments: tc.Function.Arguments,
-			})
-		}
-		content = choice.Message.Content
-		return content, toolCalls, promptTokens, completionTokens, nil
+		return choice.Message.Content, choice.Message.ToolCalls, promptTokens, completionTokens, nil
 	}
 
 	return choice.Message.Content, nil, promptTokens, completionTokens, nil

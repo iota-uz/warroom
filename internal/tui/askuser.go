@@ -108,6 +108,11 @@ func (m AskModel) Init() tea.Cmd {
 	return nil
 }
 
+// Input returns the AskInput that this component was created with.
+func (m AskModel) Input() AskInput {
+	return m.input
+}
+
 // Output returns the result after the component is done.
 func (m AskModel) Output() AskOutput {
 	return m.output
