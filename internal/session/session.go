@@ -216,7 +216,9 @@ func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string
 
 // VoteTally computes weighted YES/NO from r5 responses.
 // Tries JSON first (from CallWithResponseFormat/VoteSchema), then falls back to regex/plain text.
+// Returns non-nil details slice so callers can safely range or len(details).
 func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details []string) {
+	details = []string{}
 	confRe := regexp.MustCompile(`(?i)CONFIDENCE[:\s]*(\d+)(?:\s*/\s*100)?`)
 	for name, resp := range r5 {
 		var vote struct {

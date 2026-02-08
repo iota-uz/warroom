@@ -79,7 +79,7 @@ func NewModel(opts ModelOpts) Model {
 	costDetail := debate.NewCostTracker()
 	kb := debate.NewKnowledgeBase()
 	anon := debate.NewAnonymizer()
-	exec := &debate.Executor{KB: kb, CostTracker: costDetail}
+	exec := &debate.Executor{Caller: openrouter.LiveCaller{}, KB: kb, CostTracker: costDetail}
 	return Model{
 		Phase:          phaseInit,
 		RoundResults:   make(map[int]map[string]string),
@@ -702,79 +702,14 @@ func discoverySystemPrompt() string {
 	return prompts.BuildDiscoverySystem(prompts.InfraBlock)
 }
 
-func (m Model) buildR1PriorPitches() string {
-	order := config.SpeakingOrderByRound[1]
-	var parts []string
-	for i := 0; i < m.CurrentModelIx; i++ {
-		key := order[i]
-		text, ok := m.RoundResults[1][key]
-		if !ok {
-			continue
-		}
-		code := m.Anon.GetCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
-}
-
-func (m Model) buildR5PriorVotes() string {
-	order := config.SpeakingOrderByRound[5]
-	var parts []string
-	for i := 0; i < m.CurrentModelIx; i++ {
-		key := order[i]
-		text, ok := m.RoundResults[5][key]
-		if !ok {
-			continue
-		}
-		code := m.Anon.GetCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
-}
-
-// buildPriorRoundContent formats one round's results in stable speaker order (Proposal X: ...).
-func (m Model) buildPriorRoundContent(round int) string {
-	if round < 0 || round >= len(config.SpeakingOrderByRound) {
-		return ""
-	}
-	order := config.SpeakingOrderByRound[round]
-	results, ok := m.RoundResults[round]
-	if !ok {
-		return ""
-	}
-	var parts []string
-	for _, key := range order {
-		text, ok := results[key]
-		if !ok {
-			continue
-		}
-		code := m.Anon.GetCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
-}
-
-// buildR4PriorDebate returns formatted R1 + R2 + R3 content for synthesis round.
-func (m Model) buildR4PriorDebate() string {
-	var sections []string
-	if s := m.buildPriorRoundContent(1); s != "" {
-		sections = append(sections, "Round 1 — Pitches:\n\n"+s)
-	}
-	if s := m.buildPriorRoundContent(2); s != "" {
-		sections = append(sections, "Round 2 — Challenges:\n\n"+s)
-	}
-	if s := m.buildPriorRoundContent(3); s != "" {
-		sections = append(sections, "Round 3 — Convergence:\n\n"+s)
-	}
-	return strings.Join(sections, "\n\n---\n\n")
-}
 
 func (m Model) systemPrompt(modelKey string, round int) string {
 	switch round {
 	case 0:
 		return prompts.GetSystemPromptR0(modelKey, m.Topic)
 	case 1:
-		dossier := m.buildResearchDossier()
+		r0 := m.RoundResults[0]
+		dossier := BuildResearchDossier(r0, DefaultResearchAssignments(), 3000)
 		priorCtx := "You are the first to speak."
 		if m.CurrentModelIx > 0 {
 			priorCtx = "Proposals have already been made — see the user message. Acknowledge and respond to them."
@@ -795,48 +730,34 @@ func (m Model) systemPrompt(modelKey string, round int) string {
 	}
 }
 
-func (m Model) buildResearchDossier() string {
-	r0, ok := m.RoundResults[0]
-	if !ok {
-		return "(no research available)"
-	}
-	const maxChars = 3000
-	var parts []string
-	for name, text := range r0 {
-		a := prompts.ResearchAssignments[name]
-		if a == "" {
-			a = "RESEARCH"
-		}
-		trunc := text
-		if len(trunc) > maxChars {
-			trunc = trunc[:maxChars] + "\n... [truncated]"
-		}
-		parts = append(parts, fmt.Sprintf("**%s — %s:**\n%s", strings.ToUpper(name), a, trunc))
-	}
-	return strings.Join(parts, "\n\n---\n\n")
-}
-
 func (m Model) roundPrompt(modelKey string, round int) string {
 	switch round {
 	case 0:
 		return prompts.GetRound0Prompt(modelKey)
 	case 1:
 		if m.CurrentModelIx > 0 {
-			return prompts.GetRound1PromptWithPrior(m.buildR1PriorPitches())
+			order := config.SpeakingOrderByRound[1]
+			prior := BuildR1PriorPitches(order, m.RoundResults[1], m.Anon.GetCodename, m.CurrentModelIx)
+			return prompts.GetRound1PromptWithPrior(prior)
 		}
 		return prompts.GetRound1Prompt()
 	case 2:
-		return prompts.GetRound2Prompt(m.buildPriorRoundContent(1))
+		order := config.SpeakingOrderByRound[1]
+		return prompts.GetRound2Prompt(BuildPriorRoundContent(1, order, m.RoundResults[1], m.Anon.GetCodename))
 	case 3:
-		return prompts.GetRound3Prompt(m.buildPriorRoundContent(2))
+		order := config.SpeakingOrderByRound[2]
+		return prompts.GetRound3Prompt(BuildPriorRoundContent(2, order, m.RoundResults[2], m.Anon.GetCodename))
 	case 4:
-		return prompts.GetRound4Prompt(m.buildR4PriorDebate())
+		priorDebate := BuildR4PriorDebate(m.RoundResults, config.SpeakingOrderByRound, m.Anon.GetCodename)
+		return prompts.GetRound4Prompt(priorDebate)
 	case 5:
 		synth := ""
 		for _, t := range m.RoundResults[4] {
 			synth += "\n### Synthesis Plan:\n" + t + "\n\n---\n"
 		}
-		return prompts.GetRound5Prompt(synth, m.buildR5PriorVotes())
+		order5 := config.SpeakingOrderByRound[5]
+		priorVotes := BuildR5PriorVotes(order5, m.RoundResults[5], m.Anon.GetCodename, m.CurrentModelIx)
+		return prompts.GetRound5Prompt(synth, priorVotes)
 	default:
 		return "Provide your response for this round based on the debate so far."
 	}

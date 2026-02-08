@@ -2,13 +2,19 @@ package debate
 
 import (
 	"math/rand"
+	"strconv"
 	"strings"
 )
 
-var codenames = []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"}
+var codenames = []string{
+	"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa",
+	"Lambda", "Mu", "Nu", "Xi", "Omicron", "Pi",
+}
 
 // Anonymizer maps model names to codenames for the session.
+// Rand is optional; when non-nil it is used for deterministic shuffling in Assign (e.g. in tests).
 type Anonymizer struct {
+	Rand       *rand.Rand
 	MasterMap  map[string]string
 	ReverseMap map[string]string
 }
@@ -21,12 +27,26 @@ func NewAnonymizer() *Anonymizer {
 }
 
 func (a *Anonymizer) Assign(modelNames []string) {
-	names := make([]string, len(codenames))
-	copy(names, codenames)
-	if len(names) > len(modelNames) {
-		names = names[:len(modelNames)]
+	n := len(modelNames)
+	names := make([]string, n)
+	for i := 0; i < n; i++ {
+		names[i] = codenames[i%len(codenames)]
 	}
-	rand.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
+	if n > len(codenames) {
+		// Disambiguate when we cycle: second cycle gets " (2)", etc.
+		seen := make(map[string]int)
+		for i, c := range names {
+			seen[c]++
+			if seen[c] > 1 {
+				names[i] = c + " (" + strconv.Itoa(seen[c]) + ")"
+			}
+		}
+	}
+	if a.Rand != nil {
+		a.Rand.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
+	} else {
+		rand.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
+	}
 	a.MasterMap = make(map[string]string)
 	a.ReverseMap = make(map[string]string)
 	for i, real := range modelNames {

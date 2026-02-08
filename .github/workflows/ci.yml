@@ -1,11 +1,11 @@
-# Lint: run golangci-lint on every push and pull_request.
-name: Lint
+# CI: lint and test on every push and pull_request.
+name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
-    branches: [main, master]
+    branches: [main]
 
 permissions:
   contents: read
@@ -29,3 +29,19 @@ jobs:
 
       - name: Run golangci-lint
         run: golangci-lint run ./...
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache-dependency-path: go.sum
+
+      - name: Run tests
+        run: go test ./...
