@@ -2,10 +2,26 @@
 
 Automated multi-LLM strategy debate system. 6 frontier models argue through 6 structured rounds to produce a consensus strategy for any business problem.
 
+## Installing uv (macOS)
+
+The recommended way to run this project is with [uv](https://docs.astral.sh/uv/). On macOS you can install it with:
+
+**Homebrew:**
+```bash
+brew install uv
+```
+
+**Official installer (no Homebrew):**
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then restart your terminal or run `source $HOME/.local/bin/env` (or add it to your shell profile).
+
 ## Quick Start
 
 ```bash
-# 1. Install dependencies (requires uv: https://docs.astral.sh/uv/)
+# 1. Install dependencies
 uv sync
 
 # 2. Set your OpenRouter API key
