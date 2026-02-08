@@ -43,7 +43,8 @@ from prompts import (
     MAX_SUMMARIZER_INPUT,
 )
 
-BASE_DIR = Path(os.environ.get("WARROOM_DIR", "/home/y/warroom/sessions"))
+# Default: sessions/ next to this script so it works from any CWD and on any OS
+BASE_DIR = Path(os.environ.get("WARROOM_DIR", Path(__file__).resolve().parent / "sessions"))
 ALL_MODELS = list(MODELS.keys())
 SYNTHESIZERS = ["gpt", "opus"]
 
