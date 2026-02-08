@@ -1,0 +1,36 @@
+# Sessions — contain debate outputs, API keys may be in env
+sessions/
+analysis/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+dist/
+build/
+*.egg
+
+# Environment / secrets
+.env
+.env.*
+*.key
+*.pem
+credentials*
+secrets*
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Old verdict snapshots
+VERDICT_*.md
