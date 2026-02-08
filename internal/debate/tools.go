@@ -186,9 +186,10 @@ func matchParen(s string) (inner string, end int, err error) {
 	}
 	depth := 1
 	for i := 1; i < len(s); i++ {
-		if s[i] == '(' {
+		switch s[i] {
+		case '(':
 			depth++
-		} else if s[i] == ')' {
+		case ')':
 			depth--
 			if depth == 0 {
 				return strings.TrimSpace(s[1:i]), i, nil

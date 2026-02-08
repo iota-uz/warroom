@@ -1,4 +1,6 @@
 # golangci-lint config: https://golangci-lint.run/docs/configuration/
+version: "2"
+
 run:
   timeout: 5m
   modules-download-mode: readonly
@@ -6,8 +8,6 @@ run:
 linters:
   enable:
     - errcheck
-    - gofmt
-    - goimports
     - govet
     - ineffassign
     - staticcheck

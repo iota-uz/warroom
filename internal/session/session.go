@@ -286,7 +286,7 @@ func (d Dir) AppendDebugLog(round int, line string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, err = f.WriteString(line + "\n")
 	return err
 }

@@ -6,7 +6,7 @@
 
 ## Layout
 
-- **`cmd/warroom/`** — Entrypoint; Cobra CLI (`--topic`, `--topic-file`, `--no-discovery`, `--resume`).
+- **`cmd/warroom/`** — Entrypoint; Cobra CLI (`--topic-file`, `--no-discovery`, `--resume`). Topic is entered in the TUI.
 - **`internal/config/`** — Model IDs, pricing, native search flags, env (e.g. `OPENROUTER_API_KEY`).
 - **`internal/openrouter/`** — OpenRouter client (go-openai + custom transport for headers), `Call`, `CallWithTools`, `CallWithResponseFormat`; token/cost tracking.
 - **`internal/prompts/`** — All prompt text (infra, tools, personas, discovery, round 0/1/5 system and user prompts); parity with the original Python prompts.
@@ -17,6 +17,7 @@
 ## Conventions
 
 - **Go:** Module `github.com/iota-uz/warroom2`. Go 1.25+. Build/run via **just** (`just build`, `just test`, `just release`).
+- **Lint fixes:** When addressing golangci-lint (or other linter) issues, apply **canonical fixes**—fix the underlying cause and improve the code. Do not patch symptoms (e.g. avoid adding `//nolint` or minimal tweaks that only silence the linter). Prefer proper error handling, clearer control flow, and idiomatic Go.
 - **Prompts:** Single source of truth is `internal/prompts/prompts.go`. Keep wording in sync with any external spec (e.g. original Python prompts).
 - **OpenRouter:** Use the shared client (BaseURL + auth/referer headers). No raw `net/http` calls to the API.
 - **Session paths:** Default base is `./sessions` or `$WARROOM_DIR`; each run gets a timestamped subdir.

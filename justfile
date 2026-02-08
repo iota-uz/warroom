@@ -21,9 +21,16 @@ test:
 vet:
   go vet ./...
 
-# Run golangci-lint (install with: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest)
-lint:
-  golangci-lint run ./...
+# Project-local tools dir (version pinned in go.mod via tools/tools.go)
+bindir := ".bin"
+
+# Install golangci-lint into .bin/ (local to this project)
+install-lint:
+  GOBIN="{{ justfile_directory() / bindir }}" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+
+# Run golangci-lint (installs to .bin/ if needed, then runs)
+lint: install-lint
+  "{{ justfile_directory() / bindir }}/golangci-lint" run ./...
 
 # Tidy and download dependencies
 deps:
