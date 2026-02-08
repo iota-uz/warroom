@@ -1,0 +1,10 @@
+[project]
+name = "warroom"
+version = "6.0.0"
+description = "Automated multi-LLM strategy debate system. 6 frontier models argue through 6 structured rounds to produce a consensus strategy for any business problem."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27.0",
+    "rich>=13.0.0",
+]

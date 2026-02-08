@@ -5,18 +5,20 @@ Automated multi-LLM strategy debate system. 6 frontier models argue through 6 st
 ## Quick Start
 
 ```bash
-# 1. Install dependencies
-pip install -r requirements.txt
+# 1. Install dependencies (requires uv: https://docs.astral.sh/uv/)
+uv sync
 
 # 2. Set your OpenRouter API key
 export OPENROUTER_API_KEY="sk-or-..."
 
 # 3. Run a self-test (no API calls)
-python test_setup.py
+uv run python test_setup.py
 
 # 4. Start a debate
-python warroom.py "Should we pivot from B2B SaaS to marketplace model?"
+uv run python warroom.py "Should we pivot from B2B SaaS to marketplace model?"
 ```
+
+Alternatively with pip: `pip install -r requirements.txt`, then use `python` instead of `uv run python`.
 
 On launch, Opus interviews you to build a detailed brief (3-10 back-and-forth questions about your situation, constraints, resources). Once Opus has enough context, it locks the brief and the 6-round debate begins automatically.
 
@@ -143,7 +145,8 @@ Opus dominates cost (~50% of total). DeepSeek and Kimi are nearly free. Web sear
 | `models.py` | OpenRouter API, tool execution, knowledge base, cost tracking, response sanitization |
 | `prompts.py` | All prompt templates, 6 personas, context assembly, anonymization engine |
 | `test_setup.py` | Self-test — validates models, prompts, tools, anonymization, sanitization |
-| `requirements.txt` | Python dependencies (httpx, rich) |
+| `pyproject.toml` | Project metadata and dependencies (uv/pip) |
+| `requirements.txt` | Legacy pip dependencies; prefer `uv sync` |
 
 ## Requirements
 
