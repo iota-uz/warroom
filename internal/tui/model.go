@@ -1,0 +1,549 @@
+package tui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/iota-uz/warroom2/internal/config"
+	"github.com/iota-uz/warroom2/internal/debate"
+	"github.com/iota-uz/warroom2/internal/openrouter"
+	"github.com/iota-uz/warroom2/internal/prompts"
+	"github.com/iota-uz/warroom2/internal/session"
+)
+
+const (
+	phaseInit         = "init"
+	phaseDiscovery    = "discovery"
+	phaseSmokeTest    = "smoke_test"
+	phaseRound        = "round"
+	phaseRoundSummary = "round_summary"
+	phaseRoundAutoMod = "round_automod"
+	phaseComplete     = "complete"
+	phaseError        = "error"
+)
+
+var roundNames = map[int]string{
+	0: "RESEARCH",
+	1: "PITCH",
+	2: "CHALLENGE",
+	3: "CONVERGENCE",
+	4: "SYNTHESIS",
+	5: "FINAL VOTE",
+}
+
+var speakingOrders = map[int][]string{
+	0: {"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
+	1: {"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
+	2: {"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
+	3: {"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
+	4: {"gpt", "opus"},
+	5: {"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
+}
+
+type Model struct {
+	Phase      string
+	Topic      string
+	SessionDir string
+
+	CurrentRound   int
+	CurrentModelIx int
+	RoundResults   map[int]map[string]string
+	RoundSummaries map[int]string
+
+	LogLines   []string
+	StatusLine string
+	Err        error
+
+	Cost       *openrouter.CostTracker
+	CostDetail *debate.CostTracker
+	KB         *debate.KnowledgeBase
+	Anon       *debate.Anonymizer
+	Executor   *debate.Executor
+
+	TopicFromCLI   string
+	NoDiscovery    bool
+	TopicFilePath  string
+	ResumeSession  string
+}
+
+func NewModel(opts ModelOpts) Model {
+	cost := &openrouter.CostTracker{}
+	costDetail := debate.NewCostTracker()
+	kb := debate.NewKnowledgeBase()
+	anon := debate.NewAnonymizer()
+	exec := &debate.Executor{KB: kb, CostTracker: costDetail}
+	return Model{
+		Phase:          phaseInit,
+		RoundResults:   make(map[int]map[string]string),
+		RoundSummaries: make(map[int]string),
+		LogLines:        nil,
+		StatusLine:      "Starting...",
+		Cost:            cost,
+		CostDetail:      costDetail,
+		KB:              kb,
+		Anon:            anon,
+		Executor:        exec,
+		TopicFromCLI:    opts.Topic,
+		NoDiscovery:     opts.NoDiscovery,
+		TopicFilePath:   opts.TopicFile,
+		ResumeSession:   opts.ResumeSession,
+	}
+}
+
+type ModelOpts struct {
+	Topic         string
+	NoDiscovery   bool
+	TopicFile     string
+	ResumeSession string
+}
+
+func (m Model) Init() tea.Cmd {
+	// Start by checking API key and then either discovery or smoke test
+	if config.APIKey() == "" {
+		m.Phase = phaseError
+		m.Err = fmt.Errorf("OPENROUTER_API_KEY not set")
+		return nil
+	}
+	m.log("Key: " + maskKey(config.APIKey()))
+	m.log("Models: " + strings.Join(modelKeys(), ", "))
+	m.log("Moderator: " + config.ModeratorModel)
+	return m.startPhase()
+}
+
+func (m *Model) startPhase() tea.Cmd {
+	switch m.Phase {
+	case phaseInit:
+		if m.ResumeSession != "" {
+			m.Phase = "resume_loading"
+			m.StatusLine = "Loading session to resume..."
+			return LoadResumeCmd(m.ResumeSession)
+		}
+		if m.TopicFilePath != "" {
+			m.Phase = "loading_topic"
+			m.StatusLine = "Loading topic from file..."
+			return loadTopicFileCmd(m.TopicFilePath)
+		}
+		if m.TopicFromCLI != "" && m.NoDiscovery {
+			m.Topic = m.TopicFromCLI
+			m.log("Topic (no discovery): " + trunc(m.Topic, 80))
+			m.ensureSessionDir()
+			m.Phase = phaseSmokeTest
+			m.StatusLine = "Running smoke test..."
+			return m.smokeTestCmd()
+		}
+		if m.TopicFromCLI != "" {
+			m.Phase = phaseDiscovery
+			m.StatusLine = "Opus building brief..."
+			return m.discoveryStartCmd(m.TopicFromCLI)
+		}
+		m.Phase = phaseDiscovery
+		m.StatusLine = "Opus building brief..."
+		return m.discoveryStartCmd("")
+	case phaseSmokeTest:
+		return m.smokeTestCmd()
+	case phaseRound:
+		return m.runCurrentModelCmd()
+	default:
+		return nil
+	}
+}
+
+func (m *Model) log(s string) {
+	m.LogLines = append(m.LogLines, s)
+}
+
+func maskKey(k string) string {
+	if len(k) <= 12 {
+		return "***"
+	}
+	return k[:8] + "..." + k[len(k)-4:]
+}
+
+func trunc(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "..."
+}
+
+func modelKeys() []string {
+	keys := make([]string, 0, len(config.Models))
+	for k := range config.Models {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
+	userContent := "What's the mission? Tell me what you want to debate."
+	if seedTopic != "" {
+		userContent = seedTopic
+	}
+	sys := discoverySystemPrompt()
+	firstMsg := prompts.BuildDiscoveryFirstMessage(userContent)
+	msgs := []openrouter.Message{
+		{Role: "system", Content: sys},
+		{Role: "user", Content: firstMsg},
+	}
+	return APICallCmd("opus", msgs, 2000)
+}
+
+func (m *Model) smokeTestCmd() tea.Cmd {
+	// Simple smoke: call one model (e.g. opus) with one message
+	msgs := []openrouter.Message{{Role: "user", Content: "Reply with exactly: OK"}}
+	return APICallCmd("opus", msgs, 10)
+}
+
+func (m *Model) runCurrentModelCmd() tea.Cmd {
+	order := speakingOrders[m.CurrentRound]
+	if m.CurrentModelIx >= len(order) {
+		return nil
+	}
+	modelKey := order[m.CurrentModelIx]
+	sys := m.systemPrompt(modelKey, m.CurrentRound)
+	user := m.roundPrompt(modelKey, m.CurrentRound)
+	msgs := []openrouter.Message{
+		{Role: "system", Content: sys},
+		{Role: "user", Content: user},
+	}
+	maxTok := 16000
+	if m.CurrentRound == 5 {
+		maxTok = 4000
+	}
+	// Rounds 0-4: use tools (warroom_search, calculate, warroom_recall)
+	if m.Executor != nil && m.CurrentRound >= 0 && m.CurrentRound <= 4 {
+		return CallWithToolsCmd(modelKey, msgs, maxTok, m.CurrentRound, m.Executor, m.CostDetail, m.RoundResults)
+	}
+	return APICallCmd(modelKey, msgs, maxTok)
+}
+
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		if msg.String() == "ctrl+c" || msg.String() == "q" {
+			return m, tea.Quit
+		}
+		if m.Phase == phaseComplete {
+			return m, tea.Quit
+		}
+
+	case SessionLoadedMsg:
+		if msg.Err != nil {
+			m.Phase = phaseError
+			m.Err = msg.Err
+			m.log("Resume load: " + msg.Err.Error())
+			return m, nil
+		}
+		m.SessionDir = msg.SessionDir
+		m.Topic = msg.Topic
+		if len(msg.MasterMap) > 0 {
+			m.Anon.MasterMap = msg.MasterMap
+			m.Anon.ReverseMap = msg.ReverseMap
+		}
+		m.RoundResults = msg.History
+		m.RoundSummaries = msg.Summaries
+		m.CurrentRound = msg.ResumeRound
+		m.log("Resumed session: " + m.SessionDir)
+		if msg.ResumeRound >= 6 {
+			m.Phase = phaseComplete
+			m.StatusLine = "Session already complete."
+			return m, nil
+		}
+		m.RoundResults[m.CurrentRound] = make(map[string]string) // start fresh for this round
+		m.CurrentModelIx = 0
+		m.Phase = phaseRound
+		m.StatusLine = fmt.Sprintf("Round %d — %s (resumed)", m.CurrentRound, roundNames[m.CurrentRound])
+		return m, m.runCurrentModelCmd()
+
+	case TopicLoadedMsg:
+		if msg.Err != nil {
+			m.Phase = phaseError
+			m.Err = msg.Err
+			m.log("Load topic file: " + msg.Err.Error())
+			return m, nil
+		}
+		m.Topic = msg.Topic
+		m.log("Topic loaded from file: " + trunc(m.Topic, 80))
+		m.ensureSessionDir()
+		m.Phase = phaseSmokeTest
+		m.StatusLine = "Running smoke test..."
+		return m, m.smokeTestCmd()
+
+	case APICallResult:
+		if msg.Err != nil {
+			m.Phase = phaseError
+			m.Err = msg.Err
+			m.log("API error: " + msg.Err.Error())
+			return m, nil
+		}
+		m.Cost.Record(msg.Prompt, msg.Complete)
+		if m.CostDetail != nil && (m.Phase == phaseRound || m.Phase == phaseDiscovery) {
+			rn := m.CurrentRound
+			if m.Phase == phaseDiscovery {
+				rn = 0
+			}
+			m.CostDetail.Record(rn, msg.ModelKey, msg.Prompt, msg.Complete)
+		}
+		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(msg.Content)))
+
+		switch m.Phase {
+		case phaseDiscovery:
+			m.Topic = prompts.ExtractSetupBlock(msg.Content)
+			if m.Topic == "" {
+				m.Topic = strings.TrimSpace(msg.Content)
+			}
+			m.log("Brief locked. Starting debate.")
+			m.ensureSessionDir()
+			m.Phase = phaseSmokeTest
+			m.StatusLine = "Running smoke test..."
+			return m, m.smokeTestCmd()
+
+		case phaseSmokeTest:
+			m.log("Smoke test OK.")
+			// Write topic and assign anonymizer
+			sd := session.Dir(m.SessionDir)
+			_ = sd.WriteTopic(m.Topic)
+			modelNames := []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
+			m.Anon.Assign(modelNames)
+			_ = sd.WriteAnonymization(m.Anon.MasterMap, m.Anon.ReverseMap, m.Anon.GetMappingText())
+			m.log("Anonymization assigned.")
+			m.Phase = phaseRound
+			m.CurrentRound = 0
+			m.CurrentModelIx = 0
+			m.RoundResults[0] = make(map[string]string)
+			m.StatusLine = fmt.Sprintf("Round 0 — %s", roundNames[0])
+			return m, m.runCurrentModelCmd()
+
+		case phaseRound:
+			order := speakingOrders[m.CurrentRound]
+			modelKey := order[m.CurrentModelIx]
+			m.RoundResults[m.CurrentRound][modelKey] = msg.Content
+			// Write per-model output
+			sd := session.Dir(m.SessionDir)
+			_ = sd.WriteRoundModel(m.CurrentRound, modelKey, msg.Content, "")
+			m.CurrentModelIx++
+			if m.CurrentModelIx >= len(order) {
+				// Round complete: write round files, then summary then automod (or verdict if R5)
+				topic := m.Topic
+				if topic == "" {
+					topic = "(default)"
+				}
+				_ = sd.WriteRound(m.CurrentRound, roundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound])
+				m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
+				if m.CurrentRound >= 5 {
+					// Write VERDICT, cost report, knowledge base
+					r4 := m.RoundResults[4]
+					r5 := m.RoundResults[5]
+					yes, no, details := session.VoteTally(r5)
+					voteLines := []string{
+						fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
+					}
+					if yes+no > 0 {
+						voteLines = append(voteLines, fmt.Sprintf("**Approval: %.1f%%**", yes/(yes+no)*100))
+					}
+					voteLines = append(voteLines, "### Vote Details:")
+					voteLines = append(voteLines, details...)
+					totalCost := m.Cost.TotalCost()
+					if m.CostDetail != nil {
+						totalCost = m.CostDetail.TotalCost()
+					}
+					_ = sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines)
+					if m.CostDetail != nil {
+						_ = sd.WriteCostReport(m.CostDetail.GenerateReport())
+					}
+					if m.KB != nil {
+						kbJSON, _ := m.KB.ToJSON()
+						_ = sd.WriteKnowledgeBase(kbJSON)
+					}
+					m.Phase = phaseComplete
+					m.StatusLine = "Debate complete."
+					m.log(fmt.Sprintf("Total cost: $%.4f", totalCost))
+					return m, nil
+				}
+				m.Phase = phaseRoundSummary
+				m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
+				return m, RoundSummaryCmd(m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+			}
+			m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, order[m.CurrentModelIx])
+			return m, m.runCurrentModelCmd()
+		}
+
+	case RoundSummaryDone:
+		if msg.Err != nil {
+			m.log("Summary error: " + msg.Err.Error())
+		} else {
+			m.RoundSummaries[msg.Round] = msg.Summary
+			sd := session.Dir(m.SessionDir)
+			_ = sd.WriteRoundSummary(msg.Round, msg.Summary)
+			m.log(fmt.Sprintf("Round %d summary saved.", msg.Round))
+		}
+		m.Phase = phaseRoundAutoMod
+		m.StatusLine = fmt.Sprintf("Auto-moderator for round %d...", msg.Round)
+		return m, AutoModCmd(msg.Round, m.RoundResults[msg.Round])
+
+	case AutoModDone:
+		if msg.Err != nil {
+			m.log("Auto-mod error: " + msg.Err.Error())
+		} else if msg.Note != "" {
+			m.log("Auto-mod: " + trunc(msg.Note, 80))
+		}
+		m.CurrentRound++
+		m.CurrentModelIx = 0
+		m.RoundResults[m.CurrentRound] = make(map[string]string)
+		m.Phase = phaseRound
+		m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, roundNames[m.CurrentRound])
+		return m, m.runCurrentModelCmd()
+	}
+
+	return m, nil
+}
+
+func (m Model) View() string {
+	var b strings.Builder
+	// Banner
+	b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Render(
+		` ╔═══════════════════════════════════════════════╗
+ ║          W A R   R O O M   v6                 ║
+ ║   6 Models · 6 Rounds · Persona-Driven        ║
+ ║   Devil's Advocate · Smart Moderator           ║
+ ╚═══════════════════════════════════════════════╝`))
+	b.WriteString("\n\n")
+
+	if m.Phase == phaseError && m.Err != nil {
+		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Render("  ✗ " + m.Err.Error()))
+		b.WriteString("\n")
+		return b.String()
+	}
+
+	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  " + m.StatusLine))
+	b.WriteString("\n\n")
+
+	// Last few log lines
+	start := 0
+	if len(m.LogLines) > 12 {
+		start = len(m.LogLines) - 12
+	}
+	for i := start; i < len(m.LogLines); i++ {
+		b.WriteString("  ")
+		b.WriteString(m.LogLines[i])
+		b.WriteString("\n")
+	}
+
+	if m.Phase == phaseComplete {
+		b.WriteString("\n")
+		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render("  Press q or ctrl+c to exit."))
+	}
+	return b.String()
+}
+
+func discoverySystemPrompt() string {
+	return prompts.BuildDiscoverySystem(prompts.InfraBlock)
+}
+
+func (m Model) buildR1PriorPitches() string {
+	order := speakingOrders[1]
+	var parts []string
+	for i := 0; i < m.CurrentModelIx; i++ {
+		key := order[i]
+		text, ok := m.RoundResults[1][key]
+		if !ok {
+			continue
+		}
+		code := m.Anon.GetCodename(key)
+		parts = append(parts, "Proposal "+code+":\n\n"+text)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func (m Model) buildR5PriorVotes() string {
+	order := speakingOrders[5]
+	var parts []string
+	for i := 0; i < m.CurrentModelIx; i++ {
+		key := order[i]
+		text, ok := m.RoundResults[5][key]
+		if !ok {
+			continue
+		}
+		code := m.Anon.GetCodename(key)
+		parts = append(parts, "Proposal "+code+":\n\n"+text)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func (m Model) systemPrompt(modelKey string, round int) string {
+	switch round {
+	case 0:
+		return prompts.GetSystemPromptR0(modelKey, m.Topic)
+	case 1:
+		dossier := m.buildResearchDossier()
+		priorCtx := "You are the first to speak."
+		if m.CurrentModelIx > 0 {
+			priorCtx = "Proposals have already been made — see the user message. Acknowledge and respond to them."
+		}
+		return prompts.GetSystemPromptR1(modelKey, m.Topic, dossier, priorCtx)
+	case 5:
+		return prompts.GetSystemPromptR5(modelKey, m.Topic)
+	default:
+		setup := prompts.BuildSetupBlock(m.Topic, round)
+		persona := prompts.GetPersonaBlock(modelKey)
+		return fmt.Sprintf("%s\n\nYOUR PERSONA:\n%s\n\nRound %d: %s. Respond with your analysis.", setup, persona, round, roundNames[round])
+	}
+}
+
+func (m Model) buildResearchDossier() string {
+	r0, ok := m.RoundResults[0]
+	if !ok {
+		return "(no research available)"
+	}
+	const maxChars = 3000
+	var parts []string
+	for name, text := range r0 {
+		a := prompts.ResearchAssignments[name]
+		if a == "" {
+			a = "RESEARCH"
+		}
+		trunc := text
+		if len(trunc) > maxChars {
+			trunc = trunc[:maxChars] + "\n... [truncated]"
+		}
+		parts = append(parts, fmt.Sprintf("**%s — %s:**\n%s", strings.ToUpper(name), a, trunc))
+	}
+	return strings.Join(parts, "\n\n---\n\n")
+}
+
+func (m Model) roundPrompt(modelKey string, round int) string {
+	switch round {
+	case 0:
+		return prompts.GetRound0Prompt(modelKey)
+	case 1:
+		if m.CurrentModelIx > 0 {
+			return prompts.GetRound1PromptWithPrior(m.buildR1PriorPitches())
+		}
+		return prompts.GetRound1Prompt()
+	case 5:
+		synth := ""
+		for _, t := range m.RoundResults[4] {
+			synth += "\n### Synthesis Plan:\n" + t + "\n\n---\n"
+		}
+		return prompts.GetRound5Prompt(synth, m.buildR5PriorVotes())
+	default:
+		return "Provide your response for this round based on the debate so far."
+	}
+}
+
+func (m *Model) ensureSessionDir() {
+	base := os.Getenv("WARROOM_DIR")
+	if base == "" {
+		cwd, _ := os.Getwd()
+		base = filepath.Join(cwd, "sessions")
+	}
+	id := time.Now().Format("20060102_150405")
+	m.SessionDir = filepath.Join(base, id)
+	_ = os.MkdirAll(m.SessionDir, 0755)
+	m.log("Session: " + m.SessionDir)
+}

@@ -1,0 +1,35 @@
+# War Room — Agent guide
+
+Canonical instructions for AI agents (single source of truth). **AGENTS.md** and **CLAUDE.md** symlink here so they stay in sync.
+
+## What this project is
+
+**War Room** is a Go CLI that runs a structured multi-LLM debate. Six frontier models (DeepSeek, Kimi, GPT, Opus, Gemini, Grok) argue over six rounds (research → pitch → challenge → convergence → synthesis → vote). The app is a Bubble Tea TUI; it calls OpenRouter with the [go-openai](https://github.com/sashabaranov/go-openai) client (BaseURL: `https://openrouter.ai/api/v1`). Output is written to timestamped session dirs under `sessions/`.
+
+## Layout
+
+- **`cmd/warroom/`** — Entrypoint; Cobra CLI (`--topic`, `--topic-file`, `--no-discovery`, `--resume`).
+- **`internal/config/`** — Model IDs, pricing, native search flags, env (e.g. `OPENROUTER_API_KEY`).
+- **`internal/openrouter/`** — OpenRouter client (go-openai + custom transport for headers), `Call`, `CallWithTools`, `CallWithResponseFormat`; token/cost tracking.
+- **`internal/prompts/`** — All prompt text (infra, tools, personas, discovery, round 0/1/5 system and user prompts); parity with the original Python prompts.
+- **`internal/debate/`** — Tools (warroom_search, calculate, warroom_recall), executor, knowledge base, anonymizer (codenames), cost tracker.
+- **`internal/session/`** — Session I/O: topic, discovery, round outputs, summaries, anonymization map, verdict, cost report, knowledge base JSON, debug logs; `LoadState` for resume.
+- **`internal/tui/`** — Bubble Tea app: phases (init → discovery → smoke → round 0..5 → summary/automod → complete), model ordering, API cmd wiring, resume via `LoadResumeCmd` / `SessionLoadedMsg`.
+
+## Conventions
+
+- **Go:** Module `github.com/iota-uz/warroom2`. Go 1.25+. Build/run via **just** (`just build`, `just test`, `just release`).
+- **Prompts:** Single source of truth is `internal/prompts/prompts.go`. Keep wording in sync with any external spec (e.g. original Python prompts).
+- **OpenRouter:** Use the shared client (BaseURL + auth/referer headers). No raw `net/http` calls to the API.
+- **Session paths:** Default base is `./sessions` or `$WARROOM_DIR`; each run gets a timestamped subdir.
+
+## Commands
+
+- `just` / `just --list` — List recipes.
+- `just build` — Build `./warroom`.
+- `just test` — Run tests.
+- `just release` — GoReleaser release (use after tagging, e.g. `git tag v1.0.0`).
+
+## Releasing
+
+Tag a version and push; CI runs `just release` (GoReleaser) and publishes to GitHub Releases. See README “Releasing” and “Build pipeline (justfile)”.

@@ -1,0 +1,51 @@
+# GoReleaser config for warroom — GitHub Releases + Homebrew tap
+# https://goreleaser.com
+version: 2
+
+project_name: warroom
+
+builds:
+  - id: warroom
+    main: ./cmd/warroom
+    binary: warroom
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+
+archives:
+  - id: warroom
+    format: tar.gz
+    format_overrides:
+      - goos: windows
+        format: zip
+    name_template: "{{ .ProjectName }}_{{ title .Os }}_{{ .Arch }}_{{ .Version }}"
+
+checksum:
+  name_template: "checksums.txt"
+
+release:
+  github:
+    owner: iota-uz
+    name: warroom2
+  draft: false
+
+# Homebrew formula — publish to iota-uz/homebrew-warroom (create that repo first)
+# For CI: add secret HOMEBREW_TAP_TOKEN with a PAT that can push to the tap repo,
+# and set token: ${{ secrets.HOMEBREW_TAP_TOKEN }} in the workflow when running goreleaser.
+homebrew:
+  repository:
+    owner: iota-uz
+    name: homebrew-warroom
+  name: warroom
+  homepage: "https://github.com/iota-uz/warroom2"
+  description: "6-model strategy debate TUI — multi-LLM debate with OpenRouter"
+  license: "MIT"
+  install: |
+    bin.install "warroom" => "warroom"
+  # Set to false and add HOMEBREW_TAP_TOKEN in CI to auto-publish the formula to the tap repo
+  skip_upload: true
