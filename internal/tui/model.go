@@ -23,12 +23,15 @@ const (
 	phaseAPIKeySetup  = "api_key_setup"
 	phaseTopicInput   = "topic_input"
 	phaseDiscovery    = "discovery"
+	phaseAskUser      = "ask_user"
 	phaseSmokeTest    = "smoke_test"
 	phaseRound        = "round"
 	phaseRoundSummary = "round_summary"
 	phaseRoundAutoMod = "round_automod"
 	phaseComplete     = "complete"
 	phaseError        = "error"
+
+	maxDiscoveryTurns = 5
 )
 
 type Model struct {
@@ -59,6 +62,13 @@ type Model struct {
 	APIKeyInput *textinput.Model
 	// TopicInput is used when Phase == phaseTopicInput to collect the mission/topic.
 	TopicInput *textinput.Model
+
+	// Discovery multi-turn state
+	DiscoveryMessages  []openrouter.DiscoveryMessage // accumulated conversation
+	DiscoveryTurns     int                           // counter, cap at maxDiscoveryTurns
+	DiscoveryToolCalls []openrouter.ToolCallInfo      // pending tool calls to respond to
+	DiscoveryAskInput  *AskInput                     // parsed ask_user args for active AskModel
+	AskUser            *AskModel                     // active AskUserQuestion component
 }
 
 func NewModel(opts ModelOpts) Model {
@@ -160,11 +170,26 @@ func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
 	}
 	sys := discoverySystemPrompt()
 	firstMsg := prompts.BuildDiscoveryFirstMessage(userContent)
-	msgs := []openrouter.Message{
-		{Role: "system", Content: sys},
-		{Role: "user", Content: firstMsg},
+	m.DiscoveryMessages = openrouter.NewDiscoveryMessages(sys, firstMsg)
+	m.DiscoveryTurns = 0
+	return DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+}
+
+// finishDiscovery processes the final discovery text response.
+func (m *Model) finishDiscovery(content string) tea.Cmd {
+	m.Topic = prompts.ExtractSetupBlock(content)
+	if m.Topic == "" {
+		m.Topic = strings.TrimSpace(content)
 	}
-	return APICallCmd("opus", msgs, 2000)
+	m.log("Brief locked. Starting debate.")
+	if err := m.ensureSessionDir(); err != nil {
+		m.Phase = phaseError
+		m.Err = err
+		return nil
+	}
+	m.Phase = phaseSmokeTest
+	m.StatusLine = "Running smoke test..."
+	return m.smokeTestCmd()
 }
 
 func (m *Model) smokeTestCmd() tea.Cmd {
@@ -216,11 +241,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.startPhase()
 
 	case tea.KeyMsg:
-		if msg.String() == "ctrl+c" || msg.String() == "q" {
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+		if msg.String() == "q" && m.Phase != phaseAskUser && m.Phase != phaseAPIKeySetup && m.Phase != phaseTopicInput {
 			return m, tea.Quit
 		}
 		if m.Phase == phaseComplete {
 			return m, tea.Quit
+		}
+		// Delegate to AskModel during phaseAskUser
+		if m.Phase == phaseAskUser && m.AskUser != nil {
+			updated, cmd := m.AskUser.Update(msg)
+			m.AskUser = &updated
+			return m, cmd
 		}
 		if m.Phase == phaseAPIKeySetup && m.APIKeyInput != nil {
 			switch msg.String() {
@@ -270,7 +304,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.smokeTestCmd()
 				}
 				m.Phase = phaseDiscovery
-				m.StatusLine = "Opus building brief..."
+				m.StatusLine = "Opus interviewing..."
 				return m, m.discoveryStartCmd(m.Topic)
 			}
 			var cmd tea.Cmd
@@ -329,30 +363,55 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.StatusLine = "Running smoke test..."
 		return m, m.smokeTestCmd()
 
-	case APICallResult:
+	case DiscoveryStepResult:
 		if msg.Err != nil {
 			m.Phase = phaseError
 			m.Err = msg.Err
-			m.log("API error: " + msg.Err.Error())
+			m.log("Discovery error: " + msg.Err.Error())
 			return m, nil
 		}
 		m.Cost.Record(msg.Prompt, msg.Complete)
-		if m.CostDetail != nil && (m.Phase == phaseRound || m.Phase == phaseDiscovery) {
-			rn := m.CurrentRound
-			if m.Phase == phaseDiscovery {
-				rn = 0
-			}
-			m.CostDetail.Record(rn, msg.ModelKey, msg.Prompt, msg.Complete)
+		if m.CostDetail != nil {
+			m.CostDetail.Record(0, "opus", msg.Prompt, msg.Complete)
 		}
-		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(msg.Content)))
 
-		switch m.Phase {
-		case phaseDiscovery:
-			m.Topic = prompts.ExtractSetupBlock(msg.Content)
-			if m.Topic == "" {
-				m.Topic = strings.TrimSpace(msg.Content)
+		// Check for tool calls (ask_user)
+		if len(msg.ToolCalls) > 0 {
+			// Find the ask_user tool call
+			for _, tc := range msg.ToolCalls {
+				if tc.Name == "ask_user" {
+					askInput, err := parseAskInput(tc.Arguments)
+					if err != nil {
+						m.log("Failed to parse ask_user: " + err.Error())
+						// Fall through to treat as text response
+						break
+					}
+					m.DiscoveryToolCalls = msg.ToolCalls
+					m.DiscoveryAskInput = &askInput
+					askModel := NewAskModel(askInput)
+					m.AskUser = &askModel
+					m.Phase = phaseAskUser
+					m.StatusLine = "Opus has questions for you..."
+					m.log(fmt.Sprintf("Opus asked %d question(s) (turn %d/%d)", len(askInput.Questions), m.DiscoveryTurns+1, maxDiscoveryTurns))
+					return m, m.AskUser.Init()
+				}
 			}
-			m.log("Brief locked. Starting debate.")
+		}
+
+		// No tool calls or unrecognized tool — treat as text response
+		return m, m.finishDiscovery(msg.Content)
+
+	case AskUserDoneMsg:
+		if msg.Output.Cancelled {
+			m.log("Discovery cancelled by user.")
+			m.AskUser = nil
+			m.Phase = phaseDiscovery
+			m.StatusLine = "Discovery cancelled. Using topic as-is."
+			// Fall back to using the raw topic
+			if m.Topic == "" {
+				m.Topic = prompts.DefaultTopic
+			}
+			m.log("Brief locked (fallback). Starting debate.")
 			if err := m.ensureSessionDir(); err != nil {
 				m.Phase = phaseError
 				m.Err = err
@@ -361,7 +420,68 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Phase = phaseSmokeTest
 			m.StatusLine = "Running smoke test..."
 			return m, m.smokeTestCmd()
+		}
 
+		// Format answers as tool result and continue discovery
+		answerText := FormatAnswers(*m.DiscoveryAskInput, msg.Output)
+		m.log("User answered: " + trunc(answerText, 80))
+
+		// Build tool results map (one result per tool call)
+		results := make(map[string]string)
+		for _, tc := range m.DiscoveryToolCalls {
+			if tc.Name == "ask_user" {
+				results[tc.ID] = answerText
+			} else {
+				results[tc.ID] = "Tool not supported during discovery."
+			}
+		}
+
+		// Append assistant + tool result messages to conversation
+		m.DiscoveryMessages = openrouter.AppendToolResult(
+			m.DiscoveryMessages,
+			"", // assistant content alongside tool calls (usually empty)
+			m.DiscoveryToolCalls,
+			results,
+		)
+
+		// Clean up AskUser state
+		m.AskUser = nil
+		m.DiscoveryAskInput = nil
+		m.DiscoveryToolCalls = nil
+		m.DiscoveryTurns++
+
+		// Check turn cap
+		if m.DiscoveryTurns >= maxDiscoveryTurns {
+			m.log("Discovery turn cap reached. Generating brief...")
+			// Ask Opus to produce SETUP_BLOCK without tools
+			m.DiscoveryMessages = append(m.DiscoveryMessages, openrouter.DiscoveryMessage{
+				Role:    "user",
+				Content: "You've gathered enough information. Please produce the SETUP_BLOCK now.",
+			})
+			m.Phase = phaseDiscovery
+			m.StatusLine = "Opus finalizing brief..."
+			return m, DiscoveryStepCmd(m.DiscoveryMessages, nil, 3000)
+		}
+
+		// Continue discovery — call Opus again with tools
+		m.Phase = phaseDiscovery
+		m.StatusLine = "Opus thinking..."
+		return m, DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+
+	case APICallResult:
+		if msg.Err != nil {
+			m.Phase = phaseError
+			m.Err = msg.Err
+			m.log("API error: " + msg.Err.Error())
+			return m, nil
+		}
+		m.Cost.Record(msg.Prompt, msg.Complete)
+		if m.CostDetail != nil && m.Phase == phaseRound {
+			m.CostDetail.Record(m.CurrentRound, msg.ModelKey, msg.Prompt, msg.Complete)
+		}
+		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(msg.Content)))
+
+		switch m.Phase {
 		case phaseSmokeTest:
 			m.log("Smoke test OK.")
 			// Write topic and assign anonymizer
@@ -496,6 +616,10 @@ func (m Model) View() string {
 		b.WriteString("\n\n")
 		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  Press Enter to start. q or ctrl+c to quit."))
 		b.WriteString("\n")
+		return b.String()
+	}
+	if m.Phase == phaseAskUser && m.AskUser != nil {
+		b.WriteString(m.AskUser.View())
 		return b.String()
 	}
 

@@ -47,3 +47,64 @@ var DebateToolsNoSearch = []ToolDefinition{
 	DebateTools[1], // calculate
 	DebateTools[2], // warroom_recall
 }
+
+// DiscoveryTools are the tools available during discovery (Opus interview).
+var DiscoveryTools = []ToolDefinition{
+	{
+		Type: "function",
+		Function: ToolFunction{
+			Name:        "ask_user",
+			Description: "Ask the operator structured questions to clarify their debate topic. Present 1-4 questions with predefined options. An 'Other' free-text option is always added automatically — do NOT include it in the options array.",
+			Parameters: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"questions": {
+						"type": "array",
+						"description": "1-4 questions to ask the operator",
+						"items": {
+							"type": "object",
+							"properties": {
+								"question": {
+									"type": "string",
+									"description": "Clear question ending with ?"
+								},
+								"header": {
+									"type": "string",
+									"description": "Short label for tab navigation, max 12 chars"
+								},
+								"options": {
+									"type": "array",
+									"description": "2-4 predefined answer choices",
+									"items": {
+										"type": "object",
+										"properties": {
+											"label": {
+												"type": "string",
+												"description": "1-5 word choice label. Put '(Recommended)' at the end of your recommended option."
+											},
+											"description": {
+												"type": "string",
+												"description": "What this option means or implies"
+											}
+										},
+										"required": ["label", "description"]
+									},
+									"minItems": 2,
+									"maxItems": 4
+								},
+								"multiSelect": {
+									"type": "boolean",
+									"description": "false for single-select (pick one), true for multi-select (pick multiple). Default false."
+								}
+							},
+							"required": ["question", "header", "options", "multiSelect"]
+						},
+						"minItems": 1,
+						"maxItems": 4
+					}
+				},
+				"required": ["questions"]
+			}`),
+		},
+	},
+}

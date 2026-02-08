@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -85,6 +86,38 @@ type AutoModDone struct {
 	Round int
 	Note  string
 	Err   error
+}
+
+// DiscoveryStepResult is sent when a single discovery step completes.
+type DiscoveryStepResult struct {
+	Content   string                  // text response (may contain SETUP_BLOCK)
+	ToolCalls []openrouter.ToolCallInfo // non-empty if Opus called ask_user
+	Prompt    int
+	Complete  int
+	Err       error
+}
+
+// DiscoveryStepCmd makes one discovery API call and returns DiscoveryStepResult.
+func DiscoveryStepCmd(messages []openrouter.DiscoveryMessage, tools []openrouter.ToolDefinition, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		content, toolCalls, pt, ct, err := openrouter.CallDiscoveryStep(messages, tools, maxTokens)
+		return DiscoveryStepResult{
+			Content:   content,
+			ToolCalls: toolCalls,
+			Prompt:    pt,
+			Complete:  ct,
+			Err:       err,
+		}
+	}
+}
+
+// parseAskInput parses the raw JSON arguments from an ask_user tool call.
+func parseAskInput(argsJSON string) (AskInput, error) {
+	var input AskInput
+	if err := json.Unmarshal([]byte(argsJSON), &input); err != nil {
+		return AskInput{}, fmt.Errorf("parse ask_user args: %w", err)
+	}
+	return input, nil
 }
 
 // APICallCmd returns a Cmd that calls OpenRouter and sends APICallResult.
