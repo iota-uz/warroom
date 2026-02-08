@@ -7,14 +7,14 @@ import (
 )
 
 var Models = map[string]string{
-	"deepseek": "deepseek/deepseek-v3.2",
-	"kimi":     "moonshotai/kimi-k2.5",
-	"gpt":      "openai/gpt-5.2",
-	"opus":     "anthropic/claude-opus-4.6",
-	"gemini":   "google/gemini-3-pro-preview",
-	"grok":     "x-ai/grok-4",
-	"sonar":    SonarModel,
-	"moderator": ModeratorModel,
+	"deepseek":   "deepseek/deepseek-v3.2",
+	"kimi":       "moonshotai/kimi-k2.5",
+	"gpt":        "openai/gpt-5.2",
+	"opus":       "anthropic/claude-opus-4.6",
+	"gemini":     "google/gemini-3-pro-preview",
+	"grok":       "x-ai/grok-4",
+	"sonar":      SonarModel,
+	"moderator":  ModeratorModel,
 	"summarizer": SummarizerModel,
 }
 
@@ -60,7 +60,7 @@ var ModelConfig = map[string]int{
 var NativeSearchProviders = map[string]bool{
 	"openai/gpt-5.2":            true,
 	"anthropic/claude-opus-4.6": true,
-	"x-ai/grok-4":              true,
+	"x-ai/grok-4":               true,
 }
 
 // RoundNames maps round index to display name (RESEARCH, PITCH, etc.).

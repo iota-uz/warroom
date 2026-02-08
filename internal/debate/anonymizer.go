@@ -3,7 +3,6 @@ package debate
 import (
 	"math/rand"
 	"strings"
-	"time"
 )
 
 var codenames = []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"}
@@ -22,7 +21,6 @@ func NewAnonymizer() *Anonymizer {
 }
 
 func (a *Anonymizer) Assign(modelNames []string) {
-	rand.Seed(time.Now().UnixNano())
 	names := make([]string, len(codenames))
 	copy(names, codenames)
 	if len(names) > len(modelNames) {

@@ -1,5 +1,8 @@
 # Binaries (binary at repo root only; cmd/warroom is source)
 /warroom
+
+# Project-local tools (go install GOBIN=.bin)
+.bin/
 *.exe
 *.exe~
 *.dll

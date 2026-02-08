@@ -31,7 +31,6 @@ func LoadState(sessionDir string) (
 	reverseMap = make(map[string]string)
 	history = make(map[int]map[string]string)
 	summaries = make(map[int]string)
-	resumeRound = 0
 
 	if b, e := os.ReadFile(filepath.Join(sessionDir, "topic.txt")); e == nil {
 		topic = strings.TrimSpace(string(b))
@@ -287,7 +286,7 @@ func (d Dir) AppendDebugLog(round int, line string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, err = f.WriteString(line + "\n")
 	return err
 }
