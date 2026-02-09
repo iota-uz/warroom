@@ -124,13 +124,13 @@ func run(cmd *cobra.Command, args []string) error {
 		// Create the model first to get the live API, then wrap it.
 		model := tui.NewModel(opts)
 		clock := sim.WallClock{}
-		recorder, err := cassette.NewRecordingAPI(model.API, fs, absPath, model.Topic, cheapMode, clock)
+		recorder, err := cassette.NewRecordingAPI(model.Engine.API(), fs, absPath, model.Engine.Topic(), cheapMode, clock)
 		if err != nil {
 			return fmt.Errorf("init cassette recorder: %w", err)
 		}
 
-		// Replace the model's API with the recording wrapper.
-		model.API = recorder
+		// Replace the engine's API with the recording wrapper.
+		model.Engine.SetAPI(recorder)
 
 		p := tea.NewProgram(model, tea.WithAltScreen())
 		finalModel, err := p.Run()
@@ -140,7 +140,7 @@ func run(cmd *cobra.Command, args []string) error {
 
 		// Write trailer with the final topic.
 		if m, ok := finalModel.(tui.Model); ok {
-			_ = recorder.WriteTrailer(m.Topic)
+			_ = recorder.WriteTrailer(m.Engine.Topic())
 		}
 		return nil
 	}

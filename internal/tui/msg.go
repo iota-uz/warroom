@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/session"
@@ -15,7 +14,7 @@ import (
 	openai "github.com/sashabaranov/go-openai"
 )
 
-// Tea message types for driving the debate flow asynchronously.
+// --- Tea message types ---
 
 // APICallResult is sent when an OpenRouter API call completes.
 type APICallResult struct {
@@ -24,37 +23,6 @@ type APICallResult struct {
 	Prompt   int
 	Complete int
 	Err      error
-}
-
-// DiscoveryResult is sent when discovery (Opus interview) returns a topic.
-type DiscoveryResult struct {
-	Topic string
-	Err   error
-}
-
-// SmokeTestResult is sent after smoke test completes.
-type SmokeTestResult struct {
-	OK  bool
-	Err error
-}
-
-// RoundSummaryResult is sent when round summary generation completes.
-type RoundSummaryResult struct {
-	Round   int
-	Summary string
-	Err     error
-}
-
-// AutoModResult is sent when auto-moderator analysis completes.
-type AutoModResult struct {
-	Round int
-	Note  string
-	Err   error
-}
-
-// UserInput is sent when the user submits a line (discovery or moderator pause).
-type UserInput struct {
-	Line string
 }
 
 // TopicLoadedMsg is sent when topic file has been read.
@@ -89,10 +57,18 @@ type AutoModDone struct {
 	Err   error
 }
 
+// DiscoveryStepResult is sent when a single discovery step completes.
+type DiscoveryStepResult struct {
+	Content   string
+	ToolCalls []openai.ToolCall
+	Prompt    int
+	Complete  int
+	Err       error
+}
+
 // SpinnerTickMsg is sent periodically to animate the spinner.
 type SpinnerTickMsg time.Time
 
-// spinnerTickCmd returns a Cmd that sends SpinnerTickMsg after 80ms.
 func spinnerTickCmd() tea.Cmd {
 	return tea.Tick(80*time.Millisecond, func(t time.Time) tea.Msg {
 		return SpinnerTickMsg(t)
@@ -105,8 +81,6 @@ type ToolProgressMsg struct {
 	ToolName string
 }
 
-// listenForProgress returns a Cmd that waits for the next ToolProgressMsg from a channel.
-// Returns nil when the channel is closed (API call finished).
 func listenForProgress(ch <-chan ToolProgressMsg) tea.Cmd {
 	return func() tea.Msg {
 		msg, ok := <-ch
@@ -117,10 +91,10 @@ func listenForProgress(ch <-chan ToolProgressMsg) tea.Cmd {
 	}
 }
 
-// progressExecutor wraps a ToolExecutor to send progress messages on a channel.
+// progressExecutor wraps a ToolExecutor to send progress messages.
 type progressExecutor struct {
-	inner   openrouter.ToolExecutor
-	ch      chan<- ToolProgressMsg
+	inner    openrouter.ToolExecutor
+	ch       chan<- ToolProgressMsg
 	modelKey string
 }
 
@@ -129,13 +103,20 @@ func (p *progressExecutor) ExecuteTool(name string, args map[string]interface{},
 	return p.inner.ExecuteTool(name, args, sourceModel, round)
 }
 
-// DiscoveryStepResult is sent when a single discovery step completes.
-type DiscoveryStepResult struct {
-	Content   string            // text response
-	ToolCalls []openai.ToolCall // non-empty if Opus called tools
-	Prompt    int
-	Complete  int
-	Err       error
+// --- Command constructors ---
+
+// APICallCmd calls OpenRouter and sends APICallResult.
+func APICallCmd(api openrouter.OpenRouterAPI, modelKey string, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		content, pt, ct, err := api.Call(modelKey, messages, maxTokens)
+		return APICallResult{
+			ModelKey: modelKey,
+			Content:  content,
+			Prompt:   pt,
+			Complete: ct,
+			Err:      err,
+		}
+	}
 }
 
 // DiscoveryStepCmd makes one discovery API call and returns DiscoveryStepResult.
@@ -152,39 +133,14 @@ func DiscoveryStepCmd(api openrouter.OpenRouterAPI, messages []openrouter.Discov
 	}
 }
 
-// parseAskInput parses the raw JSON arguments from an ask_user tool call.
-func parseAskInput(argsJSON string) (AskInput, error) {
-	var input AskInput
-	if err := json.Unmarshal([]byte(argsJSON), &input); err != nil {
-		return AskInput{}, fmt.Errorf("parse ask_user args: %w", err)
-	}
-	return input, nil
-}
-
-// APICallCmd returns a Cmd that calls OpenRouter and sends APICallResult.
-func APICallCmd(api openrouter.OpenRouterAPI, modelKey string, messages []openrouter.Message, maxTokens int) tea.Cmd {
-	return func() tea.Msg {
-		content, pt, ct, err := api.Call(modelKey, messages, maxTokens)
-		return APICallResult{
-			ModelKey: modelKey,
-			Content:  content,
-			Prompt:   pt,
-			Complete: ct,
-			Err:      err,
-		}
-	}
-}
-
-// CallWithToolsCmd runs OpenRouter with tools (agentic loop) and sends APICallResult.
-// exec.DebateHistory and exec.RoundForRecord are set inside the Cmd from roundResults and roundN.
-// If progressCh is non-nil, tool calls send ToolProgressMsg on it; the channel is closed when done.
+// CallWithToolsCmd runs OpenRouter with tools and sends APICallResult.
 func CallWithToolsCmd(
 	api openrouter.OpenRouterAPI,
 	modelKey string,
 	messages []openrouter.Message,
 	maxTokens int,
 	roundN int,
-	exec *debate.Executor,
+	exec openrouter.ToolExecutor,
 	costDetail *debate.CostTracker,
 	roundResults map[int]map[string]string,
 	progressCh chan ToolProgressMsg,
@@ -193,13 +149,10 @@ func CallWithToolsCmd(
 		if progressCh != nil {
 			defer close(progressCh)
 		}
-		exec.DebateHistory = roundResults
-		exec.RoundForRecord = roundN
 		var recordUsage func(int, string, int, int)
 		if costDetail != nil {
 			recordUsage = func(rn int, mk string, pt, ct int) { costDetail.Record(rn, mk, pt, ct) }
 		}
-		// Wrap executor with progress reporter if channel provided.
 		var toolExec openrouter.ToolExecutor = exec
 		if progressCh != nil {
 			toolExec = &progressExecutor{inner: exec, ch: progressCh, modelKey: modelKey}
@@ -208,7 +161,29 @@ func CallWithToolsCmd(
 		if err != nil {
 			return APICallResult{ModelKey: modelKey, Err: err}
 		}
-		return APICallResult{ModelKey: modelKey, Content: content, Err: nil}
+		return APICallResult{ModelKey: modelKey, Content: content}
+	}
+}
+
+// summarizeRoundCmd calls the summarizer with pre-built messages.
+func summarizeRoundCmd(api openrouter.OpenRouterAPI, round int, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		summary, _, _, err := api.Call("summarizer", messages, maxTokens)
+		if err != nil {
+			return RoundSummaryDone{Round: round, Err: err}
+		}
+		return RoundSummaryDone{Round: round, Summary: summary}
+	}
+}
+
+// autoModCmd calls the moderator with pre-built messages.
+func autoModCmd(api openrouter.OpenRouterAPI, round int, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		note, _, _, err := api.Call("moderator", messages, maxTokens)
+		if err != nil {
+			return AutoModDone{Round: round, Err: err}
+		}
+		return AutoModDone{Round: round, Note: strings.TrimSpace(note)}
 	}
 }
 
@@ -223,82 +198,7 @@ func loadTopicFileCmd(path string, fs sim.FS) tea.Cmd {
 	}
 }
 
-// RoundSummaryCmd runs the summarizer and sends RoundSummaryDone.
-func RoundSummaryCmd(api openrouter.OpenRouterAPI, round int, results map[string]string, topic string) tea.Cmd {
-	return func() tea.Msg {
-		// Build input in stable speaker order
-		var parts []string
-		if round >= 0 && round < len(config.SpeakingOrderByRound) {
-			order := config.SpeakingOrderByRound[round]
-			for _, k := range order {
-				if v, ok2 := results[k]; ok2 {
-					parts = append(parts, "---\n### "+k+"\n"+v)
-				}
-			}
-			for k, v := range results {
-				if !sliceContains(order, k) {
-					parts = append(parts, "---\n### "+k+"\n"+v)
-				}
-			}
-		} else {
-			for k, v := range results {
-				parts = append(parts, "---\n### "+k+"\n"+v)
-			}
-		}
-		input := strings.Join(parts, "\n")
-		if len(input) > 30000 {
-			input = input[:30000] + "\n... [truncated]"
-		}
-		msgs := []openrouter.Message{
-			{Role: "system", Content: "You are the War Room Moderator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."},
-			{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
-		}
-		summary, _, _, err := api.Call("summarizer", msgs, 5000)
-		if err != nil {
-			return RoundSummaryDone{Round: round, Err: err}
-		}
-		return RoundSummaryDone{Round: round, Summary: summary}
-	}
-}
-
-// AutoModCmd runs the auto-moderator and sends AutoModDone.
-func AutoModCmd(api openrouter.OpenRouterAPI, round int, results map[string]string) tea.Cmd {
-	return func() tea.Msg {
-		var parts []string
-		if round >= 0 && round < len(config.SpeakingOrderByRound) {
-			order := config.SpeakingOrderByRound[round]
-			for _, k := range order {
-				if v, ok2 := results[k]; ok2 {
-					parts = append(parts, "---\n### "+k+"\n"+v)
-				}
-			}
-			for k, v := range results {
-				if !sliceContains(order, k) {
-					parts = append(parts, "---\n### "+k+"\n"+v)
-				}
-			}
-		} else {
-			for k, v := range results {
-				parts = append(parts, "---\n### "+k+"\n"+v)
-			}
-		}
-		input := strings.Join(parts, "\n")
-		if len(input) > 25000 {
-			input = input[:25000] + "\n... [truncated]"
-		}
-		msgs := []openrouter.Message{
-			{Role: "system", Content: "You are the War Room auto-moderator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [AUTO-MODERATOR]: <nudge>. If no nudge needed: [AUTO-MODERATOR]: Round was productive. Continue."},
-			{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
-		}
-		note, _, _, err := api.Call("moderator", msgs, 500)
-		if err != nil {
-			return AutoModDone{Round: round, Err: err}
-		}
-		return AutoModDone{Round: round, Note: strings.TrimSpace(note)}
-	}
-}
-
-// LoadResumeCmd loads session state via the given loader and sends SessionLoadedMsg.
+// LoadResumeCmd loads session state and sends SessionLoadedMsg.
 func LoadResumeCmd(sessionID string, loader session.SessionLoader) tea.Cmd {
 	return func() tea.Msg {
 		sessionDir, topic, master, reverse, hist, sums, resumeRound, err := loader.Load(sessionID)
@@ -317,11 +217,11 @@ func LoadResumeCmd(sessionID string, loader session.SessionLoader) tea.Cmd {
 	}
 }
 
-func sliceContains(s []string, x string) bool {
-	for _, v := range s {
-		if v == x {
-			return true
-		}
+// parseAskInput parses the raw JSON arguments from an ask_user tool call.
+func parseAskInput(argsJSON string) (AskInput, error) {
+	var input AskInput
+	if err := json.Unmarshal([]byte(argsJSON), &input); err != nil {
+		return AskInput{}, fmt.Errorf("parse ask_user args: %w", err)
 	}
-	return false
+	return input, nil
 }

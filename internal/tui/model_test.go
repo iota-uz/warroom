@@ -3,6 +3,7 @@ package tui
 import (
 	"testing"
 
+	"github.com/iota-uz/warroom/internal/engine"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/session"
 	"github.com/iota-uz/warroom/internal/sim"
@@ -10,23 +11,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewModel_HasLiveAPIAndSessionLoader(t *testing.T) {
+func TestNewModel_HasEngineAndAPI(t *testing.T) {
 	m := NewModel(ModelOpts{})
-	assert.NotNil(t, m.API)
-	assert.NotNil(t, m.SessionLoader)
+	assert.NotNil(t, m.Engine)
+	assert.NotNil(t, m.Engine.API())
 }
 
 func TestModel_Update_InitMsg_TransitionsToTopicInput(t *testing.T) {
-	m := NewModel(ModelOpts{})
-	// Use mock API so no real network calls if Update ever triggers an API Cmd in this path.
-	m.API = &openrouter.MockOpenRouterAPI{}
-	// Provide an API key so init goes to topic_input (CI has no OPENROUTER_API_KEY).
-	m.Env = envWithAPIKey(m.Env, "test-key")
+	m := NewModel(ModelOpts{
+		API:             &openrouter.MockOpenRouterAPI{},
+		SkipAPIKeyCheck: true,
+	})
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
-	assert.Equal(t, phaseTopicInput, out.Phase)
-	assert.Contains(t, out.StatusLine, "mission or topic")
+	assert.Equal(t, phaseTopicInput, out.phase())
+	assert.Contains(t, out.Engine.StatusLine(), "mission or topic")
 }
 
 func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.T) {
@@ -37,15 +37,16 @@ func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.
 			return "/tmp/sess", "resumed topic", nil, nil, make(map[int]map[string]string), make(map[int]string), 0, nil
 		},
 	}
-	m := NewModel(ModelOpts{ResumeSession: "latest"})
-	m.API = &openrouter.MockOpenRouterAPI{}
-	m.SessionLoader = loader
-	// Provide an API key so init goes to resume_loading (CI has no OPENROUTER_API_KEY).
-	m.Env = envWithAPIKey(m.Env, "test-key")
+	m := NewModel(ModelOpts{
+		ResumeSession:   "latest",
+		API:             &openrouter.MockOpenRouterAPI{},
+		SkipAPIKeyCheck: true,
+	})
+	m.Engine.SetSessionLoader(loader)
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
-	assert.Equal(t, phaseResumeLoading, out.Phase)
+	assert.Equal(t, phaseResumeLoading, out.phase())
 	// Run the Cmd to simulate async load
 	msg := cmd()
 	sl, ok := msg.(SessionLoadedMsg)
@@ -55,29 +56,34 @@ func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.
 	assert.Equal(t, "resumed topic", sl.Topic)
 }
 
-func TestModel_runCurrentModelCmd_UsesSystemPromptFuncWhenSet(t *testing.T) {
-	m := NewModel(ModelOpts{})
-	m.API = &openrouter.MockOpenRouterAPI{}
-	m.Phase = phaseRound
-	m.CurrentRound = 0
-	m.CurrentModelIx = 0
-	m.LiveTicks = false // disable spinner ticks so Cmd returns directly (not batched)
-	m.RoundResults = make(map[int]map[string]string)
-	m.SystemPromptFunc = func(modelKey string, round int) string {
+func TestEngine_PromptOverrides_AreUsed(t *testing.T) {
+	memFS := sim.NewMemFS()
+	eng := engine.New(engine.Options{
+		API:          &openrouter.MockOpenRouterAPI{},
+		NoDiscovery:  true,
+		InitialTopic: "test topic",
+		Session:      engine.NewDefaultSessionWriter(memFS, sim.WallClock{}, "/tmp"),
+	})
+	eng.SystemPromptFunc = func(modelKey string, round int) string {
 		return "injected system prompt"
 	}
-	m.RoundPromptFunc = func(modelKey string, round int) string {
+	eng.RoundPromptFunc = func(modelKey string, round int) string {
 		return "injected user prompt"
 	}
-	ptr := &m
-	cmd := ptr.runCurrentModelCmd()
-	require.NotNil(t, cmd)
-	// Run Cmd; mock API returns empty content and no error
-	msg := cmd()
-	result, ok := msg.(APICallResult)
+
+	// Init → should start smoke test (topic set + noDiscovery)
+	action := eng.Init(true)
+	require.IsType(t, engine.CallAPIAction{}, action)
+
+	// Complete smoke test → enters round 0
+	action = eng.HandleAPIResult("opus", "OK", 10, 5, nil)
+	require.Equal(t, engine.PhaseRound, eng.Phase())
+
+	// Action should contain our injected prompts (no tools → CallAPIAction)
+	callAction, ok := action.(engine.CallAPIAction)
 	require.True(t, ok)
-	assert.NoError(t, result.Err)
-	// Prompts were used by the API mock; we only verify the Cmd ran without panic
+	assert.Equal(t, "injected system prompt", callAction.Messages[0].Content)
+	assert.Equal(t, "injected user prompt", callAction.Messages[1].Content)
 }
 
 type mockSessionLoader struct {

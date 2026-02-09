@@ -1,8 +1,8 @@
-  WAR ROOM v6                                                                                                $0.0000  2s
+  WAR ROOM v6                                                                                                $0.0000  3s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  DISCOVERY                                                                                      │  STATS                
- Key: ***                                                                                       │ Tokens                
- Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar, su                          │  In:  0               
+ Key: (set)                                                                                     │ Tokens                
+ Models: deepseek, kimi, gpt, opus, gemini, grok                                                │  In:  0               
  Moderator: google/gemini-3-flash-preview                                                       │  Out: 0               
  Topic loaded from file: Should we adopt microservices or keep a monol                          │                       
                                                                                                 │ Cost                  

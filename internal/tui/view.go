@@ -6,33 +6,19 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom/internal/config"
+	"github.com/iota-uz/warroom/internal/engine"
 )
 
 // spinnerFrames are the braille characters used for the animated spinner.
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-// ActivityEntry is a structured log entry for the dashboard activity feed.
-type ActivityEntry struct {
-	Round     int
-	ModelKey  string
-	Codename  string
-	RoundName string
-	CharCount int
-	Excerpt   string // first ~60 chars of response, single line
-	Status    string // "done", "calling", "error"
-	IsSystem  bool   // summaries, automod, discovery, smoke test, etc.
-	Label     string // for system entries: "Summary", "Auto-mod", "Discovery", etc.
-}
-
 // View renders the TUI.
 func (m Model) View() string {
 	if m.Width == 0 || m.Height == 0 {
-		// Before first WindowSizeMsg, show minimal output.
 		return m.renderMinimalView()
 	}
 
-	switch m.Phase {
+	switch m.phase() {
 	case phaseAPIKeySetup, phaseTopicInput:
 		return m.renderInputView()
 	case phaseError:
@@ -44,24 +30,22 @@ func (m Model) View() string {
 	}
 }
 
-// renderMinimalView is shown before we know terminal dimensions.
 func (m Model) renderMinimalView() string {
 	var b strings.Builder
 	b.WriteString(headerStyle.Render("  WAR ROOM v6"))
 	b.WriteString("\n\n")
-	b.WriteString(dimStyle.Render("  " + m.StatusLine))
+	b.WriteString(dimStyle.Render("  " + m.Engine.StatusLine()))
 	b.WriteString("\n")
 	return b.String()
 }
 
-// renderInputView renders a clean, centered prompt for API key or topic input.
 func (m Model) renderInputView() string {
 	var content strings.Builder
 
 	content.WriteString(headerStyle.Render("  WAR ROOM v6"))
 	content.WriteString("\n\n")
 
-	switch m.Phase {
+	switch m.phase() {
 	case phaseAPIKeySetup:
 		if m.APIKeyInput != nil {
 			content.WriteString(dimStyle.Render("  OpenRouter API key not found."))
@@ -84,11 +68,10 @@ func (m Model) renderInputView() string {
 	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
 }
 
-// renderErrorView renders a centered error message.
 func (m Model) renderErrorView() string {
 	errMsg := "unknown error"
-	if m.Err != nil {
-		errMsg = m.Err.Error()
+	if m.Engine.Err() != nil {
+		errMsg = m.Engine.Err().Error()
 	}
 
 	var content strings.Builder
@@ -102,27 +85,23 @@ func (m Model) renderErrorView() string {
 	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
 }
 
-// renderDiscoveryView renders a two-column layout during discovery.
 func (m Model) renderDiscoveryView() string {
 	ps := computeLayout(m.Width, m.Height)
 
-	// Header.
 	elapsed := m.elapsed()
-	totalCost := m.totalCost()
+	totalCost := m.Engine.TotalCost()
 	header := renderHeader(-1, "", totalCost, elapsed, ps.TotalW, m.CheapMode)
 
-	// If in ask_user sub-phase, show the AskModel.
-	if m.Phase == phaseAskUser && m.AskUser != nil {
+	if m.phase() == phaseAskUser && m.AskUser != nil {
 		askView := m.AskUser.View()
 		status := renderStatusBar("Answering Opus's questions", ps.TotalW)
 		return header + "\n" + askView + "\n" + status
 	}
 
-	// Discovery uses 2 columns max (no roster).
 	showStats := ps.TotalW >= 70
 	var body string
 	if showStats {
-		discFeedW := ps.TotalW - statsWidth - 3 // 1 separator
+		discFeedW := ps.TotalW - statsWidth - 3
 		statsContent := m.renderStatsContent(statsWidth)
 		feedCol := renderColumn("DISCOVERY", m.ActivityFeed.View(), discFeedW, ps.BodyH)
 		statsCol := renderColumn("STATS", statsContent, statsWidth, ps.BodyH)
@@ -132,24 +111,22 @@ func (m Model) renderDiscoveryView() string {
 		body = strings.Join(feedCol, "\n")
 	}
 
-	status := renderStatusBar(m.StatusLine, ps.TotalW)
+	status := renderStatusBar(m.Engine.StatusLine(), ps.TotalW)
 	return header + "\n" + body + "\n" + status
 }
 
-// renderDashboardView renders the full 3-column dashboard.
 func (m Model) renderDashboardView() string {
 	ps := computeLayout(m.Width, m.Height)
 
-	// Header.
 	roundName := ""
-	if m.CurrentRound >= 0 && m.CurrentRound <= 5 {
-		roundName = config.RoundNames[m.CurrentRound]
+	currentRound := m.Engine.CurrentRound()
+	if currentRound >= 0 && currentRound <= 5 {
+		roundName = m.Engine.Format().RoundName(currentRound)
 	}
 	elapsed := m.elapsed()
-	totalCost := m.totalCost()
-	header := renderHeader(m.CurrentRound, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
+	totalCost := m.Engine.TotalCost()
+	header := renderHeader(currentRound, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
 
-	// Build columns.
 	feedCol := renderColumn("ACTIVITY", m.ActivityFeed.View(), ps.FeedW, ps.BodyH)
 
 	var body string
@@ -167,9 +144,8 @@ func (m Model) renderDashboardView() string {
 		body = strings.Join(feedCol, "\n")
 	}
 
-	// Status bar.
-	statusText := m.StatusLine
-	if m.Phase == phaseComplete {
+	statusText := m.Engine.StatusLine()
+	if m.phase() == phaseComplete {
 		statusText = "Debate complete. Press q or ctrl+c to exit."
 	}
 	status := renderStatusBar(statusText, ps.TotalW)
@@ -177,34 +153,25 @@ func (m Model) renderDashboardView() string {
 	return header + "\n" + body + "\n" + status
 }
 
-// renderRosterContent renders the model roster column content.
 func (m Model) renderRosterContent(maxW int) string {
 	var b strings.Builder
-	order := debaterKeys()
+	order := m.Engine.Format().DebaterKeys()
 
 	for i, key := range order {
 		if i > 0 {
 			b.WriteString("\n")
 		}
 
-		// Model name with accent color.
 		nameStyle := lipgloss.NewStyle().Foreground(modelColor(key))
 		status := m.modelStatus(key)
 		indicator := modelStatusIndicator(status, m.SpinnerFrame)
 
-		// Codename.
-		codename := ""
-		if m.Anon != nil {
-			codename = m.Anon.GetCodename(key)
-		}
+		codename := m.Engine.GetCodename(key)
 
-		// Per-model cost.
-		cost := m.modelCost(key)
+		cost := m.Engine.ModelCost(key)
 
-		// Line 1: indicator + name
 		b.WriteString(fmt.Sprintf(" %s %s", indicator, nameStyle.Render(key)))
 
-		// Line 2: codename + cost (compact)
 		var detail []string
 		if codename != "" {
 			detail = append(detail, dimStyle.Render(codename))
@@ -220,23 +187,17 @@ func (m Model) renderRosterContent(maxW int) string {
 	return b.String()
 }
 
-// renderFeedContent renders the activity feed as scrollable content.
-func (m Model) renderFeedContent(maxW int) string {
-	if len(m.Activities) == 0 {
-		// Fall back to LogLines if no structured activities yet.
-		return m.renderLogLines(maxW)
-	}
-
+// renderFeedContentFromActivities renders the activity feed from engine activities.
+func (m Model) renderFeedContentFromActivities(maxW int, activities []engine.Activity) string {
 	var b strings.Builder
 	currentRound := -1
 
-	for _, entry := range m.Activities {
+	for _, entry := range activities {
 		if entry.IsSystem {
 			b.WriteString(dimStyle.Render(" "+entry.Label) + "\n")
 			continue
 		}
 
-		// Round header when round changes.
 		if entry.Round != currentRound {
 			if currentRound >= 0 {
 				b.WriteString("\n")
@@ -244,7 +205,6 @@ func (m Model) renderFeedContent(maxW int) string {
 			currentRound = entry.Round
 			b.WriteString(roundHeaderStyle.Render(fmt.Sprintf(" R%d %s", entry.Round, entry.RoundName)))
 			b.WriteString("\n")
-			// Thin rule under round header for visual grouping.
 			ruleW := maxW / 3
 			if ruleW < 10 {
 				ruleW = 10
@@ -252,7 +212,6 @@ func (m Model) renderFeedContent(maxW int) string {
 			b.WriteString(" " + ruleStyle.Render(strings.Repeat("─", ruleW)) + "\n")
 		}
 
-		// Model entry line.
 		nameStyle := lipgloss.NewStyle().Foreground(modelColor(entry.ModelKey))
 		name := nameStyle.Render(entry.ModelKey)
 
@@ -279,14 +238,12 @@ func (m Model) renderFeedContent(maxW int) string {
 		case "calling":
 			frame := spinnerFrames[m.SpinnerFrame%len(spinnerFrames)]
 			spinner := lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(frame)
-			// Show tool name if available (e.g., "searching..."), else "calling..."
 			action := "calling..."
 			if entry.Excerpt != "" {
 				action = entry.Excerpt + "..."
 			}
-			// Show position in round and elapsed time.
-			order := config.SpeakingOrderByRound[m.CurrentRound]
-			pos := fmt.Sprintf("(%d/%d)", m.CurrentModelIx+1, len(order))
+			order := m.Engine.Format().SpeakingOrder(m.Engine.CurrentRound())
+			pos := fmt.Sprintf("(%d/%d)", m.Engine.CurrentModelIx()+1, len(order))
 			elapsed := ""
 			if !m.ModelCallStart.IsZero() && m.Env != nil && m.Env.Clock != nil {
 				d := m.Env.Clock.Now().Sub(m.ModelCallStart)
@@ -304,47 +261,49 @@ func (m Model) renderFeedContent(maxW int) string {
 	return b.String()
 }
 
-// renderLogLines renders the classic log lines (fallback).
-func (m Model) renderLogLines(maxW int) string {
+// renderLogLinesFromEngine renders the engine's log lines.
+func (m Model) renderLogLinesFromEngine(maxW int) string {
 	var b strings.Builder
-	for _, line := range m.LogLines {
+	for _, line := range m.Engine.LogLines() {
 		b.WriteString(" " + line + "\n")
 	}
 	return b.String()
 }
 
-// renderStatsContent renders the stats column content.
+// Legacy methods kept for compatibility
+func (m Model) renderFeedContent(maxW int) string {
+	return m.renderFeedContentFromActivities(maxW, m.Engine.Activities())
+}
+
+func (m Model) renderLogLines(maxW int) string {
+	return m.renderLogLinesFromEngine(maxW)
+}
+
 func (m Model) renderStatsContent(maxW int) string {
 	var b strings.Builder
 
-	// Token counts.
-	promptTok := 0
-	completionTok := 0
-	if m.Cost != nil {
-		promptTok = m.Cost.PromptTokens
-		completionTok = m.Cost.CompletionTokens
-	}
+	promptTok := m.Engine.PromptTokens()
+	completionTok := m.Engine.CompletionTokens()
 
 	b.WriteString(panelTitleStyle.Render("Tokens") + "\n")
 	b.WriteString(dimStyle.Render(" In:  ") + fmt.Sprintf("%s\n", formatNumber(promptTok)))
 	b.WriteString(dimStyle.Render(" Out: ") + fmt.Sprintf("%s\n", formatNumber(completionTok)))
 	b.WriteString("\n")
 
-	// Cost.
-	totalCost := m.totalCost()
+	totalCost := m.Engine.TotalCost()
 	b.WriteString(panelTitleStyle.Render("Cost") + "\n")
 	b.WriteString(dimStyle.Render(" Total: ") + costStyle.Render(fmt.Sprintf("$%.4f", totalCost)) + "\n")
 	b.WriteString("\n")
 
-	// Round checklist.
+	currentRound := m.Engine.CurrentRound()
 	b.WriteString(panelTitleStyle.Render("Rounds") + "\n")
 	for r := 0; r <= 5; r++ {
-		indicator := roundStatusIndicator(r, m.CurrentRound, m.Phase)
+		indicator := roundStatusIndicator(r, currentRound, m.phase())
 		label := fmt.Sprintf(" %s %d %s", indicator, r, roundLabel(r))
 
-		if r == m.CurrentRound && (m.Phase == phaseRound || m.Phase == phaseRoundSummary || m.Phase == phaseRoundAutoMod) {
+		if r == currentRound && (m.phase() == phaseRound || m.phase() == phaseRoundSummary || m.phase() == phaseRoundAutoMod) {
 			b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(label) + "\n")
-		} else if r < m.CurrentRound {
+		} else if r < currentRound {
 			b.WriteString(successStyle.Render(label) + "\n")
 		} else {
 			b.WriteString(dimStyle.Render(label) + "\n")
@@ -354,51 +313,31 @@ func (m Model) renderStatsContent(maxW int) string {
 	return b.String()
 }
 
-// modelStatus returns the current status of a model in the active round.
 func (m Model) modelStatus(key string) string {
-	if m.Phase == phaseComplete {
+	if m.phase() == phaseComplete {
 		return "done"
 	}
-	if m.Phase != phaseRound && m.Phase != phaseRoundSummary && m.Phase != phaseRoundAutoMod {
+	if m.phase() != phaseRound && m.phase() != phaseRoundSummary && m.phase() != phaseRoundAutoMod {
 		return "waiting"
 	}
 
-	order := config.SpeakingOrderByRound[m.CurrentRound]
+	currentRound := m.Engine.CurrentRound()
+	currentModelIx := m.Engine.CurrentModelIx()
+	order := m.Engine.Format().SpeakingOrder(currentRound)
 	for i, k := range order {
 		if k == key {
-			if i < m.CurrentModelIx {
+			if i < currentModelIx {
 				return "done"
 			}
-			if i == m.CurrentModelIx && m.Phase == phaseRound {
+			if i == currentModelIx && m.phase() == phaseRound {
 				return "calling"
 			}
 			return "waiting"
 		}
 	}
-	// Model not in this round's order (e.g., Round 4 only has gpt + opus).
 	return "skip"
 }
 
-// modelCost returns the accumulated cost for a single model.
-func (m Model) modelCost(key string) float64 {
-	if m.CostDetail == nil {
-		return 0
-	}
-	return m.CostDetail.ModelCost(key)
-}
-
-// totalCost returns the total debate cost.
-func (m Model) totalCost() float64 {
-	if m.CostDetail != nil {
-		return m.CostDetail.TotalCost()
-	}
-	if m.Cost != nil {
-		return m.Cost.TotalCost()
-	}
-	return 0
-}
-
-// formatCallElapsed formats the elapsed time for a model call.
 func formatCallElapsed(d time.Duration) string {
 	s := int(d.Seconds())
 	if s < 60 {
@@ -407,7 +346,6 @@ func formatCallElapsed(d time.Duration) string {
 	return fmt.Sprintf("%dm%02ds", s/60, s%60)
 }
 
-// formatNumber formats an integer with comma separators.
 func formatNumber(n int) string {
 	negative := n < 0
 	if negative {
@@ -420,7 +358,6 @@ func formatNumber(n int) string {
 		}
 		return s
 	}
-	// Insert commas from right to left (digits only), then reapply minus.
 	var b strings.Builder
 	offset := len(s) % 3
 	if offset > 0 {

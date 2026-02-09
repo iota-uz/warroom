@@ -1,123 +1,74 @@
 package tui
 
 import (
-	"fmt"
-	"strings"
-
-	"github.com/iota-uz/warroom/internal/config"
+	"github.com/iota-uz/warroom/internal/engine"
 	"github.com/iota-uz/warroom/internal/prompts"
 )
 
+// Context builder functions delegate to the engine package.
+// These thin wrappers are kept so existing tests can import them from tui
+// without importing the engine package directly.
+
 // BuildResearchDossier formats round 0 results as a research dossier string.
-// researchAssignments maps model name to assignment label (e.g. from prompts.ResearchAssignments).
 func BuildResearchDossier(r0 map[string]string, researchAssignments map[string]string, maxChars int) string {
-	if r0 == nil {
-		return "(no research available)"
-	}
-	var parts []string
-	for name, text := range r0 {
-		a := researchAssignments[name]
-		if a == "" {
-			a = "RESEARCH"
-		}
-		truncated := text
-		if len(truncated) > maxChars {
-			truncated = truncated[:maxChars] + "\n... [truncated]"
-		}
-		parts = append(parts, fmt.Sprintf("**%s — %s:**\n%s", strings.ToUpper(name), a, truncated))
-	}
-	return strings.Join(parts, "\n\n---\n\n")
+	return engine.BuildResearchDossier(r0, researchAssignments, maxChars)
 }
 
-// BuildPriorRoundContent formats one round's results in stable speaker order (Proposal Codename: ...).
+// BuildPriorRoundContent formats one round's results in stable speaker order.
 func BuildPriorRoundContent(round int, order []string, results map[string]string, getCodename func(string) string) string {
-	if order == nil || results == nil || getCodename == nil {
-		return ""
-	}
-	var parts []string
-	for _, key := range order {
-		text, ok := results[key]
-		if !ok {
-			continue
-		}
-		code := getCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
+	return engine.BuildPriorRoundContent(round, order, results, getCodename)
 }
 
-// BuildR1PriorPitches returns formatted prior pitches for round 1 (only indices < currentModelIx).
+// BuildR1PriorPitches returns formatted prior pitches for round 1.
 func BuildR1PriorPitches(order []string, results map[string]string, getCodename func(string) string, currentModelIx int) string {
-	if order == nil || results == nil || getCodename == nil {
-		return ""
-	}
-	var parts []string
-	for i := 0; i < currentModelIx && i < len(order); i++ {
-		key := order[i]
-		text, ok := results[key]
-		if !ok {
-			continue
-		}
-		code := getCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
+	return engine.BuildR1PriorPitches(order, results, getCodename, currentModelIx)
 }
 
-// BuildR5PriorVotes returns formatted prior votes for round 5 (only indices < currentModelIx).
+// BuildR5PriorVotes returns formatted prior votes for round 5.
 func BuildR5PriorVotes(order []string, results map[string]string, getCodename func(string) string, currentModelIx int) string {
-	if order == nil || results == nil || getCodename == nil {
-		return ""
-	}
-	var parts []string
-	for i := 0; i < currentModelIx && i < len(order); i++ {
-		key := order[i]
-		text, ok := results[key]
-		if !ok {
-			continue
-		}
-		code := getCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
+	return engine.BuildR5PriorVotes(order, results, getCodename, currentModelIx)
 }
 
-// BuildR4PriorDebate returns formatted R1 + R2 + R3 content for the synthesis round.
+// BuildR4PriorDebate returns formatted R1+R2+R3 content for the synthesis round.
 func BuildR4PriorDebate(roundResults map[int]map[string]string, orderByRound [][]string, getCodename func(string) string) string {
-	if orderByRound == nil || getCodename == nil {
-		return ""
-	}
-	var sections []string
-	for _, round := range []int{1, 2, 3} {
-		if round >= len(orderByRound) {
-			continue
-		}
-		results, ok := roundResults[round]
-		if !ok {
-			continue
-		}
-		s := BuildPriorRoundContent(round, orderByRound[round], results, getCodename)
-		if s == "" {
-			continue
-		}
-		titles := []string{"Round 1 — Pitches:", "Round 2 — Challenges:", "Round 3 — Convergence:"}
-		title := titles[0]
-		if round >= 1 && round <= 3 {
-			title = titles[round-1]
-		}
-		sections = append(sections, title+"\n\n"+s)
-	}
-	return strings.Join(sections, "\n\n---\n\n")
+	format := &sliceFormat{orders: orderByRound}
+	return engine.BuildR4PriorDebate(roundResults, format, getCodename)
 }
 
-// DefaultResearchAssignments returns the default research assignments map (prompts.ResearchAssignments).
-// Exposed so tests can pass it without importing prompts.
+// sliceFormat adapts a [][]string to the engine.Format interface for BuildR4PriorDebate.
+type sliceFormat struct {
+	orders [][]string
+}
+
+func (f *sliceFormat) RoundCount() int { return len(f.orders) }
+func (f *sliceFormat) RoundName(round int) string {
+	return ""
+}
+func (f *sliceFormat) SpeakingOrder(round int) []string {
+	if round >= 0 && round < len(f.orders) {
+		return f.orders[round]
+	}
+	return nil
+}
+func (f *sliceFormat) MaxTokens(round int) int     { return 16000 }
+func (f *sliceFormat) UseTools(round int) bool      { return false }
+func (f *sliceFormat) DebaterKeys() []string        { return nil }
+func (f *sliceFormat) ModelID(key string) string    { return "" }
+func (f *sliceFormat) ModelColor(key string) string { return "" }
+func (f *sliceFormat) ModeratorModelID() string     { return "" }
+func (f *sliceFormat) SummarizerModelID() string    { return "" }
+
+// DefaultResearchAssignments returns prompts.ResearchAssignments.
 func DefaultResearchAssignments() map[string]string {
 	return prompts.ResearchAssignments
 }
 
-// DefaultSpeakingOrderByRound returns config.SpeakingOrderByRound.
-// Exposed so tests can pass it without importing config.
+// DefaultSpeakingOrderByRound returns the speaking order for all rounds.
 func DefaultSpeakingOrderByRound() [][]string {
-	return config.SpeakingOrderByRound
+	f := engine.DefaultFormat{}
+	var orders [][]string
+	for r := 0; r < f.RoundCount(); r++ {
+		orders = append(orders, f.SpeakingOrder(r))
+	}
+	return orders
 }

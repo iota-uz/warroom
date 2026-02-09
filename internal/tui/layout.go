@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom/internal/config"
+	"github.com/iota-uz/warroom/internal/engine"
 )
 
 const (
@@ -265,7 +265,7 @@ func truncateToWidth(s string, maxW int) string {
 
 // modelColor returns the lipgloss color for a model key.
 func modelColor(modelKey string) lipgloss.Color {
-	if c, ok := config.ModelColors[modelKey]; ok {
+	if c := (engine.DefaultFormat{}).ModelColor(modelKey); c != "" {
 		return lipgloss.Color(c)
 	}
 	return lipgloss.Color(colorFg)
@@ -289,8 +289,3 @@ func roundLabel(round int) string {
 	return "???"
 }
 
-// debaterKeys returns the 6 debater model keys (excluding sonar, moderator, summarizer).
-// Source of truth: config.Models; keep this list in sync if debater models are added or removed.
-func debaterKeys() []string {
-	return []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
-}
