@@ -8,6 +8,7 @@ import (
 
 	"github.com/iota-uz/warroom/internal/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/iota-uz/warroom/internal/session"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/iota-uz/warroom/internal/tui"
@@ -52,6 +53,7 @@ func newSimModel(env *sim.Env) sim.SimModel {
 		NoDiscovery:    false,
 		TopicFilePath:  topicPath,
 		ResumeSession:  "",
+		Preset:         preset.Get(preset.Strategy),
 	}
 	return &m
 }

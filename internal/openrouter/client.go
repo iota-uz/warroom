@@ -124,7 +124,7 @@ func (t *openRouterTransport) RoundTrip(req *http.Request) (*http.Response, erro
 					for _, prefix := range reasoningLowModels {
 						if strings.HasPrefix(model, prefix) {
 							if _, hasReasoning := payload["reasoning"]; !hasReasoning {
-								payload["reasoning"] = map[string]any{"effort": "low"}
+								payload["reasoning"] = map[string]any{"effort": "medium"}
 								body, _ = json.Marshal(payload)
 							}
 							break

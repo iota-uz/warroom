@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/session"
@@ -239,12 +238,12 @@ func loadTopicFileCmd(path string, fs sim.FS) tea.Cmd {
 }
 
 // RoundSummaryCmd runs the summarizer and sends RoundSummaryDone.
-func RoundSummaryCmd(api openrouter.OpenRouterAPI, round int, results map[string]string, topic string) tea.Cmd {
+func RoundSummaryCmd(api openrouter.OpenRouterAPI, round int, results map[string]string, topic string, speakingOrder [][]string, summarySystem string) tea.Cmd {
 	return func() tea.Msg {
 		// Build input in stable speaker order
 		var parts []string
-		if round >= 0 && round < len(config.SpeakingOrderByRound) {
-			order := config.SpeakingOrderByRound[round]
+		if round >= 0 && round < len(speakingOrder) {
+			order := speakingOrder[round]
 			for _, k := range order {
 				if v, ok2 := results[k]; ok2 {
 					parts = append(parts, "---\n### "+k+"\n"+v)
@@ -265,7 +264,7 @@ func RoundSummaryCmd(api openrouter.OpenRouterAPI, round int, results map[string
 			input = input[:30000] + "\n... [truncated]"
 		}
 		msgs := []openrouter.Message{
-			{Role: "system", Content: "You are the War Room Moderator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."},
+			{Role: "system", Content: summarySystem},
 			{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 		}
 		summary, _, _, err := api.Call("summarizer", msgs, 5000)
@@ -277,11 +276,11 @@ func RoundSummaryCmd(api openrouter.OpenRouterAPI, round int, results map[string
 }
 
 // AutoModCmd runs the auto-moderator and sends AutoModDone.
-func AutoModCmd(api openrouter.OpenRouterAPI, round int, results map[string]string) tea.Cmd {
+func AutoModCmd(api openrouter.OpenRouterAPI, round int, results map[string]string, speakingOrder [][]string, autoModSystem string) tea.Cmd {
 	return func() tea.Msg {
 		var parts []string
-		if round >= 0 && round < len(config.SpeakingOrderByRound) {
-			order := config.SpeakingOrderByRound[round]
+		if round >= 0 && round < len(speakingOrder) {
+			order := speakingOrder[round]
 			for _, k := range order {
 				if v, ok2 := results[k]; ok2 {
 					parts = append(parts, "---\n### "+k+"\n"+v)
@@ -302,7 +301,7 @@ func AutoModCmd(api openrouter.OpenRouterAPI, round int, results map[string]stri
 			input = input[:25000] + "\n... [truncated]"
 		}
 		msgs := []openrouter.Message{
-			{Role: "system", Content: "You are the War Room auto-moderator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [AUTO-MODERATOR]: <nudge>. If no nudge needed: [AUTO-MODERATOR]: Round was productive. Continue."},
+			{Role: "system", Content: autoModSystem},
 			{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 		}
 		note, _, _, err := api.Call("moderator", msgs, 500)

@@ -11,10 +11,10 @@
    Delta $0.021        │     OK                                                                 │ Rounds                
  ✓ gemini              │  Round 3 summary                                                       │  ✓ 0 RES              
    Beta $0.007         │     Round summary: (simulated)                                         │  ✓ 1 PIT              
- ✓ grok                │                                                                        │  ✓ 2 CHL              
+ ✓ grok                │                                                                        │  ✓ 2 CHA              
    Gamma $0.009        │  R4 SYNTHESIS                                                          │  ✓ 3 CON              
                        │  ───────────────────────                                               │  ✓ 4 SYN              
-                       │   gpt (Alpha): 36 ch                                                   │  · 5 VOT              
+                       │   gpt (Alpha): 36 ch                                                   │  · 5 FIN              
                        │     [gpt round 4] Analysis and proposal.                               │                       
                        │   opus (Delta): 37 ch                                                  │                       
                        │     [opus round 4] Analysis and proposal.                              │                       

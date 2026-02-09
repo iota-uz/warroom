@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/prompts"
 )
 
@@ -120,14 +119,3 @@ func BuildR4PriorDebate(roundResults map[int]map[string]string, orderByRound [][
 	return strings.Join(sections, "\n\n---\n\n")
 }
 
-// DefaultResearchAssignments returns the default research assignments map (prompts.ResearchAssignments).
-// Exposed so tests can pass it without importing prompts.
-func DefaultResearchAssignments() map[string]string {
-	return prompts.ResearchAssignments
-}
-
-// DefaultSpeakingOrderByRound returns config.SpeakingOrderByRound.
-// Exposed so tests can pass it without importing config.
-func DefaultSpeakingOrderByRound() [][]string {
-	return config.SpeakingOrderByRound
-}

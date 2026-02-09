@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom/internal/config"
 )
 
 // spinnerFrames are the braille characters used for the animated spinner.
@@ -142,8 +141,8 @@ func (m Model) renderDashboardView() string {
 
 	// Header.
 	roundName := ""
-	if m.CurrentRound >= 0 && m.CurrentRound <= 5 {
-		roundName = config.RoundNames[m.CurrentRound]
+	if m.Preset != nil && m.CurrentRound >= 0 && m.CurrentRound <= 5 {
+		roundName = m.Preset.RoundNames[m.CurrentRound]
 	}
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
@@ -291,7 +290,7 @@ func (m Model) renderFeedContent(maxW int) string {
 				action = entry.Excerpt + "..."
 			}
 			// Show position in round and elapsed time.
-			order := config.SpeakingOrderByRound[m.CurrentRound]
+			order := m.Preset.SpeakingOrderByRound[m.CurrentRound]
 			pos := fmt.Sprintf("(%d/%d)", m.CurrentModelIx+1, len(order))
 			elapsed := ""
 			if !m.ModelCallStart.IsZero() && m.Env != nil && m.Env.Clock != nil {
@@ -361,7 +360,7 @@ func (m Model) renderStatsContent(maxW int) string {
 	b.WriteString(panelTitleStyle.Render("Rounds") + "\n")
 	for r := 0; r <= 5; r++ {
 		indicator := roundStatusIndicator(r, m.CurrentRound, m.Phase)
-		label := fmt.Sprintf(" %s %d %s", indicator, r, roundLabel(r))
+		label := fmt.Sprintf(" %s %d %s", indicator, r, roundLabel(r, m.Preset.RoundNames))
 
 		if r == m.CurrentRound && (m.Phase == phaseRound || m.Phase == phaseRoundSummary || m.Phase == phaseRoundAutoMod) {
 			b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(label) + "\n")
@@ -384,7 +383,7 @@ func (m Model) modelStatus(key string) string {
 		return "waiting"
 	}
 
-	order := config.SpeakingOrderByRound[m.CurrentRound]
+	order := m.Preset.SpeakingOrderByRound[m.CurrentRound]
 	for i, k := range order {
 		if k == key {
 			if i < m.CurrentModelIx {

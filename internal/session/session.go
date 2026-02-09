@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/sim"
 )
 
@@ -128,7 +127,7 @@ func LoadState(sessionDir string, fs sim.FS) (
 		}
 		if history[r] == nil {
 			history[r] = make(map[string]string)
-			for _, name := range config.SpeakingOrderByRound[r] {
+			for _, name := range defaultSpeakingOrder()[r] {
 				p := filepath.Join(sessionDir, fmt.Sprintf("round_%d_%s.txt", r, name))
 				if b, e := fs.ReadFile(p); e == nil {
 					history[r][name] = string(b)
@@ -136,7 +135,7 @@ func LoadState(sessionDir string, fs sim.FS) (
 			}
 		}
 		// If this round has fewer outputs than expected (including zero), resume from here.
-		if len(history[r]) < len(config.SpeakingOrderByRound[r]) {
+		if len(history[r]) < len(defaultSpeakingOrder()[r]) {
 			resumeRound = r
 			return topic, masterMap, reverseMap, history, summaries, resumeRound, nil
 		}
@@ -150,6 +149,27 @@ func LoadState(sessionDir string, fs sim.FS) (
 	}
 	resumeRound = 6
 	return topic, masterMap, reverseMap, history, summaries, resumeRound, nil
+}
+
+// WritePreset writes preset.txt with the preset ID.
+func (d Dir) WritePreset(presetID string) error {
+	if presetID == "" {
+		presetID = "strategy"
+	}
+	return d.FS.WriteFile(d.Path("preset.txt"), []byte(presetID), 0644)
+}
+
+// ReadPreset reads preset.txt. Returns "strategy" as default for old sessions.
+func ReadPreset(sessionDir string, fs sim.FS) string {
+	b, err := fs.ReadFile(filepath.Join(sessionDir, "preset.txt"))
+	if err != nil {
+		return "strategy"
+	}
+	id := strings.TrimSpace(string(b))
+	if id == "" {
+		return "strategy"
+	}
+	return id
 }
 
 // WriteTopic writes topic.txt.
@@ -178,7 +198,7 @@ type DiscoveryMessage struct {
 }
 
 // WriteRound writes round_N.json and round_N.md (combined round output).
-func (d Dir) WriteRound(round int, title string, topic string, results map[string]string) error {
+func (d Dir) WriteRound(round int, title string, topic string, results map[string]string, speakingOrder [][]string) error {
 	if err := d.FS.MkdirAll(d.Root, 0755); err != nil {
 		return err
 	}
@@ -199,15 +219,15 @@ func (d Dir) WriteRound(round int, title string, topic string, results map[strin
 	var lines []string
 	lines = append(lines, fmt.Sprintf("# Round %d — %s", round, title))
 	lines = append(lines, fmt.Sprintf("*%s*", d.Clock.Now().UTC().Format("2006-01-02T15:04:05Z07:00")))
-	if round >= 0 && round < len(config.SpeakingOrderByRound) {
-		for _, name := range config.SpeakingOrderByRound[round] {
+	if round >= 0 && round < len(speakingOrder) {
+		for _, name := range speakingOrder[round] {
 			if resp, ok := results[name]; ok {
 				lines = append(lines, "", "---", fmt.Sprintf("## %s", strings.ToUpper(name)), "", resp)
 			}
 		}
 	}
 	for name, resp := range results {
-		if round >= len(config.SpeakingOrderByRound) || !sliceContains(config.SpeakingOrderByRound[round], name) {
+		if round >= len(speakingOrder) || !sliceContains(speakingOrder[round], name) {
 			lines = append(lines, "", "---", fmt.Sprintf("## %s", strings.ToUpper(name)), "", resp)
 		}
 	}
@@ -251,12 +271,12 @@ func (d Dir) WriteAnonymization(masterMap, reverseMap map[string]string, mapping
 }
 
 // WriteVerdict writes VERDICT.md (synthesis + votes + weighted tally).
-func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string, r5 map[string]string, totalCost float64, voteDetails []string) error {
+func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string, r5 map[string]string, totalCost float64, voteDetails []string, verdictTitle, synthLabel, voteLabel string) error {
 	if err := d.FS.MkdirAll(d.Root, 0755); err != nil {
 		return err
 	}
 	var b strings.Builder
-	b.WriteString("# WAR ROOM v6 — FINAL VERDICT\n")
+	b.WriteString("# " + verdictTitle + "\n")
 	b.WriteString(fmt.Sprintf("*%s*\n\n", d.Clock.Now().UTC().Format("2006-01-02T15:04:05Z07:00")))
 	if len(topic) > 200 {
 		topic = topic[:200] + "..."
@@ -265,11 +285,11 @@ func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string
 	if mappingText != "" {
 		b.WriteString(mappingText + "\n\n")
 	}
-	b.WriteString("## Synthesized Strategy (Round 4)\n\n")
+	b.WriteString("## " + synthLabel + " (Round 4)\n\n")
 	for name, resp := range r4 {
 		b.WriteString(fmt.Sprintf("### %s's Synthesis\n\n%s\n\n---\n\n", strings.ToUpper(name), resp))
 	}
-	b.WriteString("\n## Final Votes (Round 5) — Confidence Weighted\n\n")
+	b.WriteString("\n## " + voteLabel + "\n\n")
 	for name, resp := range r5 {
 		b.WriteString(fmt.Sprintf("### %s\n\n%s\n\n---\n\n", strings.ToUpper(name), resp))
 	}
@@ -352,6 +372,18 @@ func (d Dir) AppendDebugLog(round int, line string) error {
 		return err
 	}
 	return d.FS.AppendFile(filepath.Join(debug, fmt.Sprintf("round_%d.jsonl", round)), []byte(line+"\n"), 0644)
+}
+
+// defaultSpeakingOrder returns the Strategy preset's speaking order as a fallback.
+func defaultSpeakingOrder() [][]string {
+	return [][]string{
+		{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
+		{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
+		{"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
+		{"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
+		{"gpt", "opus"},
+		{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
+	}
 }
 
 func sliceContains(s []string, x string) bool {

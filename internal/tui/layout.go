@@ -305,20 +305,13 @@ func modelColor(modelKey string) lipgloss.Color {
 	return lipgloss.Color(colorFg)
 }
 
-// roundLabel returns an abbreviated label for a round.
-// Abbreviations correspond to config.RoundNames (RES→RESEARCH, PIT→PITCH, etc.);
-// keep in sync if round names change.
-func roundLabel(round int) string {
-	names := map[int]string{
-		0: "RES",
-		1: "PIT",
-		2: "CHL",
-		3: "CON",
-		4: "SYN",
-		5: "VOT",
+// roundLabel returns an abbreviated label (first 3 chars) of the round name from the preset.
+func roundLabel(round int, roundNames map[int]string) string {
+	if name, ok := roundNames[round]; ok && len(name) >= 3 {
+		return name[:3]
 	}
-	if n, ok := names[round]; ok {
-		return n
+	if name, ok := roundNames[round]; ok {
+		return name
 	}
 	return "???"
 }

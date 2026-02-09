@@ -16,6 +16,7 @@ import (
 	"github.com/iota-uz/warroom/internal/debate"
 	"github.com/iota-uz/warroom/internal/keychain"
 	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/iota-uz/warroom/internal/prompts"
 	"github.com/iota-uz/warroom/internal/session"
 	"github.com/iota-uz/warroom/internal/sim"
@@ -63,6 +64,7 @@ type Model struct {
 	Env           *sim.Env
 	API           openrouter.OpenRouterAPI
 	SessionLoader session.SessionLoader
+	Preset        *preset.Preset
 
 	// Optional overrides for tests (when non-nil, used instead of default behavior).
 	SystemPromptFunc func(modelKey string, round int) string
@@ -133,6 +135,10 @@ func NewModel(opts ModelOpts) Model {
 	kb := debate.NewKnowledgeBase()
 	anon := debate.NewAnonymizer()
 	exec := &debate.Executor{Caller: openrouter.LiveCaller{}, KB: kb, CostTracker: costDetail}
+	p := preset.Get(opts.PresetID)
+	if p == nil {
+		p = preset.Get(preset.Strategy) // default
+	}
 	return Model{
 		Phase:          phaseInit,
 		RoundResults:   make(map[int]map[string]string),
@@ -155,6 +161,7 @@ func NewModel(opts ModelOpts) Model {
 		Topic:          opts.InitialTopic,
 		LiveTicks:      true,
 		ShortRetried:   make(map[string]bool),
+		Preset:         p,
 	}
 }
 
@@ -163,6 +170,7 @@ type ModelOpts struct {
 	TopicFile     string
 	ResumeSession string
 	CheapMode     bool
+	PresetID      preset.PresetID
 
 	// API overrides the default LiveAPI if non-nil (used for cassette replay/recording).
 	API openrouter.OpenRouterAPI
@@ -246,7 +254,7 @@ func (m *Model) finalizeRoundAndAdvance() tea.Cmd {
 	if topic == "" {
 		topic = "(default)"
 	}
-	if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
+	if err := sd.WriteRound(m.CurrentRound, m.Preset.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound], m.Preset.SpeakingOrderByRound); err != nil {
 		m.Phase = phaseError
 		m.Err = err
 		m.log("Write round: " + err.Error())
@@ -276,7 +284,7 @@ func (m *Model) finalizeRoundAndAdvance() tea.Cmd {
 		if m.CostDetail != nil {
 			totalCost = m.CostDetail.TotalCost()
 		}
-		if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
+		if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines, m.Preset.VerdictTitle, m.Preset.VerdictSynthesisLabel, m.Preset.VerdictVoteLabel); err != nil {
 			m.Phase = phaseError
 			m.Err = err
 			m.log("Write verdict: " + err.Error())
@@ -306,7 +314,7 @@ func (m *Model) finalizeRoundAndAdvance() tea.Cmd {
 	}
 	m.Phase = phaseRoundSummary
 	m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
-	return RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+	return RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic, m.Preset.SpeakingOrderByRound, m.Preset.SummarySystem)
 }
 
 func (m *Model) log(s string) {
@@ -353,7 +361,7 @@ func (m *Model) addModelActivity(round int, modelKey, content, status string) {
 	if m.Anon != nil {
 		codename = m.Anon.GetCodename(modelKey)
 	}
-	roundName := config.RoundNames[round]
+	roundName := m.Preset.RoundNames[round]
 	excerpt := firstNLines(content, 3, 120)
 	entry := ActivityEntry{
 		Round:     round,
@@ -463,7 +471,7 @@ func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
 	if seedTopic != "" {
 		userContent = seedTopic
 	}
-	sys := discoverySystemPrompt()
+	sys := m.discoverySystemPrompt()
 	firstMsg := prompts.BuildDiscoveryFirstMessage(userContent)
 	m.DiscoveryMessages = openrouter.NewDiscoveryMessages(sys, firstMsg)
 	m.DiscoveryTurns = 0
@@ -592,7 +600,7 @@ func (m *Model) smokeTestCmd() tea.Cmd {
 }
 
 func (m *Model) runCurrentModelCmd() tea.Cmd {
-	order := config.SpeakingOrderByRound[m.CurrentRound]
+	order := m.Preset.SpeakingOrderByRound[m.CurrentRound]
 	if m.CurrentModelIx >= len(order) {
 		return nil
 	}
@@ -600,7 +608,7 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 	m.addModelActivity(m.CurrentRound, modelKey, "", "calling")
 	m.ModelCallStart = m.Env.Clock.Now()
 	m.StatusLine = fmt.Sprintf("Round %d — %s — %s (%d/%d)",
-		m.CurrentRound, config.RoundNames[m.CurrentRound],
+		m.CurrentRound, m.Preset.RoundNames[m.CurrentRound],
 		modelKey, m.CurrentModelIx+1, len(order))
 
 	var sys, user string
@@ -811,6 +819,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.SessionDir = msg.SessionDir
 		m.Topic = msg.Topic
+		// Load preset from session dir (defaults to "strategy" for old sessions)
+		resumedPresetID := session.ReadPreset(msg.SessionDir, m.Env.FS)
+		if p := preset.Get(preset.PresetID(resumedPresetID)); p != nil {
+			m.Preset = p
+		}
 		if len(msg.MasterMap) > 0 {
 			m.Anon.MasterMap = msg.MasterMap
 			m.Anon.ReverseMap = msg.ReverseMap
@@ -832,7 +845,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.CurrentModelIx = len(existingResults)
 		}
 		m.Phase = phaseRound
-		m.StatusLine = fmt.Sprintf("Round %d — %s (resumed)", m.CurrentRound, config.RoundNames[m.CurrentRound])
+		m.StatusLine = fmt.Sprintf("Round %d — %s (resumed)", m.CurrentRound, m.Preset.RoundNames[m.CurrentRound])
 		return m, m.runCurrentModelCmd()
 
 	case TopicLoadedMsg:
@@ -923,7 +936,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Err != nil {
 			// In debate rounds, tolerate per-model failures and keep progressing.
 			if m.Phase == phaseRound {
-				order := config.SpeakingOrderByRound[m.CurrentRound]
+				order := m.Preset.SpeakingOrderByRound[m.CurrentRound]
 				modelKey := msg.ModelKey
 				if modelKey == "" && m.CurrentModelIx < len(order) {
 					modelKey = order[m.CurrentModelIx]
@@ -975,7 +988,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			// Detect tool-call garbage (GPT failure mode)
 			if debate.IsToolCallGarbage(content) {
-				order := config.SpeakingOrderByRound[m.CurrentRound]
+				order := m.Preset.SpeakingOrderByRound[m.CurrentRound]
 				modelKey := order[m.CurrentModelIx]
 				m.log(fmt.Sprintf("GARBAGE DETECTED: %s (%d chars), retrying without tools...", modelKey, len(content)))
 				m.addModelActivity(m.CurrentRound, modelKey, "retrying (garbage detected)", "calling")
@@ -986,7 +999,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Retry short responses once for reasoning models (DeepSeek etc.)
 			// that can exhaust tokens on chain-of-thought.
 			// R5 (final vote) uses structured JSON and is expected to be shorter.
-			order := config.SpeakingOrderByRound[m.CurrentRound]
+			order := m.Preset.SpeakingOrderByRound[m.CurrentRound]
 			modelKey := order[m.CurrentModelIx]
 			if m.CurrentRound < 5 && len(strings.TrimSpace(content)) < debate.MinRetryChars && debate.ReasoningModels[modelKey] {
 				retryKey := fmt.Sprintf("%d:%s", m.CurrentRound, modelKey)
@@ -1013,8 +1026,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case phaseSmokeTest:
 			m.log("Smoke test OK.")
 			m.addSystemActivity("Smoke test OK")
-			// Write topic and assign anonymizer
+			// Write topic, preset, and assign anonymizer
 			sd := m.sessionDir()
+			if err := sd.WritePreset(string(m.Preset.ID)); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write preset: " + err.Error())
+				return m, nil
+			}
 			if err := sd.WriteTopic(m.Topic); err != nil {
 				m.Phase = phaseError
 				m.Err = err
@@ -1034,11 +1053,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.CurrentRound = 0
 			m.CurrentModelIx = 0
 			m.RoundResults[0] = make(map[string]string)
-			m.StatusLine = fmt.Sprintf("Round 0 — %s", config.RoundNames[0])
+			m.StatusLine = fmt.Sprintf("Round 0 — %s", m.Preset.RoundNames[0])
 			return m, m.runCurrentModelCmd()
 
 		case phaseRound:
-			order := config.SpeakingOrderByRound[m.CurrentRound]
+			order := m.Preset.SpeakingOrderByRound[m.CurrentRound]
 			modelKey := order[m.CurrentModelIx]
 			m.RoundResults[m.CurrentRound][modelKey] = content
 			// Write per-model output with reasoning
@@ -1079,7 +1098,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Phase = phaseRoundAutoMod
 		m.StatusLine = fmt.Sprintf("Auto-moderator for round %d...", msg.Round)
-		return m, AutoModCmd(m.API, msg.Round, m.RoundResults[msg.Round])
+		return m, AutoModCmd(m.API, msg.Round, m.RoundResults[msg.Round], m.Preset.SpeakingOrderByRound, m.Preset.AutoModSystem)
 
 	case AutoModDone:
 		if msg.Err != nil {
@@ -1091,7 +1110,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.CurrentModelIx = 0
 		m.RoundResults[m.CurrentRound] = make(map[string]string)
 		m.Phase = phaseRound
-		m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, config.RoundNames[m.CurrentRound])
+		m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, m.Preset.RoundNames[m.CurrentRound])
 		return m, m.runCurrentModelCmd()
 	}
 
@@ -1100,65 +1119,69 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View is defined in view.go.
 
-func discoverySystemPrompt() string {
-	return prompts.BuildDiscoverySystem(prompts.InfraBlock)
+func (m Model) discoverySystemPrompt() string {
+	return fmt.Sprintf(m.Preset.DiscoverySystem, m.Preset.InfraBlock)
 }
 
 func (m Model) systemPrompt(modelKey string, round int) string {
+	setup := prompts.BuildSetupBlock(m.Topic, m.Preset.InfraBlock, m.Preset.ToolsBlock, round)
+	persona := m.Preset.GetPersonaBlock(modelKey)
+	archetype := m.Preset.GetArchetype(modelKey)
+	assignment := m.Preset.GetResearchAssignment(modelKey)
+
 	switch round {
 	case 0:
-		return prompts.GetSystemPromptR0(modelKey, m.Topic)
+		return fmt.Sprintf(m.Preset.SystemR0, modelKey, archetype, assignment, setup, persona)
 	case 1:
 		r0 := m.RoundResults[0]
-		dossier := BuildResearchDossier(r0, DefaultResearchAssignments(), 3000)
+		dossier := BuildResearchDossier(r0, m.Preset.ResearchAssignments, 3000)
 		priorCtx := "You are the first to speak."
 		if m.CurrentModelIx > 0 {
 			priorCtx = "Proposals have already been made — see the user message. Acknowledge and respond to them."
 		}
-		return prompts.GetSystemPromptR1(modelKey, m.Topic, dossier, priorCtx)
+		return fmt.Sprintf(m.Preset.SystemR1, modelKey, archetype, priorCtx, setup, persona, dossier)
 	case 2:
-		return prompts.GetSystemPromptR2(modelKey, m.Topic)
+		return fmt.Sprintf(m.Preset.SystemR2, modelKey, archetype, setup, persona)
 	case 3:
-		return prompts.GetSystemPromptR3(modelKey, m.Topic)
+		return fmt.Sprintf(m.Preset.SystemR3, modelKey, archetype, setup, persona)
 	case 4:
-		return prompts.GetSystemPromptR4(modelKey, m.Topic)
+		return fmt.Sprintf(m.Preset.SystemR4, modelKey, archetype, setup, persona)
 	case 5:
-		return prompts.GetSystemPromptR5(modelKey, m.Topic)
+		return fmt.Sprintf(m.Preset.SystemR5, modelKey, archetype, setup, persona)
 	default:
-		setup := prompts.BuildSetupBlock(m.Topic, round)
-		persona := prompts.GetPersonaBlock(modelKey)
-		return fmt.Sprintf("%s\n\nYOUR PERSONA:\n%s\n\nRound %d: %s. Respond with your analysis.", setup, persona, round, config.RoundNames[round])
+		return fmt.Sprintf("%s\n\nYOUR PERSONA:\n%s\n\nRound %d: %s. Respond with your analysis.", setup, persona, round, m.Preset.RoundNames[round])
 	}
 }
 
 func (m Model) roundPrompt(modelKey string, round int) string {
 	switch round {
 	case 0:
-		return prompts.GetRound0Prompt(modelKey)
+		assignment := m.Preset.GetResearchAssignment(modelKey)
+		return fmt.Sprintf(m.Preset.UserR0, assignment)
 	case 1:
 		if m.CurrentModelIx > 0 {
-			order := config.SpeakingOrderByRound[1]
+			order := m.Preset.SpeakingOrderByRound[1]
 			prior := BuildR1PriorPitches(order, m.RoundResults[1], m.Anon.GetCodename, m.CurrentModelIx)
-			return prompts.GetRound1PromptWithPrior(prior)
+			return fmt.Sprintf(m.Preset.UserR1Prior, prior)
 		}
-		return prompts.GetRound1Prompt()
+		return m.Preset.UserR1
 	case 2:
-		order := config.SpeakingOrderByRound[1]
-		return prompts.GetRound2Prompt(BuildPriorRoundContent(1, order, m.RoundResults[1], m.Anon.GetCodename))
+		order := m.Preset.SpeakingOrderByRound[1]
+		return fmt.Sprintf(m.Preset.UserR2, BuildPriorRoundContent(1, order, m.RoundResults[1], m.Anon.GetCodename))
 	case 3:
-		order := config.SpeakingOrderByRound[2]
-		return prompts.GetRound3Prompt(BuildPriorRoundContent(2, order, m.RoundResults[2], m.Anon.GetCodename))
+		order := m.Preset.SpeakingOrderByRound[2]
+		return fmt.Sprintf(m.Preset.UserR3, BuildPriorRoundContent(2, order, m.RoundResults[2], m.Anon.GetCodename))
 	case 4:
-		priorDebate := BuildR4PriorDebate(m.RoundResults, config.SpeakingOrderByRound, m.Anon.GetCodename)
-		return prompts.GetRound4Prompt(priorDebate)
+		priorDebate := BuildR4PriorDebate(m.RoundResults, m.Preset.SpeakingOrderByRound, m.Anon.GetCodename)
+		return fmt.Sprintf(m.Preset.UserR4, priorDebate)
 	case 5:
 		synth := ""
 		for _, t := range m.RoundResults[4] {
 			synth += "\n### Synthesis Plan:\n" + t + "\n\n---\n"
 		}
-		order5 := config.SpeakingOrderByRound[5]
+		order5 := m.Preset.SpeakingOrderByRound[5]
 		priorVotes := BuildR5PriorVotes(order5, m.RoundResults[5], m.Anon.GetCodename, m.CurrentModelIx)
-		return prompts.GetRound5Prompt(synth, priorVotes)
+		return fmt.Sprintf(m.Preset.UserR5, synth, priorVotes)
 	default:
 		return "Provide your response for this round based on the debate so far."
 	}
