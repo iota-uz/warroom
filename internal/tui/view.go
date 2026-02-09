@@ -271,15 +271,6 @@ func (m Model) renderLogLinesFromEngine(maxW int) string {
 	return b.String()
 }
 
-// Legacy methods kept for compatibility
-func (m Model) renderFeedContent(maxW int) string {
-	return m.renderFeedContentFromActivities(maxW, m.Engine.Activities())
-}
-
-func (m Model) renderLogLines(maxW int) string {
-	return m.renderLogLinesFromEngine(maxW)
-}
-
 func (m Model) renderStatsContent(maxW int) string {
 	var b strings.Builder
 

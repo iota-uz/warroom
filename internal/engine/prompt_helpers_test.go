@@ -1,9 +1,10 @@
-package tui
+package engine
 
 import (
 	"strings"
 	"testing"
 
+	"github.com/iota-uz/warroom/internal/prompts"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -60,17 +61,24 @@ func TestBuildR4PriorDebate(t *testing.T) {
 		2: {"gpt": "challenge2"},
 		3: {"gpt": "conv3"},
 	}
-	orderByRound := [][]string{
+	structure := &sliceStructure{orders: [][]string{
 		nil, {"gpt"}, {"gpt"}, {"gpt"},
-	}
+	}}
 	codenames := map[string]string{"gpt": "X"}
-	got := BuildR4PriorDebate(roundResults, orderByRound, codenames)
+	got := BuildR4PriorDebate(roundResults, structure, codenames)
 	assert.Contains(t, got, "Round 1 — Pitches")
 	assert.Contains(t, got, "pitch1")
 	assert.Contains(t, got, "Round 2 — Challenges")
 	assert.Contains(t, got, "challenge2")
 	assert.Contains(t, got, "Round 3 — Convergence")
 	assert.Contains(t, got, "conv3")
+}
+
+func TestBuildResearchDossier_WithDefaultAssignments(t *testing.T) {
+	r0 := map[string]string{"gpt": "research text"}
+	got := BuildResearchDossier(r0, prompts.ResearchAssignments, 5000)
+	assert.Contains(t, got, "GPT")
+	assert.Contains(t, got, "research text")
 }
 
 // Adversarial tests: edge cases that might break the implementation.
@@ -105,12 +113,30 @@ func TestContextBuilders_Adversarial(t *testing.T) {
 		assert.Contains(t, got, "x")
 	})
 	t.Run("BuildR4PriorDebate roundResults nil", func(t *testing.T) {
-		orderByRound := [][]string{nil, {"gpt"}, {"gpt"}, {"gpt"}}
-		got := BuildR4PriorDebate(nil, orderByRound, nil)
+		structure := &sliceStructure{orders: [][]string{nil, {"gpt"}, {"gpt"}, {"gpt"}}}
+		got := BuildR4PriorDebate(nil, structure, nil)
 		assert.Empty(t, got)
 	})
-	t.Run("BuildR4PriorDebate orderByRound empty", func(t *testing.T) {
-		got := BuildR4PriorDebate(map[int]map[string]string{1: {"gpt": "x"}}, [][]string{}, nil)
+	t.Run("BuildR4PriorDebate structure empty", func(t *testing.T) {
+		got := BuildR4PriorDebate(map[int]map[string]string{1: {"gpt": "x"}}, &sliceStructure{}, nil)
 		assert.Empty(t, got)
 	})
 }
+
+// sliceStructure adapts a [][]string to DebateStructure for testing BuildR4PriorDebate.
+type sliceStructure struct {
+	orders [][]string
+}
+
+func (f *sliceStructure) RoundCount() int { return len(f.orders) }
+func (f *sliceStructure) RoundName(int) string {
+	return ""
+}
+func (f *sliceStructure) SpeakingOrder(round int) []string {
+	if round >= 0 && round < len(f.orders) {
+		return f.orders[round]
+	}
+	return nil
+}
+func (f *sliceStructure) MaxTokens(int) int { return 16000 }
+func (f *sliceStructure) UseTools(int) bool { return false }

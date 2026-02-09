@@ -172,55 +172,19 @@ func (e *Engine) State() DebateState {
 	}
 }
 
-// --- Individual accessors (kept for backward compatibility) ---
+// --- Accessors ---
 
-func (e *Engine) Phase() Phase                            { return e.phase }
-func (e *Engine) Topic() string                           { return e.topic }
-func (e *Engine) SessionDir() string                      { return e.session.Dir() }
-func (e *Engine) CurrentRound() int                       { return e.currentRound }
-func (e *Engine) CurrentModelIx() int                     { return e.currentModelIx }
-func (e *Engine) Err() error                              { return e.err }
-func (e *Engine) LogLines() []string                      { return e.logLines }
-func (e *Engine) Activities() []Activity                  { return e.activities }
-func (e *Engine) StatusLine() string                      { return e.statusLine }
-func (e *Engine) DiscoveryTurns() int                     { return e.discoveryTurns }
-func (e *Engine) API() openrouter.OpenRouterAPI           { return e.api }
-func (e *Engine) Format() Format                          { return e.format }
-func (e *Engine) PromptBuilder() PromptBuilder            { return e.prompter }
-func (e *Engine) KnowledgeBase() *debate.KnowledgeBase    { return e.kb }
-func (e *Engine) BasicCost() *openrouter.CostTracker      { return e.cost }
-
-func (e *Engine) SetTopic(topic string)                 { e.topic = topic }
-func (e *Engine) SetAPI(api openrouter.OpenRouterAPI)   { e.api = api }
-func (e *Engine) SetSessionLoader(loader SessionLoader) { e.loader = loader }
-
-func (e *Engine) GetCodename(realName string) string {
-	if e.anon == nil {
-		return realName
-	}
-	return e.anon.GetCodename(realName)
-}
-
-func (e *Engine) GetMappingText() string {
-	if e.anon == nil {
-		return ""
-	}
-	return e.anon.GetMappingText()
-}
-
-func (e *Engine) MasterMap() map[string]string {
-	if e.anon == nil {
-		return nil
-	}
-	return e.anon.MasterMap
-}
-
-func (e *Engine) ReverseMap() map[string]string {
-	if e.anon == nil {
-		return nil
-	}
-	return e.anon.ReverseMap
-}
+// Accessors used by the TUI view layer.
+func (e *Engine) Phase() Phase                       { return e.phase }
+func (e *Engine) Topic() string                      { return e.topic }
+func (e *Engine) CurrentRound() int                  { return e.currentRound }
+func (e *Engine) CurrentModelIx() int                { return e.currentModelIx }
+func (e *Engine) Err() error                         { return e.err }
+func (e *Engine) LogLines() []string                 { return e.logLines }
+func (e *Engine) Activities() []Activity             { return e.activities }
+func (e *Engine) StatusLine() string                 { return e.statusLine }
+func (e *Engine) Format() Format                     { return e.format }
+func (e *Engine) API() openrouter.OpenRouterAPI      { return e.api }
 
 func (e *Engine) TotalCost() float64 {
 	if e.costDetail != nil {
@@ -253,11 +217,16 @@ func (e *Engine) CompletionTokens() int {
 	return e.cost.CompletionTokens
 }
 
-// DiscoveryPending returns pending discovery tool calls (for TUI to track).
-func (e *Engine) DiscoveryPending() []openai.ToolCall { return e.discoveryPending }
+func (e *Engine) GetCodename(realName string) string {
+	if e.anon == nil {
+		return realName
+	}
+	return e.anon.GetCodename(realName)
+}
 
-// DiscoveryResults returns discovery tool results collected so far.
-func (e *Engine) DiscoveryResultsMap() map[string]string { return e.discoveryResults }
+// Mutators used by cmd/main.go and tests.
+func (e *Engine) SetAPI(api openrouter.OpenRouterAPI)   { e.api = api }
+func (e *Engine) SetSessionLoader(loader SessionLoader) { e.loader = loader }
 
 // SetDiscoveryResult stores a result for a discovery tool call.
 func (e *Engine) SetDiscoveryResult(toolID, result string) {
@@ -266,9 +235,6 @@ func (e *Engine) SetDiscoveryResult(toolID, result string) {
 	}
 	e.discoveryResults[toolID] = result
 }
-
-// Anonymizer provides direct access for backward compatibility.
-func (e *Engine) Anonymizer() *debate.Anonymizer { return e.anon }
 
 // --- Logging helpers ---
 
@@ -858,7 +824,7 @@ func (e *Engine) promptContext() PromptContext {
 		CurrentModelIx: e.currentModelIx,
 		RoundResults:   e.roundResults,
 		RoundSummaries: e.roundSummaries,
-		Codenames:      e.MasterMap(),
+		Codenames:      e.anon.MasterMap,
 		Structure:      e.format,
 	}
 }
