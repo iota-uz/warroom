@@ -1,6 +1,6 @@
 # War Room — Documentation
 
-Visual, low-cognitive-load docs for the codebase. Start here, then follow the links.
+Visual, low-cognitive-load docs. Start here; then see [Flow](flow.md) for TUI phases, session run, and data flow.
 
 ---
 
@@ -28,14 +28,173 @@ Visual, low-cognitive-load docs for the codebase. Start here, then follow the li
 
 ---
 
-## Doc index
+## Architecture
 
-| Doc | What you’ll see |
-|-----|------------------|
-| [**Architecture**](architecture.md) | Component diagram, package map, API boundary |
-| [**TUI flow**](tui-flow.md) | Phase state machine, init paths, round loop |
-| [**Session run**](session-run.md) | Timeline of one run, rounds, models, output layout |
-| [**Data flow**](data-flow.md) | CLI → TUI → OpenRouter → session (sequence + ASCII) |
+### Component overview
+
+```mermaid
+flowchart TB
+    subgraph CLI["cmd/warroom"]
+        Main[main.go]
+        Cobra[Cobra flags]
+        Main --> Cobra
+    end
+
+    subgraph TUI["internal/tui"]
+        Model[Model + phases]
+        Msg[tea.Cmd / messages]
+        View[View]
+        Model --> Msg
+        Model --> View
+    end
+
+    subgraph External["External"]
+        OpenRouterAPI[OpenRouter API]
+    end
+
+    subgraph Internal["internal/"]
+        Config[config]
+        OpenRouter[openrouter]
+        Prompts[prompts]
+        Debate[debate]
+        Session[session]
+    end
+
+    CLI --> TUI
+    TUI --> Config
+    TUI --> OpenRouter
+    TUI --> Session
+    OpenRouter --> OpenRouterAPI
+    OpenRouter --> Debate
+    Debate --> OpenRouter
+    TUI --> Prompts
+```
+
+**In one line:** CLI starts the TUI → TUI drives OpenRouter + debate + session; debate uses OpenRouter for tools (e.g. Sonar).
+
+### Package map (ASCII)
+
+```
+                    ┌─────────────┐
+                    │ cmd/warroom │
+                    │  (Cobra)    │
+                    └──────┬──────┘
+                           │
+                           ▼
+    ┌──────────────────────────────────────────────────────────────┐
+    │                     internal/tui                              │
+    │  Model, phases, Cmds, View, msg types                         │
+    └──┬─────────────┬─────────────┬─────────────┬──────────────────┘
+       │             │             │             │
+       ▼             ▼             ▼             ▼
+┌──────────┐  ┌────────────┐  ┌──────────┐  ┌────────────┐
+│ config   │  │ openrouter │  │ prompts  │  │ session    │
+│ models,  │  │ API, Call, │  │ personas │  │ Dir,       │
+│ pricing  │  │ discovery  │  │ rounds   │  │ LoadState  │
+└──────────┘  └─────┬──────┘  └──────────┘  └────────────┘
+                    │
+                    │  tools (search, etc.)
+                    ▼
+             ┌────────────┐
+             │ debate     │
+             │ Executor,  │
+             │ KB, Anon   │
+             └────────────┘
+```
+
+### API boundary (OpenRouter)
+
+```mermaid
+flowchart LR
+    subgraph TUI
+        Model[Model]
+    end
+
+    subgraph OpenRouterPackage["internal/openrouter"]
+        Interface[OpenRouterAPI]
+        Live[LiveAPI]
+        Call[Call]
+        Discovery[CallDiscoveryStep]
+        Tools[CallWithTools]
+        Live --> Call
+        Live --> Discovery
+        Live --> Tools
+    end
+
+    subgraph Real["Production"]
+        HTTP[HTTPS → openrouter.ai]
+    end
+
+    Model -->|"uses"| Interface
+    Interface --> Live
+    Call --> HTTP
+    Discovery --> HTTP
+    Tools --> HTTP
+```
+
+- **TUI** depends only on the **OpenRouterAPI** interface (injected into Model).
+- **LiveAPI** implements it with real HTTP; tests use **MockOpenRouterAPI**.
+
+### Debate subsystem
+
+```mermaid
+flowchart TB
+    subgraph TUI
+        Exec[Executor ref]
+    end
+
+    subgraph Debate["internal/debate"]
+        Executor[Executor]
+        KB[KnowledgeBase]
+        Anon[Anonymizer]
+        Cost[CostTracker]
+        Tools[warroom_search\ncalculate\nwarroom_recall]
+        Executor --> KB
+        Executor --> Anon
+        Executor --> Cost
+        Executor --> Tools
+    end
+
+    subgraph OpenRouter
+        Sonar[Sonar Pro]
+        Caller[ChatCaller]
+    end
+
+    TUI --> Executor
+    Tools -->|"search"| Caller
+    Caller --> Sonar
+```
+
+- **Executor** is created in TUI and passed into **CallWithTools**.
+- **warroom_search** uses **ChatCaller** (Sonar) and **KnowledgeBase** (cache).
+- **Anonymizer** supplies codenames (Alpha–Zeta) for round content.
+
+### Session output (files)
+
+```mermaid
+flowchart LR
+    subgraph SessionDir["sessions/YYYYMMDD_HHMMSS/"]
+        topic[topic.txt]
+        discovery[discovery.md\n.discovery.json]
+        anon[anonymization_map.json]
+        rounds[round_0_*.txt\nround_*_summary.md\nround_*.md]
+        verdict[VERDICT.md]
+        cost[cost_report.md]
+        kb[knowledge_base.json]
+        debug[debug/*.jsonl]
+    end
+
+    TUI --> topic
+    TUI --> discovery
+    TUI --> anon
+    TUI --> rounds
+    TUI --> verdict
+    TUI --> cost
+    TUI --> kb
+    OpenRouter --> debug
+```
+
+All session writes go through **session.Dir** (or equivalent) from the TUI layer.
 
 ---
 
