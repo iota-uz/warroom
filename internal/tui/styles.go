@@ -6,27 +6,17 @@ import "github.com/charmbracelet/lipgloss"
 const (
 	colorFg       = "252" // primary text
 	colorFgDim    = "245" // secondary/muted text
-	colorBorder   = "240" // panel borders
-	colorBorderHi = "75"  // active/highlighted border
+	colorBorder   = "240" // separators, rules
+	colorBorderHi = "240" // same as border (no active border — chrome removed)
 	colorHeader   = "255" // header text
-	colorAccent   = "75"  // accent (progress, active items)
+	colorAccent   = "75"  // accent (spinner, active items)
 	colorSuccess  = "78"  // done/complete
 	colorError    = "196" // errors
-	colorCost     = "222" // cost figures
+	colorCost     = "180" // cost figures (muted amber)
 )
 
 // Reusable styles.
 var (
-	// Panel border (rounded).
-	panelBorder = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color(colorBorder))
-
-	// Active panel border.
-	panelBorderActive = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(lipgloss.Color(colorBorderHi))
-
 	// Header bar.
 	headerStyle = lipgloss.NewStyle().
 			Bold(true).
@@ -36,10 +26,14 @@ var (
 	statusBarStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color(colorFgDim))
 
-	// Panel title.
+	// Column/section title (bold white — minimal, professional).
 	panelTitleStyle = lipgloss.NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Color(colorAccent))
+			Foreground(lipgloss.Color(colorHeader))
+
+	// Horizontal rule / column separator.
+	ruleStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(colorBorder))
 
 	// Dim text.
 	dimStyle = lipgloss.NewStyle().

@@ -1,38 +1,40 @@
   WAR ROOM v6                                 Round 1/6 RESEARCH                                 $0.0313  153722867m 16s
-╭──────────────────────╮╭──────────────────────────────────────────────────────────────────────╮╭──────────────────────╮
-│MODELS                ││ACTIVITY                                                              ││STATS                 │
-│ ✓ deepseek           ││ Smoke test OK                                                        ││Tokens                │
-│   Epsilon $0.000     ││ R0 RESEARCH                                                          ││ In:  85              │
-│   done               ││  gemini (Beta): 39 ch                                                ││ Out: 52              │
-│ ✓ kimi               ││    [gemini round 0] Analysis and proposal.                           ││                      │
-│   Zeta $0.000        ││  deepseek (Epsilon): 41 ch                                           ││Cost                  │
-│   done               ││    [deepseek round 0] Analysis and proposal.                         ││ Total: $0.0313       │
-│ ✓ gpt                ││  kimi (Zeta): 37 ch                                                  ││                      │
-│   Alpha $0.002       ││    [kimi round 0] Analysis and proposal.                             ││Rounds                │
-│   done               ││  gpt (Alpha): 36 ch                                                  ││ ▶ 0 RES              │
-│ ✓ opus               ││    [gpt round 0] Analysis and proposal.                              ││ · 1 PIT              │
-│   Delta $0.005       ││  opus (Delta): 37 ch                                                 ││ · 2 CHL              │
-│   done               ││    [opus round 0] Analysis and proposal.                             ││ · 3 CON              │
-│ ✓ gemini             ││  grok (Gamma): 37 ch                                                 ││ · 4 SYN              │
-│   Beta $0.002        ││    [grok round 0] Analysis and proposal.                             ││ · 5 VOT              │
-│   done               ││ Round 0 summary saved                                                ││                      │
-│ ✓ grok               ││                                                                      ││                      │
-│   Gamma $0.002       ││                                                                      ││                      │
-│   done               ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-│                      ││                                                                      ││                      │
-╰──────────────────────╯╰──────────────────────────────────────────────────────────────────────╯╰──────────────────────╯
-  Auto-moderator for round 0...                                                                      ↑↓:scroll  q:quit  
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+MODELS                 │ ACTIVITY                                                               │ STATS                 
+ ✓ deepseek            │  Smoke test OK                                                         │ Tokens                
+   Epsilon $0.000      │  R0 RESEARCH                                                           │  In:  85              
+   done                │   gemini (Beta): 39 ch                                                 │  Out: 52              
+ ✓ kimi                │     [gemini round 0] Analysis and proposal.                            │                       
+   Zeta $0.000         │   deepseek (Epsilon): 41 ch                                            │ Cost                  
+   done                │     [deepseek round 0] Analysis and proposal.                          │  Total: $0.0313       
+ ✓ gpt                 │   kimi (Zeta): 37 ch                                                   │                       
+   Alpha $0.002        │     [kimi round 0] Analysis and proposal.                              │ Rounds                
+   done                │   gpt (Alpha): 36 ch                                                   │  ▶ 0 RES              
+ ✓ opus                │     [gpt round 0] Analysis and proposal.                               │  · 1 PIT              
+   Delta $0.005        │   opus (Delta): 37 ch                                                  │  · 2 CHL              
+   done                │     [opus round 0] Analysis and proposal.                              │  · 3 CON              
+ ✓ gemini              │   grok (Gamma): 37 ch                                                  │  · 4 SYN              
+   Beta $0.002         │     [grok round 0] Analysis and proposal.                              │  · 5 VOT              
+   done                │  Round 0 summary saved                                                 │                       
+ ✓ grok                │                                                                        │                       
+   Gamma $0.002        │                                                                        │                       
+   done                │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Auto-moderator for round 0...                                                                                  ↑↓  q  

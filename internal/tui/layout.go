@@ -16,18 +16,18 @@ const (
 	minHeight   = 10
 )
 
-// panelSizes holds computed dimensions for the dashboard panels.
+// panelSizes holds computed dimensions for the dashboard columns.
 type panelSizes struct {
-	TotalW, TotalH     int
-	RosterW            int
-	FeedW              int
-	StatsW             int
-	BodyH              int // height available for the three-column body
-	ShowRoster         bool
-	ShowStats          bool
+	TotalW, TotalH int
+	RosterW        int
+	FeedW          int
+	StatsW         int
+	BodyH          int // height available for the column body (between rules)
+	ShowRoster     bool
+	ShowStats      bool
 }
 
-// computeLayout calculates panel dimensions from terminal size.
+// computeLayout calculates column dimensions from terminal size.
 func computeLayout(w, h int) panelSizes {
 	if w < minWidth {
 		w = minWidth
@@ -39,28 +39,29 @@ func computeLayout(w, h int) panelSizes {
 	ps := panelSizes{
 		TotalW: w,
 		TotalH: h,
-		BodyH:  h - 4, // 1 header + 1 status + 2 borders
+		BodyH:  h - 4, // header + rule + rule + status
 	}
 	if ps.BodyH < 3 {
 		ps.BodyH = 3
 	}
 
+	// Column separators: " │ " = 3 chars each.
 	switch {
 	case w >= 100:
 		ps.ShowRoster = true
 		ps.ShowStats = true
 		ps.RosterW = rosterWidth
 		ps.StatsW = statsWidth
-		ps.FeedW = w - ps.RosterW - ps.StatsW - 6 // 6 for borders (2 per panel)
+		ps.FeedW = w - ps.RosterW - ps.StatsW - 6 // 2 separators × 3 chars
 	case w >= 70:
 		ps.ShowRoster = true
 		ps.ShowStats = false
 		ps.RosterW = rosterWidth
-		ps.FeedW = w - ps.RosterW - 4 // 4 for borders
+		ps.FeedW = w - ps.RosterW - 3 // 1 separator
 	default:
 		ps.ShowRoster = false
 		ps.ShowStats = false
-		ps.FeedW = w - 2 // 2 for single panel border
+		ps.FeedW = w
 	}
 	if ps.FeedW < 10 {
 		ps.FeedW = 10
@@ -68,51 +69,72 @@ func computeLayout(w, h int) panelSizes {
 	return ps
 }
 
-// renderPanel renders content inside a bordered box with an optional title.
-func renderPanel(title, content string, w, h int, active bool) string {
-	style := panelBorder
-	if active {
-		style = panelBorderActive
-	}
-	innerW := w - 2 // subtract left+right border
-	if innerW < 1 {
-		innerW = 1
-	}
-	innerH := h - 2 // subtract top+bottom border
-	if innerH < 1 {
-		innerH = 1
-	}
+// renderColumn renders a column as a slice of lines, each padded to width w.
+// Returns exactly h lines. Title goes on the first line if non-empty.
+func renderColumn(title, content string, w, h int) []string {
+	lines := make([]string, 0, h)
 
-	// Build title line if present.
-	titleLine := ""
+	// Title line.
 	if title != "" {
-		titleLine = panelTitleStyle.Render(title) + "\n"
+		lines = append(lines, panelTitleStyle.Render(title))
 	}
 
-	// Pad/truncate content to fill the panel.
-	body := titleLine + content
-	lines := strings.Split(body, "\n")
+	// Content lines.
+	contentLines := strings.Split(content, "\n")
+	lines = append(lines, contentLines...)
 
-	// Truncate or pad to innerH lines.
-	if len(lines) > innerH {
-		lines = lines[:innerH]
+	// Truncate to h.
+	if len(lines) > h {
+		lines = lines[:h]
 	}
-	for len(lines) < innerH {
+	// Pad to h.
+	for len(lines) < h {
 		lines = append(lines, "")
 	}
 
-	// Truncate each line to innerW.
+	// Ensure each line is exactly w chars wide.
 	for i, line := range lines {
-		if lipgloss.Width(line) > innerW {
-			lines[i] = truncateToWidth(line, innerW)
+		lw := lipgloss.Width(line)
+		if lw > w {
+			lines[i] = truncateToWidth(line, w)
+		} else if lw < w {
+			lines[i] = line + strings.Repeat(" ", w-lw)
 		}
 	}
 
-	rendered := strings.Join(lines, "\n")
-	return style.Width(innerW).Height(innerH).Render(rendered)
+	return lines
 }
 
-// renderHeader renders the single-line header bar.
+// joinColumns joins multiple columns side-by-side with " │ " separators.
+func joinColumns(columns [][]string, h int) string {
+	sep := " " + ruleStyle.Render("│") + " "
+	var b strings.Builder
+	for row := 0; row < h; row++ {
+		for ci, col := range columns {
+			if ci > 0 {
+				b.WriteString(sep)
+			}
+			if row < len(col) {
+				b.WriteString(col[row])
+			}
+		}
+		if row < h-1 {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+// horizontalRule renders a full-width thin horizontal rule.
+func horizontalRule(width int) string {
+	rw := width - 2
+	if rw < 1 {
+		rw = 1
+	}
+	return " " + ruleStyle.Render(strings.Repeat("─", rw))
+}
+
+// renderHeader renders the header bar followed by a horizontal rule.
 func renderHeader(round int, roundName string, totalCost float64, elapsed time.Duration, width int) string {
 	left := headerStyle.Render("  WAR ROOM v6")
 
@@ -131,38 +153,44 @@ func renderHeader(round int, roundName string, totalCost float64, elapsed time.D
 	rightW := lipgloss.Width(right)
 
 	availCenter := width - leftW - rightW
+	var headerLine string
 	if availCenter < centerW {
-		// Drop center if not enough room.
 		gap := width - leftW - rightW
 		if gap < 0 {
 			gap = 0
 		}
-		return left + strings.Repeat(" ", gap) + right
+		headerLine = left + strings.Repeat(" ", gap) + right
+	} else {
+		gapLeft := (availCenter - centerW) / 2
+		gapRight := availCenter - centerW - gapLeft
+		if gapLeft < 1 {
+			gapLeft = 1
+		}
+		if gapRight < 1 {
+			gapRight = 1
+		}
+		headerLine = left + strings.Repeat(" ", gapLeft) + center + strings.Repeat(" ", gapRight) + right
 	}
 
-	gapLeft := (availCenter - centerW) / 2
-	gapRight := availCenter - centerW - gapLeft
-	if gapLeft < 1 {
-		gapLeft = 1
-	}
-	if gapRight < 1 {
-		gapRight = 1
-	}
-	return left + strings.Repeat(" ", gapLeft) + center + strings.Repeat(" ", gapRight) + right
+	return headerLine + "\n" + horizontalRule(width)
 }
 
-// renderStatusBar renders the bottom status bar.
+// renderStatusBar renders the horizontal rule and status bar.
 func renderStatusBar(action string, width int) string {
-	hints := dimStyle.Render("↑↓:scroll  q:quit")
+	rule := horizontalRule(width)
+	hints := dimStyle.Render("↑↓  q")
 	left := statusBarStyle.Render("  " + action)
 
 	leftW := lipgloss.Width(left)
 	rightW := lipgloss.Width(hints)
 	gap := width - leftW - rightW - 2
+	var statusLine string
 	if gap < 1 {
-		return left
+		statusLine = left
+	} else {
+		statusLine = left + strings.Repeat(" ", gap) + hints + "  "
 	}
-	return left + strings.Repeat(" ", gap) + hints + "  "
+	return rule + "\n" + statusLine
 }
 
 // modelStatusIndicator returns a styled indicator for a model's current status.
@@ -243,4 +271,3 @@ func roundLabel(round int) string {
 func debaterKeys() []string {
 	return []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
 }
-

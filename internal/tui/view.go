@@ -50,11 +50,12 @@ func (m Model) renderMinimalView() string {
 	return b.String()
 }
 
-// renderInputView renders a centered box for API key or topic input.
+// renderInputView renders a clean, centered prompt for API key or topic input.
 func (m Model) renderInputView() string {
-	title := "WAR ROOM v6"
 	var content strings.Builder
-	content.WriteString("\n")
+
+	content.WriteString(headerStyle.Render("  WAR ROOM v6"))
+	content.WriteString("\n\n")
 
 	switch m.Phase {
 	case phaseAPIKeySetup:
@@ -76,46 +77,25 @@ func (m Model) renderInputView() string {
 	}
 	content.WriteString("\n")
 
-	boxW := m.Width - 4
-	if boxW > 80 {
-		boxW = 80
-	}
-	if boxW < 30 {
-		boxW = 30
-	}
-
-	box := panelBorderActive.Width(boxW).Render(
-		panelTitleStyle.Render(title) + "\n" + content.String(),
-	)
-
-	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, box)
+	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
 }
 
-// renderErrorView renders a red-bordered error box.
+// renderErrorView renders a centered error message.
 func (m Model) renderErrorView() string {
 	errMsg := "unknown error"
 	if m.Err != nil {
 		errMsg = m.Err.Error()
 	}
 
-	content := "\n" + errorStyle.Render("  ✗ "+errMsg) + "\n\n" +
-		dimStyle.Render("  Press q or ctrl+c to exit.") + "\n"
+	var content strings.Builder
+	content.WriteString(errorStyle.Render("  ERROR"))
+	content.WriteString("\n\n")
+	content.WriteString(errorStyle.Render("  ✗ " + errMsg))
+	content.WriteString("\n\n")
+	content.WriteString(dimStyle.Render("  Press q or ctrl+c to exit."))
+	content.WriteString("\n")
 
-	boxW := m.Width - 4
-	if boxW > 80 {
-		boxW = 80
-	}
-	if boxW < 30 {
-		boxW = 30
-	}
-
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color(colorError)).
-		Width(boxW).
-		Render(panelTitleStyle.Render("ERROR") + content)
-
-	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, box)
+	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
 }
 
 // renderDiscoveryView renders a two-column layout during discovery.
@@ -129,21 +109,23 @@ func (m Model) renderDiscoveryView() string {
 
 	// If in ask_user sub-phase, show the AskModel.
 	if m.Phase == phaseAskUser && m.AskUser != nil {
-		// AskUser takes the full body.
 		askView := m.AskUser.View()
 		status := renderStatusBar("Answering Opus's questions", ps.TotalW)
 		return header + "\n" + askView + "\n" + status
 	}
 
-	// Activity feed (discovery log) — use viewport for scrolling.
+	// Discovery uses 2 columns max (no roster).
+	showStats := ps.TotalW >= 70
 	var body string
-	if ps.ShowStats {
-		statsContent := m.renderStatsContent(ps.StatsW - 2)
-		feedPanel := renderPanel("DISCOVERY", m.ActivityFeed.View(), ps.FeedW+2, ps.BodyH, true)
-		statsPanel := renderPanel("STATS", statsContent, ps.StatsW+2, ps.BodyH, false)
-		body = lipgloss.JoinHorizontal(lipgloss.Top, feedPanel, statsPanel)
+	if showStats {
+		discFeedW := ps.TotalW - statsWidth - 3 // 1 separator
+		statsContent := m.renderStatsContent(statsWidth)
+		feedCol := renderColumn("DISCOVERY", m.ActivityFeed.View(), discFeedW, ps.BodyH)
+		statsCol := renderColumn("STATS", statsContent, statsWidth, ps.BodyH)
+		body = joinColumns([][]string{feedCol, statsCol}, ps.BodyH)
 	} else {
-		body = renderPanel("DISCOVERY", m.ActivityFeed.View(), ps.FeedW+2, ps.BodyH, true)
+		feedCol := renderColumn("DISCOVERY", m.ActivityFeed.View(), ps.TotalW, ps.BodyH)
+		body = strings.Join(feedCol, "\n")
 	}
 
 	status := renderStatusBar(m.StatusLine, ps.TotalW)
@@ -163,22 +145,22 @@ func (m Model) renderDashboardView() string {
 	totalCost := m.totalCost()
 	header := renderHeader(m.CurrentRound, roundName, totalCost, elapsed, ps.TotalW)
 
-	// Build feed panel using the viewport (content is synced in model.go).
-	feedPanel := renderPanel("ACTIVITY", m.ActivityFeed.View(), ps.FeedW+2, ps.BodyH, true)
+	// Build columns.
+	feedCol := renderColumn("ACTIVITY", m.ActivityFeed.View(), ps.FeedW, ps.BodyH)
 
 	var body string
 	if ps.ShowRoster && ps.ShowStats {
-		rosterContent := m.renderRosterContent(ps.RosterW - 2)
-		statsContent := m.renderStatsContent(ps.StatsW - 2)
-		rosterPanel := renderPanel("MODELS", rosterContent, ps.RosterW+2, ps.BodyH, false)
-		statsPanel := renderPanel("STATS", statsContent, ps.StatsW+2, ps.BodyH, false)
-		body = lipgloss.JoinHorizontal(lipgloss.Top, rosterPanel, feedPanel, statsPanel)
+		rosterContent := m.renderRosterContent(ps.RosterW)
+		statsContent := m.renderStatsContent(ps.StatsW)
+		rosterCol := renderColumn("MODELS", rosterContent, ps.RosterW, ps.BodyH)
+		statsCol := renderColumn("STATS", statsContent, ps.StatsW, ps.BodyH)
+		body = joinColumns([][]string{rosterCol, feedCol, statsCol}, ps.BodyH)
 	} else if ps.ShowRoster {
-		rosterContent := m.renderRosterContent(ps.RosterW - 2)
-		rosterPanel := renderPanel("MODELS", rosterContent, ps.RosterW+2, ps.BodyH, false)
-		body = lipgloss.JoinHorizontal(lipgloss.Top, rosterPanel, feedPanel)
+		rosterContent := m.renderRosterContent(ps.RosterW)
+		rosterCol := renderColumn("MODELS", rosterContent, ps.RosterW, ps.BodyH)
+		body = joinColumns([][]string{rosterCol, feedCol}, ps.BodyH)
 	} else {
-		body = feedPanel
+		body = strings.Join(feedCol, "\n")
 	}
 
 	// Status bar.
@@ -191,7 +173,7 @@ func (m Model) renderDashboardView() string {
 	return header + "\n" + body + "\n" + status
 }
 
-// renderRosterContent renders the model roster panel content.
+// renderRosterContent renders the model roster column content.
 func (m Model) renderRosterContent(maxW int) string {
 	var b strings.Builder
 	order := debaterKeys()
@@ -272,7 +254,7 @@ func (m Model) renderFeedContent(maxW int) string {
 
 		codePart := ""
 		if entry.Codename != "" {
-			codePart = dimStyle.Render(" ("+entry.Codename+")")
+			codePart = dimStyle.Render(" (" + entry.Codename + ")")
 		}
 
 		switch entry.Status {
@@ -312,7 +294,7 @@ func (m Model) renderLogLines(maxW int) string {
 	return b.String()
 }
 
-// renderStatsContent renders the stats panel content.
+// renderStatsContent renders the stats column content.
 func (m Model) renderStatsContent(maxW int) string {
 	var b strings.Builder
 

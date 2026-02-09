@@ -442,12 +442,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Width = msg.Width
 		m.Height = msg.Height
 		ps := computeLayout(m.Width, m.Height)
-		// Resize viewport to fit inside the feed panel (panel inner height minus title line).
-		vpH := ps.BodyH - 3 // -2 for borders, -1 for title
+		// Resize viewport to fit column body (minus title line).
+		vpH := ps.BodyH - 1 // -1 for title
 		if vpH < 1 {
 			vpH = 1
 		}
-		m.ActivityFeed.Width = ps.FeedW - 2
+		m.ActivityFeed.Width = ps.FeedW
 		m.ActivityFeed.Height = vpH
 		return m, nil
 
