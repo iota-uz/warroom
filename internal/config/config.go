@@ -3,7 +3,7 @@ package config
 import (
 	"os"
 
-	"github.com/iota-uz/warroom2/internal/keychain"
+	"github.com/iota-uz/warroom/internal/keychain"
 )
 
 var Models = map[string]string{

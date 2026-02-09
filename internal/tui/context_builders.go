@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/iota-uz/warroom2/internal/config"
-	"github.com/iota-uz/warroom2/internal/prompts"
+	"github.com/iota-uz/warroom/internal/config"
+	"github.com/iota-uz/warroom/internal/prompts"
 )
 
 // BuildResearchDossier formats round 0 results as a research dossier string.

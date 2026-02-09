@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"os"
 
-	"github.com/iota-uz/warroom2/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/openrouter"
 	openai "github.com/sashabaranov/go-openai"
 )
 

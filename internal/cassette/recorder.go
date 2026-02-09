@@ -6,8 +6,8 @@ import (
 
 	openai "github.com/sashabaranov/go-openai"
 
-	"github.com/iota-uz/warroom2/internal/openrouter"
-	"github.com/iota-uz/warroom2/internal/sim"
+	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/sim"
 )
 
 // RecordingAPI wraps an OpenRouterAPI and appends each response to a JSONL cassette file.

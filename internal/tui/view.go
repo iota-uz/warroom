@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom2/internal/config"
+	"github.com/iota-uz/warroom/internal/config"
 )
 
 // ActivityEntry is a structured log entry for the dashboard activity feed.

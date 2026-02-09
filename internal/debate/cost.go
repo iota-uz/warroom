@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/iota-uz/warroom2/internal/config"
+	"github.com/iota-uz/warroom/internal/config"
 )
 
 // PricingProvider returns input and output price per 1M tokens for a model ID.

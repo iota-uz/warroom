@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/iota-uz/warroom2/internal/cassette"
-	"github.com/iota-uz/warroom2/internal/openrouter"
-	"github.com/iota-uz/warroom2/internal/sim"
+	"github.com/iota-uz/warroom/internal/cassette"
+	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/sim"
 )
 
 // --- Format tests ---

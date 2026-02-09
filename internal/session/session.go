@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/iota-uz/warroom2/internal/config"
-	"github.com/iota-uz/warroom2/internal/sim"
+	"github.com/iota-uz/warroom/internal/config"
+	"github.com/iota-uz/warroom/internal/sim"
 )
 
 // Dir is the session output directory (sessions/<id> or WARROOM_DIR/<id>).

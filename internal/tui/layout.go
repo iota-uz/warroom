@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom2/internal/config"
+	"github.com/iota-uz/warroom/internal/config"
 )
 
 const (

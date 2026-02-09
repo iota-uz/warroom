@@ -22,7 +22,7 @@ just install  # → $GOPATH/bin or $HOME/go/bin
 Without just:
 
 ```bash
-go install github.com/iota-uz/warroom2/cmd/warroom@latest
+go install github.com/iota-uz/warroom/cmd/warroom@latest
 ```
 
 Ensure `$GOPATH/bin` or `$HOME/go/bin` is in your `PATH`.

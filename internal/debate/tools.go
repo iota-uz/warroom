@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/iota-uz/warroom2/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/openrouter"
 )
 
 const maxToolResultChars = 3000

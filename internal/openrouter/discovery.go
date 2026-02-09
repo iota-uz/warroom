@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/iota-uz/warroom2/internal/config"
+	"github.com/iota-uz/warroom/internal/config"
 	openai "github.com/sashabaranov/go-openai"
 )
 

@@ -2,21 +2,21 @@
 
 Automated multi-LLM strategy debate. Six frontier models argue through six structured rounds to produce a consensus strategy for any business problem.
 
-**Repository:** [github.com/iota-uz/warroom2](https://github.com/iota-uz/warroom2)
+**Repository:** [github.com/iota-uz/warroom](https://github.com/iota-uz/warroom)
 
 ## Install
 
 **One-line install (macOS & Linux):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/iota-uz/warroom2/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/iota-uz/warroom/main/install.sh | bash
 ```
 
 Installs the latest release to `/usr/local/bin/warroom` (override with `INSTALL_PATH=/path/to/bin curl -fsSL ...`). Uses SHA256 checksums from the release.
 
 **Download a binary manually:**
 
-Go to [Releases](https://github.com/iota-uz/warroom2/releases), pick the latest version and the archive for your OS (e.g. `warroom_Darwin_all_*` for macOS universal, `warroom_Linux_amd64_*` or `warroom_Linux_arm64_*` for Linux). Unpack and put `warroom` in your `PATH`.
+Go to [Releases](https://github.com/iota-uz/warroom/releases), pick the latest version and the archive for your OS (e.g. `warroom_Darwin_all_*` for macOS universal, `warroom_Linux_amd64_*` or `warroom_Linux_arm64_*` for Linux). Unpack and put `warroom` in your `PATH`.
 
 **From source:** See [docs/development.md](docs/development.md).
 

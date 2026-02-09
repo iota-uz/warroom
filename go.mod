@@ -1,4 +1,4 @@
-module github.com/iota-uz/warroom2
+module github.com/iota-uz/warroom
 
 go 1.25
 

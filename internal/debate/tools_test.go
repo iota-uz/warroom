@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/iota-uz/warroom2/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

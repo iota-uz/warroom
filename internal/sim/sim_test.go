@@ -6,11 +6,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/iota-uz/warroom2/internal/debate"
-	"github.com/iota-uz/warroom2/internal/openrouter"
-	"github.com/iota-uz/warroom2/internal/session"
-	"github.com/iota-uz/warroom2/internal/sim"
-	"github.com/iota-uz/warroom2/internal/tui"
+	"github.com/iota-uz/warroom/internal/debate"
+	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/session"
+	"github.com/iota-uz/warroom/internal/sim"
+	"github.com/iota-uz/warroom/internal/tui"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

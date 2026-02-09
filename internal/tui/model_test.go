@@ -3,9 +3,9 @@ package tui
 import (
 	"testing"
 
-	"github.com/iota-uz/warroom2/internal/openrouter"
-	"github.com/iota-uz/warroom2/internal/session"
-	"github.com/iota-uz/warroom2/internal/sim"
+	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/session"
+	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

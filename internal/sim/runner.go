@@ -5,7 +5,7 @@ import (
 	"math/rand"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/iota-uz/warroom2/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/openrouter"
 )
 
 const defaultMaxSteps = 500

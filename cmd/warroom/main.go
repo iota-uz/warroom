@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/iota-uz/warroom2/internal/cassette"
-	"github.com/iota-uz/warroom2/internal/sim"
-	"github.com/iota-uz/warroom2/internal/tui"
+	"github.com/iota-uz/warroom/internal/cassette"
+	"github.com/iota-uz/warroom/internal/sim"
+	"github.com/iota-uz/warroom/internal/tui"
 	"github.com/spf13/cobra"
 )
 

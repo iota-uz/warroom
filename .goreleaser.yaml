@@ -35,5 +35,5 @@ checksum:
 release:
   github:
     owner: iota-uz
-    name: warroom2
+    name: warroom
   draft: false
