@@ -1,6 +1,7 @@
 # War Room — Documentation
 
-Visual, low-cognitive-load docs. Start here; then see [Flow](flow.md) for TUI phases, session run, and data flow.
+- **[Flow](flow.md)** — TUI phases, session run, and data flow.
+- **[Development](development.md)** — Building from source, Justfile recipes, releasing.
 
 ---
 
