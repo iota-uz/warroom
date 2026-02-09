@@ -1,28 +1,28 @@
-  WAR ROOM v6                                Round 6/6 FINAL VOTE                                $0.1507  153722867m 16s
+  WAR ROOM v6                                     Round 6/6 FINAL VOTE                                      $0.1507  34s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-MODELS                 │ ACTIVITY                                                               │ STATS                 
- ✓ deepseek            │   opus (Delta): 37 ch                                                  │ Tokens                
-   Epsilon $0.000      │     [opus round 3] Analysis and proposal.                              │  In:  685             
-   done                │   gpt (Alpha): 36 ch                                                   │  Out: 352             
- ✓ kimi                │     [gpt round 3] Analysis and proposal.                               │                       
-   Zeta $0.002         │   grok (Gamma): 37 ch                                                  │ Cost                  
-   done                │     [grok round 3] Analysis and proposal.                              │  Total: $0.1507       
- ✓ gpt                 │   kimi (Zeta): 37 ch                                                   │                       
-   Alpha $0.010        │     [kimi round 3] Analysis and proposal.                              │ Rounds                
-   done                │   gemini (Beta): 39 ch                                                 │  ✓ 0 RES              
- ✓ opus                │     [gemini round 3] Analysis and proposal.                            │  ✓ 1 PIT              
-   Delta $0.021        │   deepseek (Epsilon): 41 ch                                            │  ✓ 2 CHL              
-   done                │     [deepseek round 3] Analysis and proposal.                          │  ✓ 3 CON              
- ✓ gemini              │  Round 3 summary saved                                                 │  ✓ 4 SYN              
-   Beta $0.007         │                                                                        │  · 5 VOT              
-   done                │  R4 SYNTHESIS                                                          │                       
- ✓ grok                │   gpt (Alpha): 36 ch                                                   │                       
-   Gamma $0.009        │     [gpt round 4] Analysis and proposal.                               │                       
-   done                │   opus (Delta): 37 ch                                                  │                       
+ MODELS                │  ACTIVITY                                                              │  STATS                
+ ✓ deepseek            │   gpt (Alpha): 36 ch                                                   │ Tokens                
+   Epsilon $0.000      │     [gpt round 3] Analysis and proposal.                               │  In:  685             
+ ✓ kimi                │   grok (Gamma): 37 ch                                                  │  Out: 352             
+   Zeta $0.002         │     [grok round 3] Analysis and proposal.                              │                       
+ ✓ gpt                 │   kimi (Zeta): 37 ch                                                   │ Cost                  
+   Alpha $0.010        │     [kimi round 3] Analysis and proposal.                              │  Total: $0.1507       
+ ✓ opus                │   gemini (Beta): 39 ch                                                 │                       
+   Delta $0.021        │     [gemini round 3] Analysis and proposal.                            │ Rounds                
+ ✓ gemini              │   deepseek (Epsilon): 41 ch                                            │  ✓ 0 RES              
+   Beta $0.007         │     [deepseek round 3] Analysis and proposal.                          │  ✓ 1 PIT              
+ ✓ grok                │  Round 3 summary saved                                                 │  ✓ 2 CHL              
+   Gamma $0.009        │                                                                        │  ✓ 3 CON              
+                       │  R4 SYNTHESIS                                                          │  ✓ 4 SYN              
+                       │  ───────────────────────                                               │  · 5 VOT              
+                       │   gpt (Alpha): 36 ch                                                   │                       
+                       │     [gpt round 4] Analysis and proposal.                               │                       
+                       │   opus (Delta): 37 ch                                                  │                       
                        │     [opus round 4] Analysis and proposal.                              │                       
                        │  Round 4 summary saved                                                 │                       
                        │                                                                        │                       
                        │  R5 FINAL VOTE                                                         │                       
+                       │  ───────────────────────                                               │                       
                        │   gemini (Beta): 59 ch                                                 │                       
                        │     {"confidence":87,"reasoning":"Simulated vote","vote":"YES"}        │                       
                        │   grok (Gamma): 59 ch                                                  │                       

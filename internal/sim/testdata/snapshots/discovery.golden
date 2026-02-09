@@ -1,6 +1,6 @@
-  WAR ROOM v6                                                                                    $0.0000  153722867m 16s
+  WAR ROOM v6                                                                                                $0.0000  2s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-DISCOVERY                                                                                       │ STATS                 
+ DISCOVERY                                                                                      │  STATS                
  Key: ***                                                                                       │ Tokens                
  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar, su                          │  In:  0               
  Moderator: google/gemini-3-flash-preview                                                       │  Out: 0               

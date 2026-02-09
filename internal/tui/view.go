@@ -105,7 +105,7 @@ func (m Model) renderDiscoveryView() string {
 	// Header.
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
-	header := renderHeader(-1, "", totalCost, elapsed, ps.TotalW)
+	header := renderHeader(-1, "", totalCost, elapsed, ps.TotalW, m.CheapMode)
 
 	// If in ask_user sub-phase, show the AskModel.
 	if m.Phase == phaseAskUser && m.AskUser != nil {
@@ -143,7 +143,7 @@ func (m Model) renderDashboardView() string {
 	}
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
-	header := renderHeader(m.CurrentRound, roundName, totalCost, elapsed, ps.TotalW)
+	header := renderHeader(m.CurrentRound, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
 
 	// Build columns.
 	feedCol := renderColumn("ACTIVITY", m.ActivityFeed.View(), ps.FeedW, ps.BodyH)
@@ -198,25 +198,19 @@ func (m Model) renderRosterContent(maxW int) string {
 		cost := m.modelCost(key)
 
 		// Line 1: indicator + name
-		line1 := fmt.Sprintf(" %s %s", indicator, nameStyle.Render(key))
-		b.WriteString(line1)
+		b.WriteString(fmt.Sprintf(" %s %s", indicator, nameStyle.Render(key)))
 
-		// Line 2: codename + cost (if available)
-		if codename != "" || cost > 0 {
-			b.WriteString("\n")
-			parts := []string{"  "}
-			if codename != "" {
-				parts = append(parts, dimStyle.Render(codename))
-			}
-			if cost > 0 {
-				parts = append(parts, costStyle.Render(fmt.Sprintf("$%.3f", cost)))
-			}
-			b.WriteString(strings.Join(parts, " "))
+		// Line 2: codename + cost (compact)
+		var detail []string
+		if codename != "" {
+			detail = append(detail, dimStyle.Render(codename))
 		}
-
-		// Line 3: status text
-		b.WriteString("\n")
-		b.WriteString("   " + dimStyle.Render(status))
+		if cost > 0 {
+			detail = append(detail, costStyle.Render(fmt.Sprintf("$%.3f", cost)))
+		}
+		if len(detail) > 0 {
+			b.WriteString("\n   " + strings.Join(detail, " "))
+		}
 	}
 
 	return b.String()
@@ -246,6 +240,12 @@ func (m Model) renderFeedContent(maxW int) string {
 			currentRound = entry.Round
 			b.WriteString(roundHeaderStyle.Render(fmt.Sprintf(" R%d %s", entry.Round, entry.RoundName)))
 			b.WriteString("\n")
+			// Thin rule under round header for visual grouping.
+			ruleW := maxW / 3
+			if ruleW < 10 {
+				ruleW = 10
+			}
+			b.WriteString(" " + ruleStyle.Render(strings.Repeat("─", ruleW)) + "\n")
 		}
 
 		// Model entry line.

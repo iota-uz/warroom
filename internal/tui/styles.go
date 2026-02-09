@@ -60,4 +60,10 @@ var (
 	excerptStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color(colorFgDim)).
 			Italic(true)
+
+	// Cheap mode badge.
+	cheapModeStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("0")).
+			Background(lipgloss.Color("220")) // yellow/gold background
 )

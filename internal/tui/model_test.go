@@ -45,7 +45,7 @@ func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
-	assert.Equal(t, "resume_loading", out.Phase)
+	assert.Equal(t, phaseResumeLoading, out.Phase)
 	// Run the Cmd to simulate async load
 	msg := cmd()
 	sl, ok := msg.(SessionLoadedMsg)

@@ -18,6 +18,7 @@ var (
 	topicFile   string
 	noDiscovery bool
 	resume      string
+	cheapMode   bool
 )
 
 var rootCmd = &cobra.Command{
@@ -31,6 +32,7 @@ func init() {
 	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load debate brief from file (skip discovery)")
 	rootCmd.Flags().BoolVar(&noDiscovery, "no-discovery", false, "Use topic as-is without Opus interview")
 	rootCmd.Flags().StringVar(&resume, "resume", "", "Resume session: session ID (e.g. 20260209_123456) or 'latest'")
+	rootCmd.Flags().BoolVar(&cheapMode, "cheap", false, "Use cheaper models for local testing")
 }
 
 func run(cmd *cobra.Command, args []string) error {
@@ -38,6 +40,7 @@ func run(cmd *cobra.Command, args []string) error {
 		NoDiscovery:   noDiscovery,
 		TopicFile:     topicFile,
 		ResumeSession: resume,
+		CheapMode:     cheapMode,
 	}
 
 	model := tui.NewModel(opts)

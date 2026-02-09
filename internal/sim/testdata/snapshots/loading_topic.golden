@@ -1,24 +1,24 @@
-  WAR ROOM v6                                 Round 1/6 RESEARCH                                 $0.0000  153722867m 16s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0000  1s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-MODELS                 │ ACTIVITY                                                               │ STATS                 
+ MODELS                │  ACTIVITY                                                              │  STATS                
  · deepseek            │  Key: ***                                                              │ Tokens                
    deepseek            │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar, su │  In:  0               
-   waiting             │  Moderator: google/gemini-3-flash-preview                              │  Out: 0               
- · kimi                │                                                                        │                       
-   kimi                │                                                                        │ Cost                  
-   waiting             │                                                                        │  Total: $0.0000       
- · gpt                 │                                                                        │                       
-   gpt                 │                                                                        │ Rounds                
-   waiting             │                                                                        │  · 0 RES              
- · opus                │                                                                        │  · 1 PIT              
-   opus                │                                                                        │  · 2 CHL              
-   waiting             │                                                                        │  · 3 CON              
- · gemini              │                                                                        │  · 4 SYN              
-   gemini              │                                                                        │  · 5 VOT              
-   waiting             │                                                                        │                       
- · grok                │                                                                        │                       
-   grok                │                                                                        │                       
-   waiting             │                                                                        │                       
+ · kimi                │  Moderator: google/gemini-3-flash-preview                              │  Out: 0               
+   kimi                │                                                                        │                       
+ · gpt                 │                                                                        │ Cost                  
+   gpt                 │                                                                        │  Total: $0.0000       
+ · opus                │                                                                        │                       
+   opus                │                                                                        │ Rounds                
+ · gemini              │                                                                        │  · 0 RES              
+   gemini              │                                                                        │  · 1 PIT              
+ · grok                │                                                                        │  · 2 CHL              
+   grok                │                                                                        │  · 3 CON              
+                       │                                                                        │  · 4 SYN              
+                       │                                                                        │  · 5 VOT              
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       

@@ -1,24 +1,24 @@
-  WAR ROOM v6                                 Round 1/6 RESEARCH                                 $0.0016  153722867m 16s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  5s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-MODELS                 │ ACTIVITY                                                               │ STATS                 
+ MODELS                │  ACTIVITY                                                              │  STATS                
  · deepseek            │  Smoke test OK                                                         │ Tokens                
    Epsilon             │  R0 RESEARCH                                                           │  In:  85              
-   waiting             │   gemini (Beta): ⠋ calling...                                          │  Out: 52              
- · kimi                │                                                                        │                       
-   Zeta                │                                                                        │ Cost                  
-   waiting             │                                                                        │  Total: $0.0016       
- · gpt                 │                                                                        │                       
-   Alpha               │                                                                        │ Rounds                
-   waiting             │                                                                        │  ▶ 0 RES              
- · opus                │                                                                        │  · 1 PIT              
-   Delta $0.002        │                                                                        │  · 2 CHL              
-   waiting             │                                                                        │  · 3 CON              
- ⠋ gemini              │                                                                        │  · 4 SYN              
-   Beta                │                                                                        │  · 5 VOT              
-   calling             │                                                                        │                       
- · grok                │                                                                        │                       
-   Gamma               │                                                                        │                       
-   waiting             │                                                                        │                       
+ · kimi                │  ───────────────────────                                               │  Out: 52              
+   Zeta                │   gemini (Beta): ⠋ calling...                                          │                       
+ · gpt                 │                                                                        │ Cost                  
+   Alpha               │                                                                        │  Total: $0.0016       
+ · opus                │                                                                        │                       
+   Delta $0.002        │                                                                        │ Rounds                
+ ⠋ gemini              │                                                                        │  ▶ 0 RES              
+   Beta                │                                                                        │  · 1 PIT              
+ · grok                │                                                                        │  · 2 CHL              
+   Gamma               │                                                                        │  · 3 CON              
+                       │                                                                        │  · 4 SYN              
+                       │                                                                        │  · 5 VOT              
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       

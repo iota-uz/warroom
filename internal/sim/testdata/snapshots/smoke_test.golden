@@ -1,24 +1,24 @@
-  WAR ROOM v6                                 Round 1/6 RESEARCH                                 $0.0016  153722867m 16s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  4s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-MODELS                 │ ACTIVITY                                                               │ STATS                 
+ MODELS                │  ACTIVITY                                                              │  STATS                
  · deepseek            │  Key: ***                                                              │ Tokens                
    deepseek            │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar, su │  In:  80              
-   waiting             │  Moderator: google/gemini-3-flash-preview                              │  Out: 50              
- · kimi                │  Topic loaded from file: Should we adopt microservices or keep a monol │                       
-   kimi                │  Topic set (108 chars)                                                 │ Cost                  
-   waiting             │  Brief locked. Starting debate.                                        │  Total: $0.0016       
- · gpt                 │  Session: /sim/sessions/20250101_000004                                │                       
-   gpt                 │                                                                        │ Rounds                
-   waiting             │                                                                        │  · 0 RES              
- · opus                │                                                                        │  · 1 PIT              
-   opus $0.002         │                                                                        │  · 2 CHL              
-   waiting             │                                                                        │  · 3 CON              
- · gemini              │                                                                        │  · 4 SYN              
-   gemini              │                                                                        │  · 5 VOT              
-   waiting             │                                                                        │                       
- · grok                │                                                                        │                       
-   grok                │                                                                        │                       
-   waiting             │                                                                        │                       
+ · kimi                │  Moderator: google/gemini-3-flash-preview                              │  Out: 50              
+   kimi                │  Topic loaded from file: Should we adopt microservices or keep a monol │                       
+ · gpt                 │  Topic set (108 chars)                                                 │ Cost                  
+   gpt                 │  Brief locked. Starting debate.                                        │  Total: $0.0016       
+ · opus                │  Session: /sim/sessions/20250101_000004                                │                       
+   opus $0.002         │                                                                        │ Rounds                
+ · gemini              │                                                                        │  · 0 RES              
+   gemini              │                                                                        │  · 1 PIT              
+ · grok                │                                                                        │  · 2 CHL              
+   grok                │                                                                        │  · 3 CON              
+                       │                                                                        │  · 4 SYN              
+                       │                                                                        │  · 5 VOT              
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       

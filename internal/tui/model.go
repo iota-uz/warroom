@@ -23,17 +23,19 @@ import (
 )
 
 const (
-	phaseInit         = "init"
-	phaseAPIKeySetup  = "api_key_setup"
-	phaseTopicInput   = "topic_input"
-	phaseDiscovery    = "discovery"
-	phaseAskUser      = "ask_user"
-	phaseSmokeTest    = "smoke_test"
-	phaseRound        = "round"
-	phaseRoundSummary = "round_summary"
-	phaseRoundAutoMod = "round_automod"
-	phaseComplete     = "complete"
-	phaseError        = "error"
+	phaseInit          = "init"
+	phaseAPIKeySetup   = "api_key_setup"
+	phaseTopicInput    = "topic_input"
+	phaseResumeLoading = "resume_loading"
+	phaseLoadingTopic  = "loading_topic"
+	phaseDiscovery     = "discovery"
+	phaseAskUser       = "ask_user"
+	phaseSmokeTest     = "smoke_test"
+	phaseRound         = "round"
+	phaseRoundSummary  = "round_summary"
+	phaseRoundAutoMod  = "round_automod"
+	phaseComplete      = "complete"
+	phaseError         = "error"
 
 	maxDiscoveryTurns = 5
 )
@@ -69,6 +71,7 @@ type Model struct {
 	NoDiscovery   bool
 	TopicFilePath string
 	ResumeSession string
+	CheapMode     bool
 
 	// APIKeyInput is used when Phase == phaseAPIKeySetup to collect the key.
 	APIKeyInput *textinput.Model
@@ -84,14 +87,17 @@ type Model struct {
 	AskUser            *AskModel                     // active AskUserQuestion component
 
 	// Dashboard view state
-	Width        int              // terminal width (from WindowSizeMsg)
-	Height       int              // terminal height (from WindowSizeMsg)
-	ActivityFeed viewport.Model   // scrollable activity feed
-	Activities   []ActivityEntry  // structured feed entries for dashboard rendering
-	StartTime    time.Time        // debate start time (for elapsed display)
+	Width        int             // terminal width (from WindowSizeMsg)
+	Height       int             // terminal height (from WindowSizeMsg)
+	ActivityFeed viewport.Model  // scrollable activity feed
+	Activities   []ActivityEntry // structured feed entries for dashboard rendering
+	StartTime    time.Time       // debate start time (for elapsed display)
 }
 
 func NewModel(opts ModelOpts) Model {
+	if opts.CheapMode {
+		config.ApplyCheapMode()
+	}
 	api := openrouter.NewLiveAPI()
 	env := sim.NewLiveEnv(api)
 	cost := &openrouter.CostTracker{}
@@ -117,6 +123,7 @@ func NewModel(opts ModelOpts) Model {
 		NoDiscovery:    opts.NoDiscovery,
 		TopicFilePath:  opts.TopicFile,
 		ResumeSession:  opts.ResumeSession,
+		CheapMode:      opts.CheapMode,
 	}
 }
 
@@ -124,6 +131,7 @@ type ModelOpts struct {
 	NoDiscovery   bool
 	TopicFile     string
 	ResumeSession string
+	CheapMode     bool
 }
 
 // initMsg is sent by Init so initial setup runs in Update (mutations are applied).
@@ -137,12 +145,12 @@ func (m *Model) startPhase() tea.Cmd {
 	switch m.Phase {
 	case phaseInit:
 		if m.ResumeSession != "" {
-			m.Phase = "resume_loading"
+			m.Phase = phaseResumeLoading
 			m.StatusLine = "Loading session to resume..."
 			return LoadResumeCmd(m.ResumeSession, m.SessionLoader)
 		}
 		if m.TopicFilePath != "" {
-			m.Phase = "loading_topic"
+			m.Phase = phaseLoadingTopic
 			m.StatusLine = "Loading topic from file..."
 			return loadTopicFileCmd(m.TopicFilePath, m.Env.FS)
 		}
@@ -165,6 +173,68 @@ func (m *Model) startPhase() tea.Cmd {
 
 func (m *Model) sessionDir() session.Dir {
 	return session.Dir{Root: m.SessionDir, FS: m.Env.FS, Clock: m.Env.Clock}
+}
+
+func (m *Model) finalizeRoundAndAdvance() tea.Cmd {
+	sd := m.sessionDir()
+	topic := m.Topic
+	if topic == "" {
+		topic = "(default)"
+	}
+	if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
+		m.Phase = phaseError
+		m.Err = err
+		m.log("Write round: " + err.Error())
+		return nil
+	}
+	m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
+	if m.CurrentRound >= 5 {
+		r4 := m.RoundResults[4]
+		r5 := m.RoundResults[5]
+		yes, no, details := session.VoteTally(r5)
+		voteLines := []string{
+			fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
+		}
+		if yes+no > 0 {
+			voteLines = append(voteLines, fmt.Sprintf("**Approval: %.1f%%**", yes/(yes+no)*100))
+		}
+		voteLines = append(voteLines, "### Vote Details:")
+		voteLines = append(voteLines, details...)
+		totalCost := m.Cost.TotalCost()
+		if m.CostDetail != nil {
+			totalCost = m.CostDetail.TotalCost()
+		}
+		if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
+			m.Phase = phaseError
+			m.Err = err
+			m.log("Write verdict: " + err.Error())
+			return nil
+		}
+		if m.CostDetail != nil {
+			if err := sd.WriteCostReport(m.CostDetail.GenerateReport()); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write cost report: " + err.Error())
+				return nil
+			}
+		}
+		if m.KB != nil {
+			kbJSON, _ := m.KB.ToJSON()
+			if err := sd.WriteKnowledgeBase(kbJSON); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write knowledge base: " + err.Error())
+				return nil
+			}
+		}
+		m.Phase = phaseComplete
+		m.StatusLine = "Debate complete."
+		m.log(fmt.Sprintf("Total cost: $%.4f", totalCost))
+		return nil
+	}
+	m.Phase = phaseRoundSummary
+	m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
+	return RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
 }
 
 func (m *Model) log(s string) {
@@ -231,7 +301,14 @@ func (m *Model) addModelActivity(round int, modelKey, content, status string) {
 
 // elapsed returns how long the debate has been running.
 func (m Model) elapsed() time.Duration {
-	return m.Env.Clock.Now().Sub(m.StartTime)
+	if m.Env == nil || m.Env.Clock == nil || m.StartTime.IsZero() {
+		return 0
+	}
+	now := m.Env.Clock.Now()
+	if now.Before(m.StartTime) {
+		return 0
+	}
+	return now.Sub(m.StartTime)
 }
 
 // firstLine extracts the first non-empty line from s, truncated to maxLen.
@@ -449,9 +526,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.ActivityFeed.Width = ps.FeedW
 		m.ActivityFeed.Height = vpH
+		m.syncViewport()
 		return m, nil
 
 	case initMsg:
+		// Some tests/simulations construct Model directly (not via NewModel).
+		// Ensure StartTime is initialized so elapsed display is stable/deterministic.
+		if m.StartTime.IsZero() && m.Env != nil && m.Env.Clock != nil {
+			m.StartTime = m.Env.Clock.Now()
+		}
 		if config.APIKey(m.Env.Getenv) == "" {
 			ti := textinput.New()
 			ti.Placeholder = "Paste your OpenRouter API key (stored in Keychain)"
@@ -693,65 +776,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.CurrentModelIx++
 				if m.CurrentModelIx >= len(order) {
-					// Finish round as usual (write combined, summary, automod, verdict)
-					topic := m.Topic
-					if topic == "" {
-						topic = "(default)"
-					}
-					if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
-						m.Phase = phaseError
-						m.Err = err
-						m.log("Write round: " + err.Error())
-						return m, nil
-					}
-					m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
-					if m.CurrentRound >= 5 {
-						r4 := m.RoundResults[4]
-						r5 := m.RoundResults[5]
-						yes, no, details := session.VoteTally(r5)
-						voteLines := []string{
-							fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
-						}
-						if yes+no > 0 {
-							voteLines = append(voteLines, fmt.Sprintf("**Approval: %.1f%%**", yes/(yes+no)*100))
-						}
-						voteLines = append(voteLines, "### Vote Details:")
-						voteLines = append(voteLines, details...)
-						totalCost := m.Cost.TotalCost()
-						if m.CostDetail != nil {
-							totalCost = m.CostDetail.TotalCost()
-						}
-						if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
-							m.Phase = phaseError
-							m.Err = err
-							m.log("Write verdict: " + err.Error())
-							return m, nil
-						}
-						if m.CostDetail != nil {
-							if err := sd.WriteCostReport(m.CostDetail.GenerateReport()); err != nil {
-								m.Phase = phaseError
-								m.Err = err
-								m.log("Write cost report: " + err.Error())
-								return m, nil
-							}
-						}
-						if m.KB != nil {
-							kbJSON, _ := m.KB.ToJSON()
-							if err := sd.WriteKnowledgeBase(kbJSON); err != nil {
-								m.Phase = phaseError
-								m.Err = err
-								m.log("Write knowledge base: " + err.Error())
-								return m, nil
-							}
-						}
-						m.Phase = phaseComplete
-						m.StatusLine = "Debate complete."
-						m.log(fmt.Sprintf("Total cost: $%.4f", totalCost))
-						return m, nil
-					}
-					m.Phase = phaseRoundSummary
-					m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
-					return m, RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+					return m, m.finalizeRoundAndAdvance()
 				}
 				m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, order[m.CurrentModelIx])
 				return m, m.runCurrentModelCmd()
@@ -814,66 +839,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.CurrentModelIx++
 			if m.CurrentModelIx >= len(order) {
-				// Round complete: write round files, then summary then automod (or verdict if R5)
-				topic := m.Topic
-				if topic == "" {
-					topic = "(default)"
-				}
-				if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
-					m.Phase = phaseError
-					m.Err = err
-					m.log("Write round: " + err.Error())
-					return m, nil
-				}
-				m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
-				if m.CurrentRound >= 5 {
-					// Write VERDICT, cost report, knowledge base
-					r4 := m.RoundResults[4]
-					r5 := m.RoundResults[5]
-					yes, no, details := session.VoteTally(r5)
-					voteLines := []string{
-						fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
-					}
-					if yes+no > 0 {
-						voteLines = append(voteLines, fmt.Sprintf("**Approval: %.1f%%**", yes/(yes+no)*100))
-					}
-					voteLines = append(voteLines, "### Vote Details:")
-					voteLines = append(voteLines, details...)
-					totalCost := m.Cost.TotalCost()
-					if m.CostDetail != nil {
-						totalCost = m.CostDetail.TotalCost()
-					}
-					if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
-						m.Phase = phaseError
-						m.Err = err
-						m.log("Write verdict: " + err.Error())
-						return m, nil
-					}
-					if m.CostDetail != nil {
-						if err := sd.WriteCostReport(m.CostDetail.GenerateReport()); err != nil {
-							m.Phase = phaseError
-							m.Err = err
-							m.log("Write cost report: " + err.Error())
-							return m, nil
-						}
-					}
-					if m.KB != nil {
-						kbJSON, _ := m.KB.ToJSON()
-						if err := sd.WriteKnowledgeBase(kbJSON); err != nil {
-							m.Phase = phaseError
-							m.Err = err
-							m.log("Write knowledge base: " + err.Error())
-							return m, nil
-						}
-					}
-					m.Phase = phaseComplete
-					m.StatusLine = "Debate complete."
-					m.log(fmt.Sprintf("Total cost: $%.4f", totalCost))
-					return m, nil
-				}
-				m.Phase = phaseRoundSummary
-				m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
-				return m, RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+				return m, m.finalizeRoundAndAdvance()
 			}
 			m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, order[m.CurrentModelIx])
 			return m, m.runCurrentModelCmd()

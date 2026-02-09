@@ -3,7 +3,6 @@ package keychain
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/99designs/keyring"
 )
@@ -11,7 +10,6 @@ import (
 const (
 	serviceName = "warroom"
 	keyName     = "openrouter_api_key"
-	envVar      = "OPENROUTER_API_KEY"
 )
 
 func openKeyring() (keyring.Keyring, error) {
@@ -20,13 +18,12 @@ func openKeyring() (keyring.Keyring, error) {
 	})
 }
 
-// GetOpenRouterAPIKey returns the OpenRouter API key from the environment
-// first, then from macOS Keychain (or system keyring on other platforms).
-// Returns empty string if not set anywhere.
+// GetOpenRouterAPIKey returns the OpenRouter API key from the system keyring
+// (macOS Keychain or system keyring on other platforms).
+//
+// Note: environment variable precedence is handled by config.APIKey(getenv)
+// so deterministic simulations can inject env access via sim.Env.Getenv.
 func GetOpenRouterAPIKey() string {
-	if k := os.Getenv(envVar); k != "" {
-		return k
-	}
 	k, err := getFromKeyring()
 	if err != nil || k == "" {
 		return ""

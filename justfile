@@ -5,9 +5,9 @@
 build:
   go build -o warroom ./cmd/warroom
 
-# Run warroom locally without building (go run under the hood)
-run:
-  go run ./cmd/warroom
+# Run warroom locally in cheap mode (go run under the hood)
+run *args='--cheap':
+  go run ./cmd/warroom {{ args }}
 
 # Install the binary to $GOPATH/bin or $HOME/go/bin
 install:

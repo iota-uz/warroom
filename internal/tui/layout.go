@@ -74,9 +74,9 @@ func computeLayout(w, h int) panelSizes {
 func renderColumn(title, content string, w, h int) []string {
 	lines := make([]string, 0, h)
 
-	// Title line.
+	// Title line (indented to align with content).
 	if title != "" {
-		lines = append(lines, panelTitleStyle.Render(title))
+		lines = append(lines, " "+panelTitleStyle.Render(title))
 	}
 
 	// Content lines.
@@ -135,8 +135,11 @@ func horizontalRule(width int) string {
 }
 
 // renderHeader renders the header bar followed by a horizontal rule.
-func renderHeader(round int, roundName string, totalCost float64, elapsed time.Duration, width int) string {
+func renderHeader(round int, roundName string, totalCost float64, elapsed time.Duration, width int, cheapMode bool) string {
 	left := headerStyle.Render("  WAR ROOM v6")
+	if cheapMode {
+		left += " " + cheapModeStyle.Render(" CHEAP ")
+	}
 
 	center := ""
 	if roundName != "" {
