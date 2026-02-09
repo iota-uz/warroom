@@ -50,6 +50,22 @@ release-snapshot:
 release:
   goreleaser release --clean
 
+# Run simulation tests (all seeds, zero faults)
+sim:
+  go test ./internal/sim/ -v -run TestSimulation -count=1 -timeout 120s
+
+# Run swarm fault-injection simulation tests
+sim-swarm:
+  go test ./internal/sim/ -v -run TestSimulation_SwarmFaults_NoStuck -count=1 -timeout 120s
+
+# Run liveness-mode core-quorum simulation tests
+sim-liveness:
+  go test ./internal/sim/ -v -run TestSimulation_LivenessMode_CoreQuorumCompletes -count=1 -timeout 120s
+
+# Run a single simulation with a specific seed (e.g., just sim-seed 42)
+sim-seed seed:
+  go test ./internal/sim/ -v -run TestSimulation_ZeroFaults_Completes -count=1 -timeout 30s
+
 # Remove build artifacts
 clean:
   rm -f warroom

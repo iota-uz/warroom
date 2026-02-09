@@ -89,8 +89,12 @@ const Dim = "\033[2m"
 
 // APIKey returns the OpenRouter API key from OPENROUTER_API_KEY env first,
 // then from the system keyring (macOS Keychain) if not set.
-func APIKey() string {
-	if k := os.Getenv("OPENROUTER_API_KEY"); k != "" {
+// If getenv is nil, os.Getenv is used.
+func APIKey(getenv func(string) string) string {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if k := getenv("OPENROUTER_API_KEY"); k != "" {
 		return k
 	}
 	return keychain.GetOpenRouterAPIKey()

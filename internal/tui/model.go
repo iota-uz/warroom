@@ -3,10 +3,8 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,6 +15,7 @@ import (
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/prompts"
 	"github.com/iota-uz/warroom2/internal/session"
+	"github.com/iota-uz/warroom2/internal/sim"
 	openai "github.com/sashabaranov/go-openai"
 )
 
@@ -56,13 +55,13 @@ type Model struct {
 	Anon       *debate.Anonymizer
 	Executor   *debate.Executor
 
+	Env           *sim.Env
 	API           openrouter.OpenRouterAPI
 	SessionLoader session.SessionLoader
 
 	// Optional overrides for tests (when non-nil, used instead of default behavior).
-	SystemPromptFunc   func(modelKey string, round int) string
-	RoundPromptFunc    func(modelKey string, round int) string
-	SessionDirProvider func() (string, error)
+	SystemPromptFunc func(modelKey string, round int) string
+	RoundPromptFunc  func(modelKey string, round int) string
 
 	NoDiscovery   bool
 	TopicFilePath string
@@ -74,15 +73,17 @@ type Model struct {
 	TopicInput *textinput.Model
 
 	// Discovery multi-turn state
-	DiscoveryMessages []openrouter.DiscoveryMessage // accumulated conversation
-	DiscoveryTurns    int                           // counter, cap at maxDiscoveryTurns
-	DiscoveryPending    []openai.ToolCall          // all tool calls from current step
-	DiscoveryResults    map[string]string         // tool call ID → result (collected incrementally)
-	DiscoveryAskToolID  string                    // tool call ID for the active ask_user (if any)
-	AskUser             *AskModel                 // active AskUserQuestion component
+	DiscoveryMessages  []openrouter.DiscoveryMessage // accumulated conversation
+	DiscoveryTurns     int                           // counter, cap at maxDiscoveryTurns
+	DiscoveryPending   []openai.ToolCall             // all tool calls from current step
+	DiscoveryResults   map[string]string             // tool call ID → result (collected incrementally)
+	DiscoveryAskToolID string                        // tool call ID for the active ask_user (if any)
+	AskUser            *AskModel                     // active AskUserQuestion component
 }
 
 func NewModel(opts ModelOpts) Model {
+	api := openrouter.NewLiveAPI()
+	env := sim.NewLiveEnv(api)
 	cost := &openrouter.CostTracker{}
 	costDetail := debate.NewCostTracker()
 	kb := debate.NewKnowledgeBase()
@@ -99,8 +100,9 @@ func NewModel(opts ModelOpts) Model {
 		KB:             kb,
 		Anon:           anon,
 		Executor:       exec,
-		API:            openrouter.NewLiveAPI(),
-		SessionLoader:  session.DefaultLoader{},
+		Env:            env,
+		API:            api,
+		SessionLoader:  session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd},
 		NoDiscovery:    opts.NoDiscovery,
 		TopicFilePath:  opts.TopicFile,
 		ResumeSession:  opts.ResumeSession,
@@ -131,7 +133,7 @@ func (m *Model) startPhase() tea.Cmd {
 		if m.TopicFilePath != "" {
 			m.Phase = "loading_topic"
 			m.StatusLine = "Loading topic from file..."
-			return loadTopicFileCmd(m.TopicFilePath)
+			return loadTopicFileCmd(m.TopicFilePath, m.Env.FS)
 		}
 		// No topic from file or resume: ask in TUI
 		ti := textinput.New()
@@ -148,6 +150,10 @@ func (m *Model) startPhase() tea.Cmd {
 	default:
 		return nil
 	}
+}
+
+func (m *Model) sessionDir() session.Dir {
+	return session.Dir{Root: m.SessionDir, FS: m.Env.FS, Clock: m.Env.Clock}
 }
 
 func (m *Model) log(s string) {
@@ -344,7 +350,7 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case initMsg:
-		if config.APIKey() == "" {
+		if config.APIKey(m.Env.Getenv) == "" {
 			ti := textinput.New()
 			ti.Placeholder = "Paste your OpenRouter API key (stored in Keychain)"
 			ti.EchoMode = textinput.EchoPassword
@@ -355,7 +361,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusLine = "OpenRouter API key not set. Enter key below (stored in macOS Keychain):"
 			return m, ti.Focus()
 		}
-		m.log("Key: " + maskKey(config.APIKey()))
+		m.log("Key: " + maskKey(config.APIKey(m.Env.Getenv)))
 		m.log("Models: " + strings.Join(modelKeys(), ", "))
 		m.log("Moderator: " + config.ModeratorModel)
 		return m, m.startPhase()
@@ -394,7 +400,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.APIKeyInput = nil
 				m.Phase = phaseInit
 				m.StatusLine = "Starting..."
-				m.log("Key: " + maskKey(config.APIKey()))
+				m.log("Key: " + maskKey(config.APIKey(m.Env.Getenv)))
 				m.log("Models: " + strings.Join(modelKeys(), ", "))
 				m.log("Moderator: " + config.ModeratorModel)
 				return m, m.startPhase()
@@ -474,14 +480,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Topic = msg.Topic
 		m.log("Topic loaded from file: " + trunc(m.Topic, 80))
-		if err := m.ensureSessionDir(); err != nil {
-			m.Phase = phaseError
-			m.Err = err
-			return m, nil
+		if m.NoDiscovery {
+			if err := m.ensureSessionDir(); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				return m, nil
+			}
+			m.Phase = phaseSmokeTest
+			m.StatusLine = "Running smoke test..."
+			return m, m.smokeTestCmd()
 		}
-		m.Phase = phaseSmokeTest
-		m.StatusLine = "Running smoke test..."
-		return m, m.smokeTestCmd()
+		m.Phase = phaseDiscovery
+		m.StatusLine = "Opus interviewing..."
+		return m, m.discoveryStartCmd(m.Topic)
 
 	case DiscoveryStepResult:
 		if msg.Err != nil {
@@ -546,6 +557,97 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case APICallResult:
 		if msg.Err != nil {
+			// In debate rounds, tolerate per-model failures and keep progressing.
+			if m.Phase == phaseRound {
+				order := config.SpeakingOrderByRound[m.CurrentRound]
+				modelKey := msg.ModelKey
+				if modelKey == "" && m.CurrentModelIx < len(order) {
+					modelKey = order[m.CurrentModelIx]
+				}
+				if modelKey == "" {
+					m.Phase = phaseError
+					m.Err = msg.Err
+					m.log("API error (missing model key): " + msg.Err.Error())
+					return m, nil
+				}
+				placeholder := "[MODEL ERROR] " + msg.Err.Error()
+				m.log("API error (continuing): " + modelKey + ": " + msg.Err.Error())
+				m.RoundResults[m.CurrentRound][modelKey] = placeholder
+				// Write per-model output (placeholder)
+				sd := m.sessionDir()
+				if err := sd.WriteRoundModel(m.CurrentRound, modelKey, placeholder, ""); err != nil {
+					m.Phase = phaseError
+					m.Err = err
+					m.log("Write round model: " + err.Error())
+					return m, nil
+				}
+				m.CurrentModelIx++
+				if m.CurrentModelIx >= len(order) {
+					// Finish round as usual (write combined, summary, automod, verdict)
+					topic := m.Topic
+					if topic == "" {
+						topic = "(default)"
+					}
+					if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
+						m.Phase = phaseError
+						m.Err = err
+						m.log("Write round: " + err.Error())
+						return m, nil
+					}
+					m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
+					if m.CurrentRound >= 5 {
+						r4 := m.RoundResults[4]
+						r5 := m.RoundResults[5]
+						yes, no, details := session.VoteTally(r5)
+						voteLines := []string{
+							fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
+						}
+						if yes+no > 0 {
+							voteLines = append(voteLines, fmt.Sprintf("**Approval: %.1f%%**", yes/(yes+no)*100))
+						}
+						voteLines = append(voteLines, "### Vote Details:")
+						voteLines = append(voteLines, details...)
+						totalCost := m.Cost.TotalCost()
+						if m.CostDetail != nil {
+							totalCost = m.CostDetail.TotalCost()
+						}
+						if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
+							m.Phase = phaseError
+							m.Err = err
+							m.log("Write verdict: " + err.Error())
+							return m, nil
+						}
+						if m.CostDetail != nil {
+							if err := sd.WriteCostReport(m.CostDetail.GenerateReport()); err != nil {
+								m.Phase = phaseError
+								m.Err = err
+								m.log("Write cost report: " + err.Error())
+								return m, nil
+							}
+						}
+						if m.KB != nil {
+							kbJSON, _ := m.KB.ToJSON()
+							if err := sd.WriteKnowledgeBase(kbJSON); err != nil {
+								m.Phase = phaseError
+								m.Err = err
+								m.log("Write knowledge base: " + err.Error())
+								return m, nil
+							}
+						}
+						m.Phase = phaseComplete
+						m.StatusLine = "Debate complete."
+						m.log(fmt.Sprintf("Total cost: $%.4f", totalCost))
+						return m, nil
+					}
+					m.Phase = phaseRoundSummary
+					m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
+					return m, RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+				}
+				m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, order[m.CurrentModelIx])
+				return m, m.runCurrentModelCmd()
+			}
+
+			// Other phases: treat API errors as fatal.
 			m.Phase = phaseError
 			m.Err = msg.Err
 			m.log("API error: " + msg.Err.Error())
@@ -561,11 +663,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case phaseSmokeTest:
 			m.log("Smoke test OK.")
 			// Write topic and assign anonymizer
-			sd := session.Dir(m.SessionDir)
-			_ = sd.WriteTopic(m.Topic)
+			sd := m.sessionDir()
+			if err := sd.WriteTopic(m.Topic); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write topic: " + err.Error())
+				return m, nil
+			}
 			modelNames := []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
 			m.Anon.Assign(modelNames)
-			_ = sd.WriteAnonymization(m.Anon.MasterMap, m.Anon.ReverseMap, m.Anon.GetMappingText())
+			if err := sd.WriteAnonymization(m.Anon.MasterMap, m.Anon.ReverseMap, m.Anon.GetMappingText()); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write anonymization: " + err.Error())
+				return m, nil
+			}
 			m.log("Anonymization assigned.")
 			m.Phase = phaseRound
 			m.CurrentRound = 0
@@ -579,8 +691,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			modelKey := order[m.CurrentModelIx]
 			m.RoundResults[m.CurrentRound][modelKey] = msg.Content
 			// Write per-model output
-			sd := session.Dir(m.SessionDir)
-			_ = sd.WriteRoundModel(m.CurrentRound, modelKey, msg.Content, "")
+			sd := m.sessionDir()
+			if err := sd.WriteRoundModel(m.CurrentRound, modelKey, msg.Content, ""); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write round model: " + err.Error())
+				return m, nil
+			}
 			m.CurrentModelIx++
 			if m.CurrentModelIx >= len(order) {
 				// Round complete: write round files, then summary then automod (or verdict if R5)
@@ -588,7 +705,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if topic == "" {
 					topic = "(default)"
 				}
-				_ = sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound])
+				if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
+					m.Phase = phaseError
+					m.Err = err
+					m.log("Write round: " + err.Error())
+					return m, nil
+				}
 				m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
 				if m.CurrentRound >= 5 {
 					// Write VERDICT, cost report, knowledge base
@@ -607,13 +729,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if m.CostDetail != nil {
 						totalCost = m.CostDetail.TotalCost()
 					}
-					_ = sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines)
+					if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
+						m.Phase = phaseError
+						m.Err = err
+						m.log("Write verdict: " + err.Error())
+						return m, nil
+					}
 					if m.CostDetail != nil {
-						_ = sd.WriteCostReport(m.CostDetail.GenerateReport())
+						if err := sd.WriteCostReport(m.CostDetail.GenerateReport()); err != nil {
+							m.Phase = phaseError
+							m.Err = err
+							m.log("Write cost report: " + err.Error())
+							return m, nil
+						}
 					}
 					if m.KB != nil {
 						kbJSON, _ := m.KB.ToJSON()
-						_ = sd.WriteKnowledgeBase(kbJSON)
+						if err := sd.WriteKnowledgeBase(kbJSON); err != nil {
+							m.Phase = phaseError
+							m.Err = err
+							m.log("Write knowledge base: " + err.Error())
+							return m, nil
+						}
 					}
 					m.Phase = phaseComplete
 					m.StatusLine = "Debate complete."
@@ -633,8 +770,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.log("Summary error: " + msg.Err.Error())
 		} else {
 			m.RoundSummaries[msg.Round] = msg.Summary
-			sd := session.Dir(m.SessionDir)
-			_ = sd.WriteRoundSummary(msg.Round, msg.Summary)
+			sd := m.sessionDir()
+			if err := sd.WriteRoundSummary(msg.Round, msg.Summary); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write summary: " + err.Error())
+				return m, nil
+			}
 			m.log(fmt.Sprintf("Round %d summary saved.", msg.Round))
 		}
 		m.Phase = phaseRoundAutoMod
@@ -721,7 +863,6 @@ func discoverySystemPrompt() string {
 	return prompts.BuildDiscoverySystem(prompts.InfraBlock)
 }
 
-
 func (m Model) systemPrompt(modelKey string, round int) string {
 	switch round {
 	case 0:
@@ -783,31 +924,39 @@ func (m Model) roundPrompt(modelKey string, round int) string {
 }
 
 func (m *Model) ensureSessionDir() error {
-	if m.SessionDirProvider != nil {
-		dir, err := m.SessionDirProvider()
-		if err != nil {
-			m.log("Session dir (provider): " + err.Error())
-			return err
-		}
-		m.SessionDir = dir
-		m.log("Session: " + m.SessionDir)
+	if m.SessionDir != "" {
 		return nil
 	}
-	base := os.Getenv("WARROOM_DIR")
+	base := m.Env.Getenv("WARROOM_DIR")
 	if base == "" {
-		cwd, err := os.Getwd()
+		cwd, err := m.Env.Getwd()
 		if err != nil {
 			m.log("Session dir (getwd): " + err.Error())
 			return err
 		}
 		base = filepath.Join(cwd, "sessions")
 	}
-	id := time.Now().Format("20060102_150405")
+	id := m.Env.Clock.Now().Format("20060102_150405")
 	m.SessionDir = filepath.Join(base, id)
-	if err := os.MkdirAll(m.SessionDir, 0755); err != nil {
+	if err := m.Env.FS.MkdirAll(m.SessionDir, 0755); err != nil {
 		m.log("Session dir (mkdir): " + err.Error())
 		return err
 	}
 	m.log("Session: " + m.SessionDir)
 	return nil
+}
+
+// GetState returns the current observable state for simulation property checking.
+func (m Model) GetState() sim.ModelState {
+	return sim.ModelState{
+		Phase:          m.Phase,
+		CurrentRound:   m.CurrentRound,
+		CurrentModelIx: m.CurrentModelIx,
+		RoundResults:   m.RoundResults,
+		RoundSummaries: m.RoundSummaries,
+		DiscoveryTurns: m.DiscoveryTurns,
+		SessionDir:     m.SessionDir,
+		Topic:          m.Topic,
+		Err:            m.Err,
+	}
 }
