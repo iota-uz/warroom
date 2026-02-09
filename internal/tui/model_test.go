@@ -5,6 +5,7 @@ import (
 
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/session"
+	"github.com/iota-uz/warroom2/internal/sim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,6 +20,8 @@ func TestModel_Update_InitMsg_TransitionsToTopicInput(t *testing.T) {
 	m := NewModel(ModelOpts{})
 	// Use mock API so no real network calls if Update ever triggers an API Cmd in this path.
 	m.API = &openrouter.MockOpenRouterAPI{}
+	// Provide an API key so init goes to topic_input (CI has no OPENROUTER_API_KEY).
+	m.Env = envWithAPIKey(m.Env, "test-key")
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
@@ -37,6 +40,8 @@ func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.
 	m := NewModel(ModelOpts{ResumeSession: "latest"})
 	m.API = &openrouter.MockOpenRouterAPI{}
 	m.SessionLoader = loader
+	// Provide an API key so init goes to resume_loading (CI has no OPENROUTER_API_KEY).
+	m.Env = envWithAPIKey(m.Env, "test-key")
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
@@ -84,3 +89,25 @@ func (m *mockSessionLoader) Load(sessionID string) (sessionDir, topic string, ma
 
 // Ensure mockSessionLoader implements session.SessionLoader.
 var _ session.SessionLoader = (*mockSessionLoader)(nil)
+
+// envWithAPIKey returns a copy of env with Getenv stubbed to return apiKey for OPENROUTER_API_KEY,
+// so init doesn't go to api_key_setup in CI where the key is unset.
+func envWithAPIKey(env *sim.Env, apiKey string) *sim.Env {
+	if env == nil {
+		return nil
+	}
+	getenv := func(k string) string {
+		if k == "OPENROUTER_API_KEY" {
+			return apiKey
+		}
+		return env.Getenv(k)
+	}
+	return &sim.Env{
+		API:    env.API,
+		FS:     env.FS,
+		Clock:  env.Clock,
+		Getenv: getenv,
+		Getwd:  env.Getwd,
+		Rand:   env.Rand,
+	}
+}
