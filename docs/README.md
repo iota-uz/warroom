@@ -9,20 +9,21 @@ Visual, low-cognitive-load docs for the codebase. Start here, then follow the li
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  YOU                                                                     │
-│    │  warroom [--topic-file | --no-discovery | --resume]                 │
-└────┼───────────────────────────────────────────────────────────────────┘
-     ▼
+│  warroom [--topic-file | --no-discovery | --resume]                   │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  TUI (Bubble Tea)          │  init → topic → discovery → smoke           │
-│  Model + phases            │  → round 0..5 → summary/automod → complete  │
-└────┬───────────────────────┴────────────────────────────────────────────┘
-     │
-     ▼
-┌─────────────────┐     ┌──────────────────┐     ┌─────────────────────┐
-│  OpenRouter API  │────▶│  debate (tools,  │────▶│  session (files in   │
-│  (6 models +     │     │  KB, anonymizer) │     │  sessions/TIMESTAMP) │
-│  Sonar, etc.)   │     └──────────────────┘     └─────────────────────┘
-└─────────────────┘
+│  TUI (Bubble Tea)  init → topic → discovery → smoke                      │
+│  Model + phases    → round 0..5 → summary/automod → complete              │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌──────────────────┐      ┌──────────────────┐      ┌────────────────────┐
+│  OpenRouter API  │─────▶│  debate (tools,   │─────▶│  session (files in  │
+│  (6 models +     │      │  KB, anonymizer) │      │  sessions/TIMESTAMP)│
+│  Sonar, etc.)    │      └──────────────────┘      └────────────────────┘
+└──────────────────┘
 ```
 
 ---
