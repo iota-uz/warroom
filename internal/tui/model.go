@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+
 	"github.com/iota-uz/warroom2/internal/config"
 	"github.com/iota-uz/warroom2/internal/debate"
 	"github.com/iota-uz/warroom2/internal/keychain"
@@ -79,6 +82,13 @@ type Model struct {
 	DiscoveryResults   map[string]string             // tool call ID → result (collected incrementally)
 	DiscoveryAskToolID string                        // tool call ID for the active ask_user (if any)
 	AskUser            *AskModel                     // active AskUserQuestion component
+
+	// Dashboard view state
+	Width        int              // terminal width (from WindowSizeMsg)
+	Height       int              // terminal height (from WindowSizeMsg)
+	ActivityFeed viewport.Model   // scrollable activity feed
+	Activities   []ActivityEntry  // structured feed entries for dashboard rendering
+	StartTime    time.Time        // debate start time (for elapsed display)
 }
 
 func NewModel(opts ModelOpts) Model {
@@ -95,6 +105,7 @@ func NewModel(opts ModelOpts) Model {
 		RoundSummaries: make(map[int]string),
 		LogLines:       nil,
 		StatusLine:     "Starting...",
+		StartTime:      env.Clock.Now(),
 		Cost:           cost,
 		CostDetail:     costDetail,
 		KB:             kb,
@@ -158,6 +169,82 @@ func (m *Model) sessionDir() session.Dir {
 
 func (m *Model) log(s string) {
 	m.LogLines = append(m.LogLines, s)
+	// Sync viewport when there are no structured activities (discovery/early phases).
+	if len(m.Activities) == 0 {
+		m.syncViewport()
+	}
+}
+
+// addActivity appends a structured activity entry for the dashboard feed.
+func (m *Model) addActivity(entry ActivityEntry) {
+	m.Activities = append(m.Activities, entry)
+	m.syncViewport()
+}
+
+// syncViewport updates the viewport content and auto-scrolls to bottom.
+func (m *Model) syncViewport() {
+	content := m.renderFeedContent(m.ActivityFeed.Width)
+	if content == "" {
+		content = m.renderLogLines(m.ActivityFeed.Width)
+	}
+	atBottom := m.ActivityFeed.AtBottom()
+	m.ActivityFeed.SetContent(content)
+	if atBottom || m.ActivityFeed.TotalLineCount() <= m.ActivityFeed.Height {
+		m.ActivityFeed.GotoBottom()
+	}
+}
+
+// addSystemActivity appends a system-level activity entry (summary, automod, etc.).
+func (m *Model) addSystemActivity(label string) {
+	m.addActivity(ActivityEntry{IsSystem: true, Label: label})
+}
+
+// addModelActivity appends a model response activity entry.
+// If the last entry is a "calling" entry for the same model+round, it is replaced.
+func (m *Model) addModelActivity(round int, modelKey, content, status string) {
+	codename := ""
+	if m.Anon != nil {
+		codename = m.Anon.GetCodename(modelKey)
+	}
+	roundName := config.RoundNames[round]
+	excerpt := firstLine(content, 60)
+	entry := ActivityEntry{
+		Round:     round,
+		ModelKey:  modelKey,
+		Codename:  codename,
+		RoundName: roundName,
+		CharCount: len(content),
+		Excerpt:   excerpt,
+		Status:    status,
+	}
+	// Replace existing "calling" entry for same model+round.
+	if n := len(m.Activities); n > 0 {
+		last := &m.Activities[n-1]
+		if last.ModelKey == modelKey && last.Round == round && last.Status == "calling" {
+			*last = entry
+			m.syncViewport()
+			return
+		}
+	}
+	m.addActivity(entry)
+}
+
+// elapsed returns how long the debate has been running.
+func (m Model) elapsed() time.Duration {
+	return m.Env.Clock.Now().Sub(m.StartTime)
+}
+
+// firstLine extracts the first non-empty line from s, truncated to maxLen.
+func firstLine(s string, maxLen int) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.TrimSpace(s)
+	if len(s) > maxLen {
+		s = s[:maxLen-3] + "..."
+	}
+	return s
 }
 
 func maskKey(k string) string {
@@ -179,6 +266,7 @@ func modelKeys() []string {
 	for k := range config.Models {
 		keys = append(keys, k)
 	}
+	sort.Strings(keys)
 	return keys
 }
 
@@ -321,6 +409,7 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 		return nil
 	}
 	modelKey := order[m.CurrentModelIx]
+	m.addModelActivity(m.CurrentRound, modelKey, "", "calling")
 	var sys, user string
 	if m.SystemPromptFunc != nil {
 		sys = m.SystemPromptFunc(modelKey, m.CurrentRound)
@@ -349,6 +438,19 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.Width = msg.Width
+		m.Height = msg.Height
+		ps := computeLayout(m.Width, m.Height)
+		// Resize viewport to fit inside the feed panel (panel inner height minus title line).
+		vpH := ps.BodyH - 3 // -2 for borders, -1 for title
+		if vpH < 1 {
+			vpH = 1
+		}
+		m.ActivityFeed.Width = ps.FeedW - 2
+		m.ActivityFeed.Height = vpH
+		return m, nil
+
 	case initMsg:
 		if config.APIKey(m.Env.Getenv) == "" {
 			ti := textinput.New()
@@ -435,6 +537,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			var cmd tea.Cmd
 			*m.TopicInput, cmd = m.TopicInput.Update(msg)
+			return m, cmd
+		}
+		// Delegate scroll keys to viewport in dashboard phases.
+		switch msg.String() {
+		case "up", "down", "pgup", "pgdown":
+			var cmd tea.Cmd
+			m.ActivityFeed, cmd = m.ActivityFeed.Update(msg)
 			return m, cmd
 		}
 
@@ -572,6 +681,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				placeholder := "[MODEL ERROR] " + msg.Err.Error()
 				m.log("API error (continuing): " + modelKey + ": " + msg.Err.Error())
+				m.addModelActivity(m.CurrentRound, modelKey, msg.Err.Error(), "error")
 				m.RoundResults[m.CurrentRound][modelKey] = placeholder
 				// Write per-model output (placeholder)
 				sd := m.sessionDir()
@@ -658,10 +768,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.CostDetail.Record(m.CurrentRound, msg.ModelKey, msg.Prompt, msg.Complete)
 		}
 		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(msg.Content)))
+		if m.Phase == phaseRound {
+			m.addModelActivity(m.CurrentRound, msg.ModelKey, msg.Content, "done")
+		}
 
 		switch m.Phase {
 		case phaseSmokeTest:
 			m.log("Smoke test OK.")
+			m.addSystemActivity("Smoke test OK")
 			// Write topic and assign anonymizer
 			sd := m.sessionDir()
 			if err := sd.WriteTopic(m.Topic); err != nil {
@@ -778,6 +892,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.log(fmt.Sprintf("Round %d summary saved.", msg.Round))
+			m.addSystemActivity(fmt.Sprintf("Round %d summary saved", msg.Round))
 		}
 		m.Phase = phaseRoundAutoMod
 		m.StatusLine = fmt.Sprintf("Auto-moderator for round %d...", msg.Round)
@@ -800,64 +915,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) View() string {
-	var b strings.Builder
-	// Banner
-	b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Render(
-		` ╔═══════════════════════════════════════════════╗
- ║          W A R   R O O M   v6                 ║
- ║   6 Models · 6 Rounds · Persona-Driven        ║
- ║   Devil's Advocate · Smart Moderator           ║
- ╚═══════════════════════════════════════════════╝`))
-	b.WriteString("\n\n")
-
-	if m.Phase == phaseError && m.Err != nil {
-		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Render("  ✗ " + m.Err.Error()))
-		b.WriteString("\n")
-		return b.String()
-	}
-
-	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  " + m.StatusLine))
-	b.WriteString("\n\n")
-
-	if m.Phase == phaseAPIKeySetup && m.APIKeyInput != nil {
-		b.WriteString("  ")
-		b.WriteString(m.APIKeyInput.View())
-		b.WriteString("\n\n")
-		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  Press Enter to save to Keychain and continue. q or ctrl+c to quit."))
-		b.WriteString("\n")
-		return b.String()
-	}
-	if m.Phase == phaseTopicInput && m.TopicInput != nil {
-		b.WriteString("  ")
-		b.WriteString(m.TopicInput.View())
-		b.WriteString("\n\n")
-		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("  Press Enter to start. q or ctrl+c to quit."))
-		b.WriteString("\n")
-		return b.String()
-	}
-	if m.Phase == phaseAskUser && m.AskUser != nil {
-		b.WriteString(m.AskUser.View())
-		return b.String()
-	}
-
-	// Last few log lines
-	start := 0
-	if len(m.LogLines) > 12 {
-		start = len(m.LogLines) - 12
-	}
-	for i := start; i < len(m.LogLines); i++ {
-		b.WriteString("  ")
-		b.WriteString(m.LogLines[i])
-		b.WriteString("\n")
-	}
-
-	if m.Phase == phaseComplete {
-		b.WriteString("\n")
-		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render("  Press q or ctrl+c to exit."))
-	}
-	return b.String()
-}
+// View is defined in view.go.
 
 func discoverySystemPrompt() string {
 	return prompts.BuildDiscoverySystem(prompts.InfraBlock)

@@ -1,0 +1,38 @@
+  WAR ROOM v6                                 Round 1/6 RESEARCH                                 $0.0016  153722867m 16s
+╭──────────────────────╮╭──────────────────────────────────────────────────────────────────────╮╭──────────────────────╮
+│MODELS                ││ACTIVITY                                                              ││STATS                 │
+│ · deepseek           ││ Smoke test OK                                                        ││Tokens                │
+│   Epsilon            ││ R0 RESEARCH                                                          ││ In:  85              │
+│   waiting            ││  gemini (Beta): ⠋ calling...                                         ││ Out: 52              │
+│ · kimi               ││                                                                      ││                      │
+│   Zeta               ││                                                                      ││Cost                  │
+│   waiting            ││                                                                      ││ Total: $0.0016       │
+│ · gpt                ││                                                                      ││                      │
+│   Alpha              ││                                                                      ││Rounds                │
+│   waiting            ││                                                                      ││ ▶ 0 RES              │
+│ · opus               ││                                                                      ││ · 1 PIT              │
+│   Delta $0.002       ││                                                                      ││ · 2 CHL              │
+│   waiting            ││                                                                      ││ · 3 CON              │
+│ ⠋ gemini             ││                                                                      ││ · 4 SYN              │
+│   Beta               ││                                                                      ││ · 5 VOT              │
+│   calling            ││                                                                      ││                      │
+│ · grok               ││                                                                      ││                      │
+│   Gamma              ││                                                                      ││                      │
+│   waiting            ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+│                      ││                                                                      ││                      │
+╰──────────────────────╯╰──────────────────────────────────────────────────────────────────────╯╰──────────────────────╯
+  Round 0 — RESEARCH                                                                                 ↑↓:scroll  q:quit  

@@ -22,13 +22,14 @@ const ModeratorModel = "google/gemini-3-flash-preview"
 const SummarizerModel = "anthropic/claude-sonnet-4.5"
 const SonarModel = "perplexity/sonar-pro"
 
+// ModelColors maps model keys to ANSI 256 color codes for lipgloss styling.
 var ModelColors = map[string]string{
-	"deepseek": "\033[94m",
-	"kimi":     "\033[96m",
-	"gpt":      "\033[92m",
-	"opus":     "\033[95m",
-	"gemini":   "\033[93m",
-	"grok":     "\033[91m",
+	"deepseek": "75",  // blue
+	"kimi":     "80",  // cyan
+	"gpt":      "114", // green
+	"opus":     "177", // purple
+	"gemini":   "222", // gold
+	"grok":     "203", // red/salmon
 }
 
 // ModelPricing: input $/1M, output $/1M
@@ -83,9 +84,6 @@ var SpeakingOrderByRound = [][]string{
 	{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
 }
 
-const Reset = "\033[0m"
-const Bold = "\033[1m"
-const Dim = "\033[2m"
 
 // APIKey returns the OpenRouter API key from OPENROUTER_API_KEY env first,
 // then from the system keyring (macOS Keychain) if not set.

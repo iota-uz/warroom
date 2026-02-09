@@ -54,6 +54,10 @@ release:
 sim:
   go test ./internal/sim/ -v -run TestSimulation -count=1 -timeout 120s
 
+# Run view safety and property tests (View() called every step, no panics, correct content)
+sim-view:
+  go test ./internal/sim/ -v -run TestSimulation_View -count=1 -timeout 60s
+
 # Run swarm fault-injection simulation tests
 sim-swarm:
   go test ./internal/sim/ -v -run TestSimulation_SwarmFaults_NoStuck -count=1 -timeout 120s
@@ -64,7 +68,11 @@ sim-liveness:
 
 # Run a single simulation with a specific seed (e.g., just sim-seed 42)
 sim-seed seed:
-  go test ./internal/sim/ -v -run TestSimulation_ZeroFaults_Completes -count=1 -timeout 30s
+  go test ./internal/sim/ -v -run "TestSimulation_ZeroFaults_MultipleSeeds/seed_{{seed}}" -count=1 -timeout 30s
+
+# Update golden snapshot files (run after intentional view changes)
+sim-update-snapshots:
+  go test ./internal/sim/ -v -run TestSimulation_ViewSnapshots -count=1 -timeout 30s -update
 
 # Remove build artifacts
 clean:

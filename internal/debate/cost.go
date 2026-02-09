@@ -68,6 +68,23 @@ func (c *CostTracker) getCost(modelID string, pt, ct int) float64 {
 	return float64(pt)/1e6*inputPerM + float64(ct)/1e6*outputPerM
 }
 
+// ModelCost returns the accumulated cost for a single model across all rounds.
+func (c *CostTracker) ModelCost(modelKey string) float64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var total float64
+	modelID := config.Models[modelKey]
+	if modelID == "" {
+		modelID = config.ModeratorModel
+	}
+	for _, models := range c.Usage {
+		if u, ok := models[modelKey]; ok {
+			total += c.getCost(modelID, u.PromptTokens, u.CompletionTokens)
+		}
+	}
+	return total
+}
+
 func (c *CostTracker) TotalCost() float64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
