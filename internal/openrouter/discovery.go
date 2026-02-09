@@ -83,10 +83,17 @@ func CallDiscoveryStep(messages []DiscoveryMessage, tools []openai.Tool, maxToke
 		req.ToolChoice = "auto"
 	}
 
-	resp, err := client.CreateChatCompletion(context.Background(), req)
+	type callResult struct {
+		resp openai.ChatCompletionResponse
+	}
+	result, err := retryCall(func() (callResult, error) {
+		r, e := client.CreateChatCompletion(context.Background(), req)
+		return callResult{r}, e
+	})
 	if err != nil {
 		return "", nil, 0, 0, err
 	}
+	resp := result.resp
 	if len(resp.Choices) == 0 {
 		return "", nil, 0, 0, fmt.Errorf("no choices in response")
 	}

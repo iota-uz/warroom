@@ -19,11 +19,12 @@ import (
 
 // APICallResult is sent when an OpenRouter API call completes.
 type APICallResult struct {
-	ModelKey string
-	Content  string
-	Prompt   int
-	Complete int
-	Err      error
+	ModelKey  string
+	Content   string
+	Reasoning string
+	Prompt    int
+	Complete  int
+	Err       error
 }
 
 // DiscoveryResult is sent when discovery (Opus interview) returns a topic.
@@ -204,11 +205,25 @@ func CallWithToolsCmd(
 		if progressCh != nil {
 			toolExec = &progressExecutor{inner: exec, ch: progressCh, modelKey: modelKey}
 		}
-		content, _, err := api.CallWithTools(modelKey, messages, maxTokens, roundN, toolExec, true, nil, recordUsage)
+		content, reasoning, err := api.CallWithTools(modelKey, messages, maxTokens, roundN, toolExec, true, nil, recordUsage)
 		if err != nil {
 			return APICallResult{ModelKey: modelKey, Err: err}
 		}
-		return APICallResult{ModelKey: modelKey, Content: content, Err: nil}
+		return APICallResult{ModelKey: modelKey, Content: content, Reasoning: reasoning, Err: nil}
+	}
+}
+
+// RetryWithoutToolsCmd calls a model without tools (for garbage recovery).
+func RetryWithoutToolsCmd(api openrouter.OpenRouterAPI, modelKey string, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		content, pt, ct, err := api.Call(modelKey, messages, maxTokens)
+		return APICallResult{
+			ModelKey:  modelKey,
+			Content:   content,
+			Prompt:    pt,
+			Complete:  ct,
+			Err:       err,
+		}
 	}
 }
 

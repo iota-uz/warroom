@@ -30,6 +30,8 @@ func BuildResearchDossier(r0 map[string]string, researchAssignments map[string]s
 }
 
 // BuildPriorRoundContent formats one round's results in stable speaker order (Proposal Codename: ...).
+// Each entry is truncated to MaxTargetedContextChars to prevent context explosion
+// (e.g. Opus receiving 417K tokens when it sees 5 prior models' full R2 outputs).
 func BuildPriorRoundContent(round int, order []string, results map[string]string, getCodename func(string) string) string {
 	if order == nil || results == nil || getCodename == nil {
 		return ""
@@ -39,6 +41,10 @@ func BuildPriorRoundContent(round int, order []string, results map[string]string
 		text, ok := results[key]
 		if !ok {
 			continue
+		}
+		// Truncate each model's output to prevent context explosion
+		if len(text) > prompts.MaxTargetedContextChars {
+			text = text[:prompts.MaxTargetedContextChars] + "\n... [truncated]"
 		}
 		code := getCodename(key)
 		parts = append(parts, "Proposal "+code+":\n\n"+text)
@@ -57,6 +63,10 @@ func BuildR1PriorPitches(order []string, results map[string]string, getCodename 
 		text, ok := results[key]
 		if !ok {
 			continue
+		}
+		// Truncate each prior pitch
+		if len(text) > prompts.MaxTargetedContextChars {
+			text = text[:prompts.MaxTargetedContextChars] + "\n... [truncated]"
 		}
 		code := getCodename(key)
 		parts = append(parts, "Proposal "+code+":\n\n"+text)

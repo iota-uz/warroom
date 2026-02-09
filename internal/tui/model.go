@@ -241,6 +241,13 @@ func (m *Model) finalizeRoundAndAdvance() tea.Cmd {
 	m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
 	if m.CurrentRound >= 5 {
 		r4 := m.RoundResults[4]
+		// Clean garbage synthesis outputs in R4
+		for name, resp := range r4 {
+			if debate.IsSynthesisGarbage(resp) {
+				m.log(fmt.Sprintf("SYNTHESIS GARBAGE: %s R4 output replaced with placeholder", name))
+				r4[name] = fmt.Sprintf("[SYNTHESIS FAILED — %s produced malformed output. See debug logs for details.]", strings.ToUpper(name))
+			}
+		}
 		r5 := m.RoundResults[5]
 		yes, no, details := session.VoteTally(r5)
 		voteLines := []string{
@@ -563,6 +570,20 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 	} else {
 		user = m.roundPrompt(modelKey, m.CurrentRound)
 	}
+
+	// Context safety truncation for DeepSeek/Kimi (prevent 400K+ token prompts)
+	if debate.NeedsContextSafety(modelKey) {
+		totalLen := len(sys) + len(user)
+		if totalLen > debate.MaxContextChars {
+			maxUser := debate.MaxContextChars - len(sys)
+			if maxUser < 1000 {
+				maxUser = 1000
+			}
+			user = debate.TruncateContext(user, maxUser)
+			m.log(fmt.Sprintf("Context safety: %s truncated from %d to %d chars", modelKey, totalLen, len(sys)+len(user)))
+		}
+	}
+
 	msgs := []openrouter.Message{
 		{Role: "system", Content: sys},
 		{Role: "user", Content: user},
@@ -881,6 +902,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.log("Write round model: " + err.Error())
 					return m, nil
 				}
+				// Debug log
+				m.appendDebugLog(m.CurrentRound, modelKey, placeholder, msg.Prompt, msg.Complete, "error")
 				m.CurrentModelIx++
 				if m.CurrentModelIx >= len(order) {
 					return m, m.finalizeRoundAndAdvance()
@@ -899,9 +922,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.CostDetail != nil && m.Phase == phaseRound {
 			m.CostDetail.Record(m.CurrentRound, msg.ModelKey, msg.Prompt, msg.Complete)
 		}
-		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(msg.Content)))
+
+		// ── Sanitize + validate response for debate rounds ──
+		content := msg.Content
+		reasoning := msg.Reasoning
 		if m.Phase == phaseRound {
-			m.addModelActivity(m.CurrentRound, msg.ModelKey, msg.Content, "done")
+			content = debate.SanitizeResponse(content)
+
+			// Detect tool-call garbage (GPT failure mode)
+			if debate.IsToolCallGarbage(content) {
+				order := config.SpeakingOrderByRound[m.CurrentRound]
+				modelKey := order[m.CurrentModelIx]
+				m.log(fmt.Sprintf("GARBAGE DETECTED: %s (%d chars), retrying without tools...", modelKey, len(content)))
+				m.addModelActivity(m.CurrentRound, modelKey, "retrying (garbage detected)", "calling")
+				m.appendDebugLog(m.CurrentRound, modelKey, content, msg.Prompt, msg.Complete, "garbage_retry")
+				return m, m.retryWithoutToolsCmd(modelKey)
+			}
+
+			// Log short responses
+			minChars := 200
+			if m.CurrentRound == 5 {
+				minChars = 50
+			}
+			if !debate.IsResponseValid(content, minChars, false) {
+				order := config.SpeakingOrderByRound[m.CurrentRound]
+				modelKey := order[m.CurrentModelIx]
+				m.log(fmt.Sprintf("SHORT RESPONSE: %s (%d chars, min %d)", modelKey, len(strings.TrimSpace(content)), minChars))
+			}
+		}
+
+		m.log(fmt.Sprintf("%s: %d chars", msg.ModelKey, len(content)))
+		if m.Phase == phaseRound {
+			m.addModelActivity(m.CurrentRound, msg.ModelKey, content, "done")
 		}
 
 		switch m.Phase {
@@ -935,15 +987,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case phaseRound:
 			order := config.SpeakingOrderByRound[m.CurrentRound]
 			modelKey := order[m.CurrentModelIx]
-			m.RoundResults[m.CurrentRound][modelKey] = msg.Content
-			// Write per-model output
+			m.RoundResults[m.CurrentRound][modelKey] = content
+			// Write per-model output with reasoning
 			sd := m.sessionDir()
-			if err := sd.WriteRoundModel(m.CurrentRound, modelKey, msg.Content, ""); err != nil {
+			if err := sd.WriteRoundModel(m.CurrentRound, modelKey, content, reasoning); err != nil {
 				m.Phase = phaseError
 				m.Err = err
 				m.log("Write round model: " + err.Error())
 				return m, nil
 			}
+			// Debug log
+			m.appendDebugLog(m.CurrentRound, modelKey, content, msg.Prompt, msg.Complete, "ok")
 			m.CurrentModelIx++
 			if m.CurrentModelIx >= len(order) {
 				return m, m.finalizeRoundAndAdvance()
@@ -1075,6 +1129,42 @@ func (m *Model) ensureSessionDir() error {
 	}
 	m.log("Session: " + m.SessionDir)
 	return nil
+}
+
+// retryWithoutToolsCmd re-sends the current model's prompt without tools (garbage recovery).
+func (m *Model) retryWithoutToolsCmd(modelKey string) tea.Cmd {
+	var sys, user string
+	if m.SystemPromptFunc != nil {
+		sys = m.SystemPromptFunc(modelKey, m.CurrentRound)
+	} else {
+		sys = m.systemPrompt(modelKey, m.CurrentRound)
+	}
+	if m.RoundPromptFunc != nil {
+		user = m.RoundPromptFunc(modelKey, m.CurrentRound)
+	} else {
+		user = m.roundPrompt(modelKey, m.CurrentRound)
+	}
+	msgs := []openrouter.Message{
+		{Role: "system", Content: sys},
+		{Role: "user", Content: user},
+	}
+	maxTok := 16000
+	if m.CurrentRound == 5 {
+		maxTok = 4000
+	}
+	return RetryWithoutToolsCmd(m.API, modelKey, msgs, maxTok)
+}
+
+// appendDebugLog writes a debug JSONL entry for a model call.
+func (m *Model) appendDebugLog(round int, modelKey, content string, promptTokens, completionTokens int, status string) {
+	if m.SessionDir == "" {
+		return
+	}
+	sd := m.sessionDir()
+	entry := fmt.Sprintf(`{"model":"%s","round":%d,"status":"%s","prompt_tokens":%d,"completion_tokens":%d,"content_len":%d,"timestamp":"%s"}`,
+		modelKey, round, status, promptTokens, completionTokens, len(content),
+		m.Env.Clock.Now().UTC().Format("2006-01-02T15:04:05Z"))
+	_ = sd.AppendDebugLog(round, entry)
 }
 
 // GetState returns the current observable state for simulation property checking.
