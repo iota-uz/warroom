@@ -25,8 +25,10 @@ func TestModel_Update_InitMsg_TransitionsToTopicInput(t *testing.T) {
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
-	assert.Equal(t, engine.PhaseTopicInput, out.phase())
-	assert.Contains(t, out.Engine.StatusLine(), "mission or topic")
+
+	s := out.Engine.State()
+	assert.Equal(t, engine.PhaseTopicInput, s.Phase)
+	assert.Contains(t, s.StatusLine, "mission or topic")
 }
 
 func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.T) {
@@ -46,8 +48,11 @@ func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
-	assert.Equal(t, engine.PhaseResumeLoad, out.phase())
-	// Run the Cmd to simulate async load
+
+	s := out.Engine.State()
+	assert.Equal(t, engine.PhaseResumeLoad, s.Phase)
+
+	// Run the Cmd to simulate async load.
 	msg := cmd()
 	sl, ok := msg.(SessionLoadedMsg)
 	require.True(t, ok)
@@ -71,19 +76,36 @@ func TestEngine_PromptOverrides_AreUsed(t *testing.T) {
 		return "injected user prompt"
 	}
 
-	// Init → should start smoke test (topic set + noDiscovery)
+	// Init → should start smoke test (topic set + noDiscovery).
 	action := eng.Init(true)
 	require.IsType(t, engine.CallAPIAction{}, action)
 
-	// Complete smoke test → enters round 0
+	// Complete smoke test → enters round 0.
 	action = eng.HandleAPIResult("opus", "OK", 10, 5, nil)
-	require.Equal(t, engine.PhaseRound, eng.Phase())
+	s := eng.State()
+	require.Equal(t, engine.PhaseRound, s.Phase)
 
-	// Action should contain our injected prompts (no tools → CallAPIAction)
+	// Action should contain our injected prompts (no tools → CallAPIAction).
 	callAction, ok := action.(engine.CallAPIAction)
 	require.True(t, ok)
 	assert.Equal(t, "injected system prompt", callAction.Messages[0].Content)
 	assert.Equal(t, "injected user prompt", callAction.Messages[1].Content)
+}
+
+func TestGetState_ReturnsSimModelState(t *testing.T) {
+	m := NewModel(ModelOpts{
+		API:             &openrouter.MockOpenRouterAPI{},
+		SkipAPIKeyCheck: true,
+		InitialTopic:    "test",
+		NoDiscovery:     true,
+	})
+	updated, _ := m.Update(initMsg{})
+	out := updated.(Model)
+
+	state := out.GetState()
+	assert.Equal(t, string(engine.PhaseSmokeTest), state.Phase)
+	assert.Equal(t, "test", state.Topic)
+	assert.NotEmpty(t, state.SessionDir)
 }
 
 type mockSessionLoader struct {
