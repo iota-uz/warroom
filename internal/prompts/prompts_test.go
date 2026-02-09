@@ -53,7 +53,7 @@ func TestBuildSetupBlock(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := BuildSetupBlock(tt.topic, tt.roundN)
+			got := BuildSetupBlock(tt.topic, InfraBlock, ToolsBlock, tt.roundN)
 			for _, sub := range tt.contains {
 				assert.Contains(t, got, sub, "BuildSetupBlock(%q, %d) output missing %q; got (first 200 chars): %q", tt.topic, tt.roundN, sub, trunc(got, 200))
 			}

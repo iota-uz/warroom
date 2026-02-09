@@ -62,10 +62,17 @@ func CallWithTools(
 			req.ToolChoice = "auto"
 		}
 
-		resp, err := client.CreateChatCompletion(context.Background(), req)
+		type callResult struct {
+			resp openai.ChatCompletionResponse
+		}
+		result, err := retryCall(func() (callResult, error) {
+			r, e := client.CreateChatCompletion(context.Background(), req)
+			return callResult{r}, e
+		})
 		if err != nil {
 			return "", "", err
 		}
+		resp := result.resp
 		if len(resp.Choices) == 0 {
 			return "", "", fmt.Errorf("no choices in response")
 		}
@@ -185,10 +192,17 @@ func CallWithResponseFormat(modelKey string, messages []Message, maxTokens int, 
 		MaxTokens:      maxTokens,
 		ResponseFormat: respFormat,
 	}
-	resp, err := client.CreateChatCompletion(context.Background(), req)
+	type callResult struct {
+		resp openai.ChatCompletionResponse
+	}
+	result, err := retryCall(func() (callResult, error) {
+		r, e := client.CreateChatCompletion(context.Background(), req)
+		return callResult{r}, e
+	})
 	if err != nil {
 		return "", 0, 0, err
 	}
+	resp := result.resp
 	if len(resp.Choices) == 0 {
 		return "", 0, 0, fmt.Errorf("no choices")
 	}

@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/iota-uz/warroom/internal/cassette"
+	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/iota-uz/warroom/internal/tui"
 	"github.com/spf13/cobra"
@@ -27,6 +28,7 @@ var (
 	replayPath  string
 	headless    bool
 	snapshotDir string
+	presetFlag  string
 )
 
 var rootCmd = &cobra.Command{
@@ -45,6 +47,7 @@ func init() {
 	rootCmd.Flags().StringVar(&replayPath, "replay", "", "Replay debate from cassette JSONL file (no API key needed)")
 	rootCmd.Flags().BoolVar(&headless, "headless", false, "Run headless replay (no TUI, prints view snapshots)")
 	rootCmd.Flags().StringVar(&snapshotDir, "snapshot-dir", "", "Save headless snapshots as files (with --headless)")
+	rootCmd.Flags().StringVar(&presetFlag, "preset", "", "Debate mode: strategy, creative, or lifestyle (default: strategy)")
 }
 
 func run(cmd *cobra.Command, args []string) error {
@@ -64,6 +67,7 @@ func run(cmd *cobra.Command, args []string) error {
 		TopicFile:     topicFile,
 		ResumeSession: resume,
 		CheapMode:     cheapMode,
+		PresetID:      preset.PresetID(presetFlag),
 	}
 
 	fs := sim.OSFS{}

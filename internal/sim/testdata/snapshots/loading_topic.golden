@@ -1,20 +1,20 @@
-  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0000  2s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0000  1s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- · deepseek            │                                                                        │ Tokens                
-   deepseek            │                                                                        │  In:  0               
- · kimi                │                                                                        │  Out: 0               
-   kimi                │                                                                        │                       
+ · deepseek            │  Key: ***                                                              │ Tokens                
+   deepseek            │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  0               
+ · kimi                │    summarizer                                                          │  Out: 0               
+   kimi                │  Moderator: google/gemini-3-flash-preview                              │                       
  · gpt                 │                                                                        │ Cost                  
    gpt                 │                                                                        │  Total: $0.0000       
  · opus                │                                                                        │                       
    opus                │                                                                        │ Rounds                
  · gemini              │                                                                        │  · 0 RES              
    gemini              │                                                                        │  · 1 PIT              
- · grok                │                                                                        │  · 2 CHL              
+ · grok                │                                                                        │  · 2 CHA              
    grok                │                                                                        │  · 3 CON              
                        │                                                                        │  · 4 SYN              
-                       │                                                                        │  · 5 VOT              
+                       │                                                                        │  · 5 FIN              
                        │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       

@@ -263,6 +263,40 @@ func truncateToWidth(s string, maxW int) string {
 	return s
 }
 
+// wordWrap breaks a long line into multiple lines, splitting at word boundaries.
+// Each resulting line is at most maxW characters (or a single long word if no break fits).
+func wordWrap(s string, maxW int) []string {
+	if maxW <= 0 {
+		return []string{s}
+	}
+	if len(s) <= maxW {
+		return []string{s}
+	}
+	var lines []string
+	for len(s) > 0 {
+		if len(s) <= maxW {
+			lines = append(lines, s)
+			break
+		}
+		// Find last space within maxW.
+		cut := maxW
+		for cut > 0 && s[cut] != ' ' {
+			cut--
+		}
+		if cut == 0 {
+			// No space found — hard break.
+			cut = maxW
+		}
+		lines = append(lines, s[:cut])
+		s = s[cut:]
+		// Trim leading space on next segment.
+		if len(s) > 0 && s[0] == ' ' {
+			s = s[1:]
+		}
+	}
+	return lines
+}
+
 // modelColor returns the lipgloss color for a model key.
 func modelColor(modelKey string) lipgloss.Color {
 	if c := (engine.DefaultFormat{}).ModelColor(modelKey); c != "" {
@@ -271,20 +305,13 @@ func modelColor(modelKey string) lipgloss.Color {
 	return lipgloss.Color(colorFg)
 }
 
-// roundLabel returns an abbreviated label for a round.
-// Abbreviations correspond to config.RoundNames (RES→RESEARCH, PIT→PITCH, etc.);
-// keep in sync if round names change.
-func roundLabel(round int) string {
-	names := map[int]string{
-		0: "RES",
-		1: "PIT",
-		2: "CHL",
-		3: "CON",
-		4: "SYN",
-		5: "VOT",
+// roundLabel returns an abbreviated label (first 3 chars) of the round name from the preset.
+func roundLabel(round int, roundNames map[int]string) string {
+	if name, ok := roundNames[round]; ok && len(name) >= 3 {
+		return name[:3]
 	}
-	if n, ok := names[round]; ok {
-		return n
+	if name, ok := roundNames[round]; ok {
+		return name
 	}
 	return "???"
 }

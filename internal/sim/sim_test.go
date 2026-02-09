@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/iota-uz/warroom/internal/debate"
-	"github.com/iota-uz/warroom/internal/engine"
 	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/iota-uz/warroom/internal/session"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/iota-uz/warroom/internal/tui"
@@ -20,10 +20,6 @@ import (
 // It writes a topic file to the simulated FS so the model bypasses
 // interactive text input (which can't be driven by the simulator).
 func newSimModel(env *sim.Env) sim.SimModel {
-	return newSimModelWithOpts(env, false)
-}
-
-func newSimModelWithOpts(env *sim.Env, noDiscovery bool) sim.SimModel {
 	// Write topic file to MemFS for the model to load
 	topicPath := "/sim/topic.txt"
 	_ = env.FS.MkdirAll("/sim", 0755)
@@ -41,33 +37,23 @@ func newSimModelWithOpts(env *sim.Env, noDiscovery bool) sim.SimModel {
 		KB:          kb,
 		CostTracker: costDetail,
 	}
-	tools := engine.NewDefaultToolRegistry(exec, func(round int, history map[int]map[string]string) {
-		exec.DebateHistory = history
-		exec.RoundForRecord = round
-	})
-
-	sw := engine.NewDefaultSessionWriter(env.FS, env.Clock, "/sim/sessions")
-
-	eng := engine.New(engine.Options{
-		API:           env.API,
-		Format:        engine.DefaultFormat{},
-		PromptBuilder: engine.DefaultPromptBuilder{},
-		Session:       sw,
-		SessionLoader: session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd},
-		Tools:         tools,
-		Anon:          anon,
-		Cost:          cost,
-		CostDetail:    costDetail,
-		KB:            kb,
-		NoDiscovery:   noDiscovery,
-		TopicFilePath: topicPath,
-	})
-
 	m := tui.Model{
-		Engine:    eng,
-		Env:       env,
-		StartTime: env.Clock.Now(),
-		LiveTicks: false,
+		Phase:          "init",
+		RoundResults:   make(map[int]map[string]string),
+		RoundSummaries: make(map[int]string),
+		StatusLine:     "Starting...",
+		Cost:           cost,
+		CostDetail:     costDetail,
+		KB:             kb,
+		Anon:           anon,
+		Executor:       exec,
+		Env:            env,
+		API:            env.API,
+		SessionLoader:  session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd},
+		NoDiscovery:    false,
+		TopicFilePath:  topicPath,
+		ResumeSession:  "",
+		Preset:         preset.Get(preset.Strategy),
 	}
 	return &m
 }
@@ -146,7 +132,9 @@ func TestSimulation_LivenessMode_CoreQuorumCompletes(t *testing.T) {
 
 func TestSimulation_NoDiscovery_Completes(t *testing.T) {
 	result := sim.RunSimulation(42, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
-		return newSimModelWithOpts(env, true)
+		m := newSimModel(env).(*tui.Model)
+		m.NoDiscovery = true
+		return m
 	})
 
 	t.Logf("Steps: %d, Phase: %s", result.Steps, result.FinalPhase)

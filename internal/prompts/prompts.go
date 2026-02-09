@@ -18,20 +18,7 @@ const (
 
 // ─── The Setup (injected into every system prompt) ─────────────
 
-const InfraBlock = `THE OPERATOR'S INFRASTRUCTURE:
-- Linux server running 24/7 (Ubuntu, 16GB RAM, 414GB free disk)
-- Self-hosted AI agent (OpenClaw) with: Telegram bot, cron scheduler, browser automation (Puppeteer/Playwright), Python/Node.js runtimes, Docker
-- Solana CLI + Python solana/solders libraries (available but not required)
-- Jupiter Lite API (free, no auth)
-- OpenRouter access (multiple LLM models)
-- Public Solana RPC (rate-limited)
-
-THE OPERATOR:
-- Does NOT code. Has a dev team but wants THIS to be autonomous.
-- Manages, steers, deploys capital. Does not babysit daily.
-- Needs the SINGLE BEST option, not a menu.
-- Values brutal honesty over optimism.
-- Will read the full debate transcript — don't hold back.`
+const InfraBlock = `` // Operator profile is defined by the topic prompt, not hardcoded.
 
 const ToolsBlock = `YOUR TOOLS — you have access to these during the debate:
 - **warroom_search(query, context)**: Deep web research. A moderator performs the search and returns a factual brief. Use ` + "`query`" + ` for what you need and ` + "`context`" + ` for why (helps get better results). Limit: 2-3 calls max.
@@ -271,15 +258,15 @@ func BuildDiscoveryFirstMessage(userInput string) string {
 }
 
 // BuildSetupBlock returns setup for system prompt (infra + topic + tools).
-func BuildSetupBlock(topic string, roundN int) string {
+func BuildSetupBlock(topic string, infraBlock string, toolsBlock string, roundN int) string {
 	if topic == "" {
 		topic = DefaultTopic
 	}
 	topic = strings.TrimSpace(topic)
 	if roundN >= 2 {
-		return topic + "\n\n" + ToolsBlock
+		return topic + "\n\n" + toolsBlock
 	}
-	return InfraBlock + "\n\n" + topic + "\n\n" + ToolsBlock
+	return infraBlock + "\n\n" + topic + "\n\n" + toolsBlock
 }
 
 // GetPersonaBlock returns the persona description for a model.
@@ -561,7 +548,7 @@ Speak directly to the person who will press "go".
 
 // GetSystemPromptR0 returns system prompt for round 0 (research).
 func GetSystemPromptR0(modelName string, topic string) string {
-	setup := BuildSetupBlock(topic, 0)
+	setup := BuildSetupBlock(topic, InfraBlock, ToolsBlock, 0)
 	persona := GetPersonaBlock(modelName)
 	assignment := ResearchAssignments[modelName]
 	if assignment == "" {
@@ -573,7 +560,7 @@ func GetSystemPromptR0(modelName string, topic string) string {
 
 // GetSystemPromptR1 returns system prompt for round 1 (pitch).
 func GetSystemPromptR1(modelName string, topic string, researchDossier string, priorContext string) string {
-	setup := BuildSetupBlock(topic, 1)
+	setup := BuildSetupBlock(topic, InfraBlock, ToolsBlock, 1)
 	persona := GetPersonaBlock(modelName)
 	if priorContext == "" {
 		priorContext = "You are the first to speak."
@@ -584,7 +571,7 @@ func GetSystemPromptR1(modelName string, topic string, researchDossier string, p
 
 // GetSystemPromptR2 returns system prompt for round 2 (challenge).
 func GetSystemPromptR2(modelName string, topic string) string {
-	setup := BuildSetupBlock(topic, 2)
+	setup := BuildSetupBlock(topic, InfraBlock, ToolsBlock, 2)
 	persona := GetPersonaBlock(modelName)
 	arch := getArchetype(modelName)
 	return fmt.Sprintf(SystemR2, modelName, arch, setup, persona)
@@ -592,7 +579,7 @@ func GetSystemPromptR2(modelName string, topic string) string {
 
 // GetSystemPromptR3 returns system prompt for round 3 (convergence).
 func GetSystemPromptR3(modelName string, topic string) string {
-	setup := BuildSetupBlock(topic, 3)
+	setup := BuildSetupBlock(topic, InfraBlock, ToolsBlock, 3)
 	persona := GetPersonaBlock(modelName)
 	arch := getArchetype(modelName)
 	return fmt.Sprintf(SystemR3, modelName, arch, setup, persona)
@@ -600,7 +587,7 @@ func GetSystemPromptR3(modelName string, topic string) string {
 
 // GetSystemPromptR4 returns system prompt for round 4 (synthesis).
 func GetSystemPromptR4(modelName string, topic string) string {
-	setup := BuildSetupBlock(topic, 4)
+	setup := BuildSetupBlock(topic, InfraBlock, ToolsBlock, 4)
 	persona := GetPersonaBlock(modelName)
 	arch := getArchetype(modelName)
 	return fmt.Sprintf(SystemR4, modelName, arch, setup, persona)
@@ -608,7 +595,7 @@ func GetSystemPromptR4(modelName string, topic string) string {
 
 // GetSystemPromptR5 returns system prompt for round 5 (vote).
 func GetSystemPromptR5(modelName string, topic string) string {
-	setup := BuildSetupBlock(topic, 5)
+	setup := BuildSetupBlock(topic, InfraBlock, ToolsBlock, 5)
 	persona := GetPersonaBlock(modelName)
 	arch := getArchetype(modelName)
 	return fmt.Sprintf(SystemR5, modelName, arch, setup, persona)

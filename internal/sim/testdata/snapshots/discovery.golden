@@ -1,20 +1,20 @@
-  WAR ROOM v6                                                                                                $0.0000  3s
+  WAR ROOM v6                                                                                                $0.0000  2s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  DISCOVERY                                                                                      │  STATS                
- Key: (set)                                                                                     │ Tokens                
- Models: deepseek, kimi, gpt, opus, gemini, grok                                                │  In:  0               
- Moderator: google/gemini-3-flash-preview                                                       │  Out: 0               
- Topic loaded from file: Should we adopt microservices or keep a monol                          │                       
-                                                                                                │ Cost                  
-                                                                                                │  Total: $0.0000       
+ Key: ***                                                                                       │ Tokens                
+ Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,                             │  In:  0               
+   summarizer                                                                                   │  Out: 0               
+ Moderator: google/gemini-3-flash-preview                                                       │                       
+ Topic loaded from file: Should we adopt microservices or keep a                                │ Cost                  
+   monolith?                                                                                    │  Total: $0.0000       
                                                                                                 │                       
                                                                                                 │ Rounds                
                                                                                                 │  · 0 RES              
                                                                                                 │  · 1 PIT              
-                                                                                                │  · 2 CHL              
+                                                                                                │  · 2 CHA              
                                                                                                 │  · 3 CON              
                                                                                                 │  · 4 SYN              
-                                                                                                │  · 5 VOT              
+                                                                                                │  · 5 FIN              
                                                                                                 │                       
                                                                                                 │                       
                                                                                                 │                       

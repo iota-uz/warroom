@@ -165,7 +165,7 @@ func TestDir_WriteRound(t *testing.T) {
 	dir := t.TempDir()
 	d := testDir(dir)
 	results := map[string]string{"gpt": "response A", "opus": "response B"}
-	require.NoError(t, d.WriteRound(1, "PITCH", "the topic", results))
+	require.NoError(t, d.WriteRound(1, "PITCH", "the topic", results, defaultSpeakingOrder()))
 	md, err := os.ReadFile(d.Path("round_1.md"))
 	require.NoError(t, err)
 	body := string(md)
@@ -214,7 +214,7 @@ func TestDir_WriteVerdict(t *testing.T) {
 	r4 := map[string]string{"gpt": "synthesis"}
 	r5 := map[string]string{"gpt": "vote"}
 	details := []string{"- **GPT**: YES @ 80/100"}
-	require.NoError(t, d.WriteVerdict("Topic", "mapping", r4, r5, 0.5, details))
+	require.NoError(t, d.WriteVerdict("Topic", "mapping", r4, r5, 0.5, details, "WAR ROOM v6 — FINAL VERDICT", "Synthesized Strategy", "Final Votes — Confidence Weighted"))
 	b, err := os.ReadFile(d.Path("VERDICT.md"))
 	require.NoError(t, err)
 	body := string(b)

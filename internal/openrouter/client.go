@@ -1,14 +1,58 @@
 package openrouter
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/iota-uz/warroom/internal/config"
 	openai "github.com/sashabaranov/go-openai"
 )
+
+const (
+	maxRetries   = 5
+	retryBaseMs  = 2000  // 2s, 4s, 8s, 16s, 32s
+)
+
+// isRetryable returns true for transient HTTP errors worth retrying.
+func isRetryable(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	for _, code := range []string{"500", "502", "503", "429", "timeout", "connection reset"} {
+		if strings.Contains(s, code) {
+			return true
+		}
+	}
+	return false
+}
+
+// retryCall wraps an API call function with exponential backoff retry.
+func retryCall[T any](fn func() (T, error)) (T, error) {
+	var lastErr error
+	var zero T
+	for attempt := 0; attempt < maxRetries; attempt++ {
+		result, err := fn()
+		if err == nil {
+			return result, nil
+		}
+		lastErr = err
+		if !isRetryable(err) {
+			return zero, err
+		}
+		delay := time.Duration(retryBaseMs*(1<<attempt)) * time.Millisecond
+		log.Printf("openrouter: attempt %d/%d failed (%v), retrying in %v", attempt+1, maxRetries, err, delay)
+		time.Sleep(delay)
+	}
+	return zero, fmt.Errorf("failed after %d retries: %w", maxRetries, lastErr)
+}
 
 const openRouterBaseURL = "https://openrouter.ai/api/v1"
 
@@ -59,11 +103,40 @@ type openRouterTransport struct {
 	apiKey string
 }
 
+// reasoningLowModels are model ID prefixes that should get reasoning.effort:"low"
+// to prevent the model from spending all output tokens on chain-of-thought.
+var reasoningLowModels = []string{"deepseek/"}
+
 func (t *openRouterTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.Header.Set("Authorization", "Bearer "+t.apiKey)
 	req.Header.Set("HTTP-Referer", "https://warroom.local")
 	req.Header.Set("X-Title", "War Room Debate")
+
+	// Inject reasoning config for DeepSeek models to prevent thinking-token exhaustion.
+	if req.Body != nil && req.Method == http.MethodPost && strings.Contains(req.URL.Path, "/chat/completions") {
+		body, err := io.ReadAll(req.Body)
+		req.Body.Close()
+		if err == nil {
+			var payload map[string]any
+			if json.Unmarshal(body, &payload) == nil {
+				if model, ok := payload["model"].(string); ok {
+					for _, prefix := range reasoningLowModels {
+						if strings.HasPrefix(model, prefix) {
+							if _, hasReasoning := payload["reasoning"]; !hasReasoning {
+								payload["reasoning"] = map[string]any{"effort": "medium"}
+								body, _ = json.Marshal(payload)
+							}
+							break
+						}
+					}
+				}
+			}
+		}
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.ContentLength = int64(len(body))
+	}
+
 	return t.base.RoundTrip(req)
 }
 
@@ -97,10 +170,18 @@ func Call(modelKey string, messages []Message, maxTokens int) (content string, p
 		Messages:  messagesToOpenAI(messages),
 		MaxTokens: maxTokens,
 	}
-	resp, err := client.CreateChatCompletion(context.Background(), req)
+
+	type callResult struct {
+		resp openai.ChatCompletionResponse
+	}
+	result, err := retryCall(func() (callResult, error) {
+		r, e := client.CreateChatCompletion(context.Background(), req)
+		return callResult{r}, e
+	})
 	if err != nil {
 		return "", 0, 0, err
 	}
+	resp := result.resp
 	if len(resp.Choices) == 0 {
 		return "", 0, 0, fmt.Errorf("no choices in response")
 	}

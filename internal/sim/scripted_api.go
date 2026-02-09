@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	openai "github.com/sashabaranov/go-openai"
 )
@@ -289,8 +288,16 @@ func DefaultToolPlan(modelKey string, roundN int, iter int, _ *rand.Rand) []Tool
 	if roundN > 0 {
 		specs = append(specs, ToolCallSpec{Name: "warroom_recall", Args: map[string]interface{}{"query": "What are the key points so far?"}, ID: "tc_recall"})
 	}
-	if roundN >= 0 && roundN < len(config.SpeakingOrderByRound) {
-		order := config.SpeakingOrderByRound[roundN]
+	defaultOrder := [][]string{
+		{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
+		{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
+		{"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
+		{"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
+		{"gpt", "opus"},
+		{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
+	}
+	if roundN >= 0 && roundN < len(defaultOrder) {
+		order := defaultOrder[roundN]
 		if len(order) > 0 && modelKey == order[0] {
 			specs = append(specs, ToolCallSpec{Name: "warroom_search", Args: map[string]interface{}{"query": fmt.Sprintf("Round %d baseline data", roundN), "context": "simulation tool-loop"}, ID: "tc_search"})
 		}
