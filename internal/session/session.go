@@ -35,9 +35,24 @@ type DefaultLoader struct {
 }
 
 func (l DefaultLoader) Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error) {
-	base := l.Getenv("WARROOM_DIR")
+	if l.FS == nil {
+		return "", "", nil, nil, nil, nil, 0, fmt.Errorf("session loader: FS is nil")
+	}
+	getenv := l.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	getwd := l.Getwd
+	if getwd == nil {
+		getwd = os.Getwd
+	}
+
+	base := getenv("WARROOM_DIR")
 	if base == "" {
-		cwd, _ := l.Getwd()
+		cwd, err := getwd()
+		if err != nil {
+			return "", "", nil, nil, nil, nil, 0, err
+		}
 		base = filepath.Join(cwd, "sessions")
 	}
 	if sessionID == "latest" {

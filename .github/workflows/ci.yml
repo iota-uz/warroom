@@ -1,4 +1,4 @@
-# CI: lint and test on every push and pull_request.
+# CI: lint, test, and simulate on every push and pull_request.
 name: CI
 
 on:
@@ -44,4 +44,20 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Run tests
-        run: go test ./...
+        run: go test -count=1 -timeout 120s $(go list ./... | grep -v '/internal/sim$')
+
+  sim:
+    name: simulation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache-dependency-path: go.sum
+
+      - name: Run simulation tests
+        run: go test ./internal/sim/ -v -run TestSimulation -count=1 -timeout 180s

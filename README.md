@@ -124,7 +124,7 @@ sessions/20260208_214722/
   debug/*.jsonl
 ```
 
-## Build pipeline (justfile)
+## Build pipeline (Justfile)
 
 The project uses [just](https://github.com/casey/just) as the command runner. From the repo root:
 

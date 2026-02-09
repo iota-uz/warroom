@@ -155,6 +155,122 @@ func isZeroFaults(cfg FaultConfig) bool {
 		cfg.FSReadErrorRate == 0
 }
 
+// CheckViewSafety calls View() inside a recover and returns a violation if it panics.
+func CheckViewSafety(model SimModel, step int) (v *PropertyViolation) {
+	defer func() {
+		if r := recover(); r != nil {
+			v = &PropertyViolation{
+				Step:     step,
+				Property: "view_panic",
+				Detail:   fmt.Sprintf("View() panicked: %v", r),
+			}
+		}
+	}()
+	model.View()
+	return nil
+}
+
+// CheckViewProperties runs phase-specific assertions on the rendered view output.
+// ANSI escape codes are stripped before matching.
+func CheckViewProperties(phase string, viewOutput string, state ModelState, step int) []PropertyViolation {
+	stripped := stripANSI(viewOutput)
+	var violations []PropertyViolation
+	check := func(prop string, ok bool, detail string) {
+		if !ok {
+			violations = append(violations, PropertyViolation{Step: step, Property: prop, Detail: detail})
+		}
+	}
+
+	check("view_nonempty",
+		len(strings.TrimSpace(stripped)) > 0,
+		"View() returned empty output")
+
+	check("view_multiline",
+		strings.Contains(stripped, "\n"),
+		"View() returned single line")
+
+	lower := strings.ToLower(stripped)
+	switch phase {
+	case "init", "api_key_setup", "smoke_test", "resume_loading", "loading_topic":
+		// No phase-specific view assertions; view_nonempty and view_multiline still apply.
+	case "topic_input":
+		check("view_topic_prompt",
+			strings.Contains(lower, "topic") || strings.Contains(lower, "mission"),
+			"topic_input view should mention topic or mission")
+	case "discovery", "ask_user":
+		check("view_discovery_panel",
+			strings.Contains(stripped, "DISCOVERY"),
+			"discovery view should contain DISCOVERY panel title")
+	case "round", "round_summary", "round_automod":
+		check("view_dashboard_header",
+			strings.Contains(stripped, "WAR ROOM"),
+			"dashboard view should contain WAR ROOM header")
+		check("view_roster_panel",
+			strings.Contains(stripped, "MODELS"),
+			"dashboard view should contain MODELS panel")
+		check("view_stats_panel",
+			strings.Contains(stripped, "Rounds"),
+			"dashboard view should contain Rounds in stats panel")
+	case "complete":
+		check("view_complete_status",
+			strings.Contains(lower, "complete") || strings.Contains(lower, "exit"),
+			"complete view should mention complete or exit")
+	case "error":
+		check("view_error_display",
+			strings.Contains(stripped, "ERROR"),
+			"error view should display ERROR")
+	}
+
+	return violations
+}
+
+// StripANSI removes ANSI escape sequences from a string.
+// Exported for use in view snapshot tests.
+func StripANSI(s string) string {
+	return stripANSI(s)
+}
+
+// stripANSI removes ANSI escape sequences from a string.
+func stripANSI(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	i := 0
+	for i < len(s) {
+		if s[i] == '\x1b' && i+1 < len(s) && s[i+1] == '[' {
+			// CSI sequence: ESC [ (params/intermediates) final_byte(0x40-0x7E)
+			j := i + 2
+			for j < len(s) && (s[j] < 0x40 || s[j] > 0x7E) {
+				j++
+			}
+			if j < len(s) {
+				j++ // skip final byte
+			}
+			i = j
+			continue
+		}
+		if s[i] == '\x1b' && i+1 < len(s) && s[i+1] == ']' {
+			// OSC sequence: ESC ] ... ST(ESC \) or BEL
+			j := i + 2
+			for j < len(s) {
+				if s[j] == '\x07' {
+					j++
+					break
+				}
+				if s[j] == '\x1b' && j+1 < len(s) && s[j+1] == '\\' {
+					j += 2
+					break
+				}
+				j++
+			}
+			i = j
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
 // FormatViolations returns a human-readable summary of violations.
 func FormatViolations(violations []PropertyViolation) string {
 	if len(violations) == 0 {

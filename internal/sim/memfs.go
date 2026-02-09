@@ -112,7 +112,6 @@ func (m *MemFS) MkdirAll(path string, _ os.FileMode) error {
 	// Also mark parent directories as existing
 	for p := filepath.Dir(path); p != path && p != "." && p != "/"; p = filepath.Dir(p) {
 		m.dirs[p] = true
-		path = p
 	}
 	// Root always exists.
 	m.dirs["/"] = true

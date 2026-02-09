@@ -68,7 +68,7 @@ func (c *simCaller) Call(modelKey string, messages []openrouter.Message, maxToke
 // --- Tests ---
 
 func TestSimulation_ZeroFaults_Completes(t *testing.T) {
-	result := sim.RunSimulation(42, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
+	result := sim.RunSimulation(42, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
 		return newSimModel(env)
 	})
 
@@ -88,7 +88,7 @@ func TestSimulation_ZeroFaults_Completes(t *testing.T) {
 func TestSimulation_ZeroFaults_MultipleSeeds(t *testing.T) {
 	for seed := int64(0); seed < 10; seed++ {
 		t.Run("seed_"+fmt.Sprint(seed), func(t *testing.T) {
-			result := sim.RunSimulation(seed, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
+			result := sim.RunSimulation(seed, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
 				return newSimModel(env)
 			})
 
@@ -105,7 +105,7 @@ func TestSimulation_SwarmFaults_NoStuck(t *testing.T) {
 	for seed := int64(0); seed < 50; seed++ {
 		rng := rand.New(rand.NewSource(seed))
 		faults := sim.SwarmFaults(rng)
-		result := sim.RunSimulation(seed, faults, func(env *sim.Env) sim.SimModel {
+		result := sim.RunSimulation(seed, faults, sim.NoView(), func(env *sim.Env) sim.SimModel {
 			return newSimModel(env)
 		})
 		assert.Empty(t, result.SafetyViolations, "seed %d: safety violations: %s", seed, sim.FormatViolations(result.SafetyViolations))
@@ -119,7 +119,7 @@ func TestSimulation_LivenessMode_CoreQuorumCompletes(t *testing.T) {
 	base := sim.SwarmFaults(rand.New(rand.NewSource(123)))
 	for seed := int64(0); seed < 20; seed++ {
 		faults := sim.LivenessFaults(seed, base)
-		result := sim.RunSimulation(seed, faults, func(env *sim.Env) sim.SimModel {
+		result := sim.RunSimulation(seed, faults, sim.NoView(), func(env *sim.Env) sim.SimModel {
 			return newSimModel(env)
 		})
 		assert.Empty(t, result.SafetyViolations, "seed %d: safety violations: %s", seed, sim.FormatViolations(result.SafetyViolations))
@@ -129,7 +129,7 @@ func TestSimulation_LivenessMode_CoreQuorumCompletes(t *testing.T) {
 }
 
 func TestSimulation_NoDiscovery_Completes(t *testing.T) {
-	result := sim.RunSimulation(42, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
+	result := sim.RunSimulation(42, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
 		m := newSimModel(env).(*tui.Model)
 		m.NoDiscovery = true
 		return m
@@ -147,7 +147,7 @@ func TestSimulation_NoDiscovery_Completes(t *testing.T) {
 }
 
 func TestSimulation_RunMany_NoFaults(t *testing.T) {
-	report := sim.RunMany(20, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
+	report := sim.RunMany(20, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
 		return newSimModel(env)
 	})
 
@@ -160,7 +160,7 @@ func TestSimulation_RunMany_NoFaults(t *testing.T) {
 
 func TestSimulation_SafetyProperties_AfterEveryStep(t *testing.T) {
 	// Verify that safety properties hold on every step of a full debate
-	result := sim.RunSimulation(99, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
+	result := sim.RunSimulation(99, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
 		return newSimModel(env)
 	})
 
@@ -172,10 +172,10 @@ func TestSimulation_SafetyProperties_AfterEveryStep(t *testing.T) {
 
 func TestSimulation_Deterministic(t *testing.T) {
 	// Same seed should produce identical results
-	result1 := sim.RunSimulation(77, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
+	result1 := sim.RunSimulation(77, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
 		return newSimModel(env)
 	})
-	result2 := sim.RunSimulation(77, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
+	result2 := sim.RunSimulation(77, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
 		return newSimModel(env)
 	})
 
@@ -183,8 +183,6 @@ func TestSimulation_Deterministic(t *testing.T) {
 	assert.Equal(t, result1.FinalPhase, result2.FinalPhase)
 	assert.Equal(t, len(result1.SafetyViolations), len(result2.SafetyViolations))
 	assert.Equal(t, len(result1.LivenessViolations), len(result2.LivenessViolations))
-	assert.Equal(t, result1.FinalPhase, result2.FinalPhase)
-	assert.Equal(t, result1.Steps, result2.Steps)
 }
 
 func assertSimArtifacts(t *testing.T, result sim.SimResult) {

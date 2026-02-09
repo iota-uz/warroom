@@ -1,13 +1,13 @@
-# War Room — justfile (https://github.com/casey/just)
+# War Room — Justfile (https://github.com/casey/just)
 # Run `just` or `just --list` to see recipes.
 
 # Build the warroom binary (default output: ./warroom)
 build:
   go build -o warroom ./cmd/warroom
 
-# Run warroom locally without building (go run under the hood)
-run:
-  go run ./cmd/warroom
+# Run warroom locally in cheap mode (go run under the hood)
+run *args='--cheap':
+  go run ./cmd/warroom {{ args }}
 
 # Install the binary to $GOPATH/bin or $HOME/go/bin
 install:
@@ -54,6 +54,10 @@ release:
 sim:
   go test ./internal/sim/ -v -run TestSimulation -count=1 -timeout 120s
 
+# Run view safety and property tests (View() called every step, no panics, correct content)
+sim-view:
+  go test ./internal/sim/ -v -run TestSimulation_View -count=1 -timeout 60s
+
 # Run swarm fault-injection simulation tests
 sim-swarm:
   go test ./internal/sim/ -v -run TestSimulation_SwarmFaults_NoStuck -count=1 -timeout 120s
@@ -64,7 +68,23 @@ sim-liveness:
 
 # Run a single simulation with a specific seed (e.g., just sim-seed 42)
 sim-seed seed:
-  go test ./internal/sim/ -v -run TestSimulation_ZeroFaults_Completes -count=1 -timeout 30s
+  go test ./internal/sim/ -v -run "TestSimulation_ZeroFaults_MultipleSeeds/seed_{{seed}}" -count=1 -timeout 30s
+
+# Update golden snapshot files (run after intentional view changes)
+sim-update-snapshots:
+  go test ./internal/sim/ -v -run TestSimulation_ViewSnapshots -count=1 -timeout 30s -update
+
+# Record a debate to a cassette file (e.g., just record cassettes/demo.jsonl)
+record path *args='--cheap':
+  go run ./cmd/warroom --record {{ path }} {{ args }}
+
+# Replay a cassette interactively (e.g., just replay cassettes/demo.jsonl)
+replay path *args='':
+  go run ./cmd/warroom --replay {{ path }} {{ args }}
+
+# Replay a cassette headless — print view snapshots (e.g., just replay-headless cassettes/demo.jsonl)
+replay-headless path *args='':
+  go run ./cmd/warroom --replay {{ path }} --headless {{ args }}
 
 # Remove build artifacts
 clean:

@@ -10,6 +10,30 @@ import (
 
 const defaultMaxSteps = 500
 
+// ViewConfig controls optional View() testing during simulation.
+type ViewConfig struct {
+	// Width and Height for the simulated terminal. Zero means skip View() entirely.
+	Width  int
+	Height int
+	// CheckProperties enables phase-transition view property checking.
+	CheckProperties bool
+}
+
+// DefaultViewConfig returns a ViewConfig that enables full view testing
+// at a standard terminal size (120x40 exercises the 3-column dashboard).
+func DefaultViewConfig() ViewConfig {
+	return ViewConfig{Width: 120, Height: 40, CheckProperties: true}
+}
+
+// NoView returns a ViewConfig that disables all View() testing.
+func NoView() ViewConfig {
+	return ViewConfig{}
+}
+
+func (vc ViewConfig) enabled() bool {
+	return vc.Width > 0 && vc.Height > 0
+}
+
 // SimResult holds the outcome of a single simulation run.
 type SimResult struct {
 	Seed               int64
@@ -19,13 +43,16 @@ type SimResult struct {
 	FinalState         ModelState
 	SafetyViolations   []PropertyViolation
 	LivenessViolations []PropertyViolation
+	ViewViolations     []PropertyViolation
 	FaultConfig        FaultConfig
 	Files              []string
 }
 
 // OK returns true if no violations were found.
 func (r SimResult) OK() bool {
-	return len(r.SafetyViolations) == 0 && len(r.LivenessViolations) == 0
+	return len(r.SafetyViolations) == 0 &&
+		len(r.LivenessViolations) == 0 &&
+		len(r.ViewViolations) == 0
 }
 
 // SimModel is the interface the runner needs from the TUI model.
@@ -83,7 +110,7 @@ func BuildSimEnv(seed int64, faultCfg FaultConfig) *Env {
 
 // RunSimulation executes a single deterministic simulation with the given seed.
 // modelFactory receives the Env and returns a SimModel ready to run.
-func RunSimulation(seed int64, faultCfg FaultConfig, modelFactory func(env *Env) SimModel) SimResult {
+func RunSimulation(seed int64, faultCfg FaultConfig, viewCfg ViewConfig, modelFactory func(env *Env) SimModel) SimResult {
 	env := BuildSimEnv(seed, faultCfg)
 	model := modelFactory(env)
 
@@ -96,6 +123,13 @@ func RunSimulation(seed int64, faultCfg FaultConfig, modelFactory func(env *Env)
 	initCmd := model.Init()
 	msgs := executeCmd(initCmd)
 
+	// Inject WindowSizeMsg for view testing
+	if viewCfg.enabled() {
+		wsm := tea.WindowSizeMsg{Width: viewCfg.Width, Height: viewCfg.Height}
+		msgs = append([]tea.Msg{wsm}, msgs...)
+	}
+
+	prevPhase := ""
 	maxSteps := defaultMaxSteps
 	for step := 0; step < maxSteps; step++ {
 		if len(msgs) == 0 {
@@ -125,6 +159,21 @@ func RunSimulation(seed int64, faultCfg FaultConfig, modelFactory func(env *Env)
 		violations := CheckSafetyProperties(state, step)
 		result.SafetyViolations = append(result.SafetyViolations, violations...)
 
+		// Check view safety (panic detection) after every step
+		if viewCfg.enabled() {
+			if v := CheckViewSafety(model, step); v != nil {
+				result.ViewViolations = append(result.ViewViolations, *v)
+			}
+		}
+
+		// Check view properties on phase transitions
+		if viewCfg.enabled() && viewCfg.CheckProperties && state.Phase != prevPhase {
+			viewOutput := model.View()
+			vv := CheckViewProperties(state.Phase, viewOutput, state, step)
+			result.ViewViolations = append(result.ViewViolations, vv...)
+		}
+		prevPhase = state.Phase
+
 		if state.Phase == "complete" || state.Phase == "error" {
 			result.Steps = step + 1
 			result.FinalPhase = state.Phase
@@ -152,6 +201,12 @@ func RunSimulation(seed int64, faultCfg FaultConfig, modelFactory func(env *Env)
 	result.Files = listAllFiles(env.FS)
 
 	return result
+}
+
+// ExecuteCmd runs a tea.Cmd and returns the resulting messages.
+// Exported for use in view snapshot tests.
+func ExecuteCmd(cmd tea.Cmd) []tea.Msg {
+	return executeCmd(cmd)
 }
 
 // executeCmd runs a tea.Cmd and returns the resulting messages.
@@ -189,12 +244,12 @@ func listAllFiles(fs FS) []string {
 }
 
 // RunMany executes N simulations with sequential seeds and collects results.
-func RunMany(n int, faultCfg FaultConfig, modelFactory func(env *Env) SimModel) Report {
+func RunMany(n int, faultCfg FaultConfig, viewCfg ViewConfig, modelFactory func(env *Env) SimModel) Report {
 	report := Report{
 		Total: n,
 	}
 	for i := 0; i < n; i++ {
-		result := RunSimulation(int64(i), faultCfg, modelFactory)
+		result := RunSimulation(int64(i), faultCfg, viewCfg, modelFactory)
 		if !result.OK() {
 			report.Failures = append(report.Failures, result)
 		}
