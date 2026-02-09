@@ -381,11 +381,18 @@ func (m Model) totalCost() float64 {
 
 // formatNumber formats an integer with comma separators.
 func formatNumber(n int) string {
+	negative := n < 0
+	if negative {
+		n = -n
+	}
 	s := fmt.Sprintf("%d", n)
 	if len(s) <= 3 {
+		if negative {
+			return "-" + s
+		}
 		return s
 	}
-	// Insert commas from right to left.
+	// Insert commas from right to left (digits only), then reapply minus.
 	var b strings.Builder
 	offset := len(s) % 3
 	if offset > 0 {
@@ -396,6 +403,9 @@ func formatNumber(n int) string {
 			b.WriteByte(',')
 		}
 		b.WriteString(s[i : i+3])
+	}
+	if negative {
+		return "-" + b.String()
 	}
 	return b.String()
 }

@@ -26,10 +26,8 @@ var (
 	statusBarStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color(colorFgDim))
 
-	// Column/section title (bold white — minimal, professional).
-	panelTitleStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color(colorHeader))
+	// Column/section title — same as header (bold white); alias to keep in sync.
+	panelTitleStyle = headerStyle
 
 	// Horizontal rule / column separator.
 	ruleStyle = lipgloss.NewStyle().
@@ -51,10 +49,8 @@ var (
 	costStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color(colorCost))
 
-	// Round header in activity feed.
-	roundHeaderStyle = lipgloss.NewStyle().
-				Bold(true).
-				Foreground(lipgloss.Color(colorHeader))
+	// Round header in activity feed — same as header; alias to keep in sync.
+	roundHeaderStyle = headerStyle
 
 	// Excerpt text.
 	excerptStyle = lipgloss.NewStyle().

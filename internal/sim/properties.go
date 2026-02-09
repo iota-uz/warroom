@@ -191,6 +191,8 @@ func CheckViewProperties(phase string, viewOutput string, state ModelState, step
 
 	lower := strings.ToLower(stripped)
 	switch phase {
+	case "init", "api_key_setup", "smoke_test", "resume_loading", "loading_topic":
+		// No phase-specific view assertions; view_nonempty and view_multiline still apply.
 	case "topic_input":
 		check("view_topic_prompt",
 			strings.Contains(lower, "topic") || strings.Contains(lower, "mission"),

@@ -98,8 +98,25 @@ func NewModel(opts ModelOpts) Model {
 	if opts.CheapMode {
 		config.ApplyCheapMode()
 	}
-	api := openrouter.NewLiveAPI()
+
+	api := opts.API
+	if api == nil {
+		api = openrouter.NewLiveAPI()
+	}
+
 	env := sim.NewLiveEnv(api)
+
+	// In replay mode, inject a dummy API key so Init skips phaseAPIKeySetup.
+	if opts.SkipAPIKeyCheck {
+		realGetenv := env.Getenv
+		env.Getenv = func(key string) string {
+			if key == "OPENROUTER_API_KEY" {
+				return "replay-mode"
+			}
+			return realGetenv(key)
+		}
+	}
+
 	cost := &openrouter.CostTracker{}
 	costDetail := debate.NewCostTracker()
 	kb := debate.NewKnowledgeBase()
@@ -124,6 +141,7 @@ func NewModel(opts ModelOpts) Model {
 		TopicFilePath:  opts.TopicFile,
 		ResumeSession:  opts.ResumeSession,
 		CheapMode:      opts.CheapMode,
+		Topic:          opts.InitialTopic,
 	}
 }
 
@@ -132,6 +150,13 @@ type ModelOpts struct {
 	TopicFile     string
 	ResumeSession string
 	CheapMode     bool
+
+	// API overrides the default LiveAPI if non-nil (used for cassette replay/recording).
+	API openrouter.OpenRouterAPI
+	// SkipAPIKeyCheck bypasses the phaseAPIKeySetup check (replay mode).
+	SkipAPIKeyCheck bool
+	// InitialTopic pre-sets the topic directly, bypassing phaseTopicInput.
+	InitialTopic string
 }
 
 // initMsg is sent by Init so initial setup runs in Update (mutations are applied).
@@ -154,7 +179,24 @@ func (m *Model) startPhase() tea.Cmd {
 			m.StatusLine = "Loading topic from file..."
 			return loadTopicFileCmd(m.TopicFilePath, m.Env.FS)
 		}
-		// No topic from file or resume: ask in TUI
+		// InitialTopic set (e.g. cassette replay): use it directly.
+		if m.Topic != "" {
+			m.log("Topic: " + trunc(m.Topic, 80))
+			if m.NoDiscovery {
+				if err := m.ensureSessionDir(); err != nil {
+					m.Phase = phaseError
+					m.Err = err
+					return nil
+				}
+				m.Phase = phaseSmokeTest
+				m.StatusLine = "Running smoke test..."
+				return m.smokeTestCmd()
+			}
+			m.Phase = phaseDiscovery
+			m.StatusLine = "Opus interviewing..."
+			return m.discoveryStartCmd(m.Topic)
+		}
+		// No topic from file, resume, or initial: ask in TUI
 		ti := textinput.New()
 		ti.Placeholder = "e.g. Should we adopt microservices or a monolith?"
 		ti.Width = 60
@@ -318,6 +360,15 @@ func firstLine(s string, maxLen int) string {
 		s = s[:i]
 	}
 	s = strings.TrimSpace(s)
+	if maxLen <= 0 {
+		return ""
+	}
+	if maxLen <= 3 {
+		if len(s) > maxLen {
+			return strings.Repeat(".", maxLen)
+		}
+		return s
+	}
 	if len(s) > maxLen {
 		s = s[:maxLen-3] + "..."
 	}

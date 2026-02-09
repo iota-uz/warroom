@@ -74,6 +74,10 @@ func TestSimulation_ViewSafety_WithFaults(t *testing.T) {
 
 // TestSimulation_ViewSnapshots captures View() output at each phase transition
 // and compares against golden files. Run with -update to regenerate.
+//
+// Note: The loop below duplicates message handling and phase detection from
+// RunSimulation. If RunSimulation changes (e.g. new message types or termination
+// logic), keep this loop in sync to avoid silent drift.
 func TestSimulation_ViewSnapshots(t *testing.T) {
 	env := sim.BuildSimEnv(42, sim.NoFaults())
 	model := newSimModel(env)

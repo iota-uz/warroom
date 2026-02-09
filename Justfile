@@ -1,4 +1,4 @@
-# War Room — justfile (https://github.com/casey/just)
+# War Room — Justfile (https://github.com/casey/just)
 # Run `just` or `just --list` to see recipes.
 
 # Build the warroom binary (default output: ./warroom)
@@ -73,6 +73,18 @@ sim-seed seed:
 # Update golden snapshot files (run after intentional view changes)
 sim-update-snapshots:
   go test ./internal/sim/ -v -run TestSimulation_ViewSnapshots -count=1 -timeout 30s -update
+
+# Record a debate to a cassette file (e.g., just record cassettes/demo.jsonl)
+record path *args='--cheap':
+  go run ./cmd/warroom --record {{ path }} {{ args }}
+
+# Replay a cassette interactively (e.g., just replay cassettes/demo.jsonl)
+replay path *args='':
+  go run ./cmd/warroom --replay {{ path }} {{ args }}
+
+# Replay a cassette headless — print view snapshots (e.g., just replay-headless cassettes/demo.jsonl)
+replay-headless path *args='':
+  go run ./cmd/warroom --replay {{ path }} --headless {{ args }}
 
 # Remove build artifacts
 clean:

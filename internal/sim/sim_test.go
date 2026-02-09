@@ -183,8 +183,6 @@ func TestSimulation_Deterministic(t *testing.T) {
 	assert.Equal(t, result1.FinalPhase, result2.FinalPhase)
 	assert.Equal(t, len(result1.SafetyViolations), len(result2.SafetyViolations))
 	assert.Equal(t, len(result1.LivenessViolations), len(result2.LivenessViolations))
-	assert.Equal(t, result1.FinalPhase, result2.FinalPhase)
-	assert.Equal(t, result1.Steps, result2.Steps)
 }
 
 func assertSimArtifacts(t *testing.T, result sim.SimResult) {

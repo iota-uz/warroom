@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/iota-uz/warroom2/internal/config"
@@ -155,24 +156,34 @@ func renderHeader(round int, roundName string, totalCost float64, elapsed time.D
 	centerW := lipgloss.Width(center)
 	rightW := lipgloss.Width(right)
 
-	availCenter := width - leftW - rightW
+	rightContent := fmt.Sprintf("%s  %s", costStr, dimStyle.Render(elapsedStr))
 	var headerLine string
-	if availCenter < centerW {
-		gap := width - leftW - rightW
-		if gap < 0 {
-			gap = 0
+	if leftW+rightW > width {
+		allowedRightW := width - leftW
+		if allowedRightW < 0 {
+			allowedRightW = 0
 		}
-		headerLine = left + strings.Repeat(" ", gap) + right
+		truncatedRight := truncateToWidth(rightContent, allowedRightW)
+		headerLine = left + truncatedRight
 	} else {
-		gapLeft := (availCenter - centerW) / 2
-		gapRight := availCenter - centerW - gapLeft
-		if gapLeft < 1 {
-			gapLeft = 1
+		availCenter := width - leftW - rightW
+		if availCenter < centerW {
+			gap := width - leftW - rightW
+			if gap < 0 {
+				gap = 0
+			}
+			headerLine = left + strings.Repeat(" ", gap) + right
+		} else {
+			gapLeft := (availCenter - centerW) / 2
+			gapRight := availCenter - centerW - gapLeft
+			if gapLeft < 1 {
+				gapLeft = 1
+			}
+			if gapRight < 1 {
+				gapRight = 1
+			}
+			headerLine = left + strings.Repeat(" ", gapLeft) + center + strings.Repeat(" ", gapRight) + right
 		}
-		if gapRight < 1 {
-			gapRight = 1
-		}
-		headerLine = left + strings.Repeat(" ", gapLeft) + center + strings.Repeat(" ", gapRight) + right
 	}
 
 	return headerLine + "\n" + horizontalRule(width)
@@ -235,13 +246,18 @@ func formatDuration(d time.Duration) string {
 }
 
 // truncateToWidth truncates a string to fit within a given visual width.
+// It uses lipgloss.Width and rune-aware trimming so ANSI sequences and UTF-8
+// are preserved and no byte-level slicing can corrupt or panic.
 func truncateToWidth(s string, maxW int) string {
-	if maxW <= 3 {
-		return s[:maxW]
+	if lipgloss.Width(s) <= maxW {
+		return s
 	}
-	// Simple byte-level truncation (works for ASCII; good enough for logs).
-	for lipgloss.Width(s) > maxW {
-		s = s[:len(s)-1]
+	for lipgloss.Width(s) > maxW && len(s) > 0 {
+		_, size := utf8.DecodeLastRuneInString(s)
+		if size == 0 {
+			break
+		}
+		s = s[:len(s)-size]
 	}
 	return s
 }
@@ -255,6 +271,8 @@ func modelColor(modelKey string) lipgloss.Color {
 }
 
 // roundLabel returns an abbreviated label for a round.
+// Abbreviations correspond to config.RoundNames (RES→RESEARCH, PIT→PITCH, etc.);
+// keep in sync if round names change.
 func roundLabel(round int) string {
 	names := map[int]string{
 		0: "RES",
@@ -271,6 +289,7 @@ func roundLabel(round int) string {
 }
 
 // debaterKeys returns the 6 debater model keys (excluding sonar, moderator, summarizer).
+// Source of truth: config.Models; keep this list in sync if debater models are added or removed.
 func debaterKeys() []string {
 	return []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
 }

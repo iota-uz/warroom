@@ -42,7 +42,9 @@ const ModeratorModel = "google/gemini-3-flash-preview"
 const SummarizerModel = "anthropic/claude-sonnet-4.5"
 const SonarModel = "perplexity/sonar-pro"
 
-// ModelColors maps model keys to ANSI 256 color codes for lipgloss styling.
+// Config maps below (ModelColors, ModelPricing, ModelConfig, NativeSearchProviders,
+// RoundNames, SpeakingOrderByRound) are read-only at runtime. Callers must not mutate them;
+// modifications can cause subtle cross-test or runtime issues.
 var ModelColors = map[string]string{
 	"deepseek": "75",  // blue
 	"kimi":     "80",  // cyan
