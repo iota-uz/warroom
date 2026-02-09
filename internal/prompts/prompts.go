@@ -18,20 +18,7 @@ const (
 
 // ─── The Setup (injected into every system prompt) ─────────────
 
-const InfraBlock = `THE OPERATOR'S INFRASTRUCTURE:
-- Linux server running 24/7 (Ubuntu, 16GB RAM, 414GB free disk)
-- Self-hosted AI agent (OpenClaw) with: Telegram bot, cron scheduler, browser automation (Puppeteer/Playwright), Python/Node.js runtimes, Docker
-- Solana CLI + Python solana/solders libraries (available but not required)
-- Jupiter Lite API (free, no auth)
-- OpenRouter access (multiple LLM models)
-- Public Solana RPC (rate-limited)
-
-THE OPERATOR:
-- Does NOT code. Has a dev team but wants THIS to be autonomous.
-- Manages, steers, deploys capital. Does not babysit daily.
-- Needs the SINGLE BEST option, not a menu.
-- Values brutal honesty over optimism.
-- Will read the full debate transcript — don't hold back.`
+const InfraBlock = `` // Operator profile is defined by the topic prompt, not hardcoded.
 
 const ToolsBlock = `YOUR TOOLS — you have access to these during the debate:
 - **warroom_search(query, context)**: Deep web research. A moderator performs the search and returns a factual brief. Use ` + "`query`" + ` for what you need and ` + "`context`" + ` for why (helps get better results). Limit: 2-3 calls max.
