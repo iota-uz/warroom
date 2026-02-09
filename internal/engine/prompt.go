@@ -181,6 +181,8 @@ func BuildResearchDossier(r0 map[string]string, researchAssignments map[string]s
 }
 
 // BuildPriorRoundContent formats one round's results in stable speaker order.
+// Each entry is truncated to MaxTargetedContextChars to prevent context explosion
+// (e.g. Opus receiving 417K tokens when it sees 5 prior models' full outputs).
 func BuildPriorRoundContent(round int, order []string, results map[string]string, codenames map[string]string) string {
 	if order == nil || results == nil {
 		return ""
@@ -191,13 +193,17 @@ func BuildPriorRoundContent(round int, order []string, results map[string]string
 		if !ok {
 			continue
 		}
+		if len(text) > prompts.MaxTargetedContextChars {
+			text = text[:prompts.MaxTargetedContextChars] + "\n... [truncated]"
+		}
 		code := lookupCodename(codenames, key)
 		parts = append(parts, "Proposal "+code+":\n\n"+text)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
-// BuildR1PriorPitches returns formatted prior pitches for round 1.
+// BuildR1PriorPitches returns formatted prior pitches for round 1 (only indices < currentModelIx).
+// Each prior pitch is truncated to MaxTargetedContextChars.
 func BuildR1PriorPitches(order []string, results map[string]string, codenames map[string]string, currentModelIx int) string {
 	if order == nil || results == nil {
 		return ""
@@ -208,6 +214,9 @@ func BuildR1PriorPitches(order []string, results map[string]string, codenames ma
 		text, ok := results[key]
 		if !ok {
 			continue
+		}
+		if len(text) > prompts.MaxTargetedContextChars {
+			text = text[:prompts.MaxTargetedContextChars] + "\n... [truncated]"
 		}
 		code := lookupCodename(codenames, key)
 		parts = append(parts, "Proposal "+code+":\n\n"+text)

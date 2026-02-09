@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/session"
@@ -539,7 +538,7 @@ func (e *Engine) finalizeRoundAndAdvance() Action {
 	if topic == "" {
 		topic = "(default)"
 	}
-	if err := e.session.WriteRound(e.currentRound, e.format.RoundName(e.currentRound), topic, e.roundResults[e.currentRound], config.SpeakingOrderByRound); err != nil {
+	if err := e.session.WriteRound(e.currentRound, e.format.RoundName(e.currentRound), topic, e.roundResults[e.currentRound], e.speakingOrderByRound()); err != nil {
 		e.log("Write round: " + err.Error())
 		return e.setError(err)
 	}
@@ -561,8 +560,9 @@ func (e *Engine) finalizeRoundAndAdvance() Action {
 }
 
 func (e *Engine) finishDebate() Action {
-	r4 := e.roundResults[4]
-	r5 := e.roundResults[5]
+	lastRound := e.format.RoundCount() - 1
+	r4 := e.roundResults[lastRound-1] // synthesis round
+	r5 := e.roundResults[lastRound]   // vote round
 	yes, no, details := session.VoteTally(r5)
 	voteLines := []string{
 		fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
@@ -835,6 +835,16 @@ func (e *Engine) modelKeys() []string {
 	result := make([]string, len(keys))
 	copy(result, keys)
 	return result
+}
+
+// speakingOrderByRound builds the full speaking order matrix from the Format.
+func (e *Engine) speakingOrderByRound() [][]string {
+	n := e.format.RoundCount()
+	orders := make([][]string, n)
+	for i := 0; i < n; i++ {
+		orders[i] = e.format.SpeakingOrder(i)
+	}
+	return orders
 }
 
 // toORMessages converts engine Messages to openrouter Messages.

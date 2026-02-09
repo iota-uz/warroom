@@ -96,3 +96,45 @@ func (DefaultFormat) ModeratorModelID() string {
 func (DefaultFormat) SummarizerModelID() string {
 	return config.SummarizerModel
 }
+
+// Compile-time checks.
+var (
+	_ Format = DefaultFormat{}
+	_ Format = PresetFormat{}
+)
+
+// PresetFormat composes any DebateStructure (typically a Preset) with
+// the config-backed ModelRegistry. This bridges the preset system's
+// round-level configuration with the global model configuration.
+type PresetFormat struct {
+	DebateStructure // embedded: RoundCount, RoundName, SpeakingOrder, MaxTokens, UseTools
+}
+
+// NewPresetFormat creates a Format that delegates round configuration to the
+// given DebateStructure and model configuration to the config package.
+func NewPresetFormat(structure DebateStructure) PresetFormat {
+	return PresetFormat{DebateStructure: structure}
+}
+
+func (PresetFormat) DebaterKeys() []string {
+	return []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
+}
+
+func (PresetFormat) ModelID(key string) string {
+	return config.Models[key]
+}
+
+func (PresetFormat) ModelColor(key string) string {
+	if c, ok := config.ModelColors[key]; ok {
+		return c
+	}
+	return ""
+}
+
+func (PresetFormat) ModeratorModelID() string {
+	return config.ModeratorModel
+}
+
+func (PresetFormat) SummarizerModelID() string {
+	return config.SummarizerModel
+}

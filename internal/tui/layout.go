@@ -305,14 +305,5 @@ func modelColor(modelKey string) lipgloss.Color {
 	return lipgloss.Color(colorFg)
 }
 
-// roundLabel returns an abbreviated label (first 3 chars) of the round name from the preset.
-func roundLabel(round int, roundNames map[int]string) string {
-	if name, ok := roundNames[round]; ok && len(name) >= 3 {
-		return name[:3]
-	}
-	if name, ok := roundNames[round]; ok {
-		return name
-	}
-	return "???"
-}
+
 

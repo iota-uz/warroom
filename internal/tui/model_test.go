@@ -25,7 +25,7 @@ func TestModel_Update_InitMsg_TransitionsToTopicInput(t *testing.T) {
 	require.NotNil(t, cmd)
 	out := updated.(Model)
 
-	assert.Equal(t, string(engine.PhaseTopicInput), out.Phase)
+	assert.Equal(t, engine.PhaseTopicInput, out.Phase)
 	assert.Contains(t, out.StatusLine, "mission or topic")
 }
 
@@ -47,7 +47,7 @@ func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.
 	require.NotNil(t, cmd)
 	out := updated.(Model)
 
-	assert.Equal(t, string(engine.PhaseResumeLoad), out.Phase)
+	assert.Equal(t, engine.PhaseResumeLoad, out.Phase)
 
 	// Run the Cmd to simulate async load.
 	msg := cmd()

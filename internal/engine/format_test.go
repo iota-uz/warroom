@@ -120,3 +120,43 @@ func TestDefaultFormat_ModeratorAndSummarizer(t *testing.T) {
 var _ DebateStructure = DefaultFormat{}
 var _ ModelRegistry = DefaultFormat{}
 var _ Format = DefaultFormat{}
+
+// --- PresetFormat tests ---
+
+// stubStructure is a minimal DebateStructure for testing PresetFormat composition.
+type stubStructure struct {
+	roundCount int
+	order      []string
+}
+
+func (s stubStructure) RoundCount() int              { return s.roundCount }
+func (s stubStructure) RoundName(int) string          { return "TEST" }
+func (s stubStructure) SpeakingOrder(int) []string    { return s.order }
+func (s stubStructure) MaxTokens(int) int             { return 8000 }
+func (s stubStructure) UseTools(int) bool             { return false }
+
+func TestPresetFormat_DelegatesStructure(t *testing.T) {
+	stub := stubStructure{roundCount: 3, order: []string{"a", "b"}}
+	pf := NewPresetFormat(stub)
+
+	assert.Equal(t, 3, pf.RoundCount())
+	assert.Equal(t, "TEST", pf.RoundName(0))
+	assert.Equal(t, []string{"a", "b"}, pf.SpeakingOrder(0))
+	assert.Equal(t, 8000, pf.MaxTokens(0))
+	assert.False(t, pf.UseTools(0))
+}
+
+func TestPresetFormat_ProvidesModelRegistry(t *testing.T) {
+	stub := stubStructure{roundCount: 1}
+	pf := NewPresetFormat(stub)
+
+	// ModelRegistry methods should work (backed by config).
+	assert.Len(t, pf.DebaterKeys(), 6)
+	assert.NotEmpty(t, pf.ModelID("gpt"))
+	assert.NotEmpty(t, pf.ModelColor("opus"))
+	assert.NotEmpty(t, pf.ModeratorModelID())
+	assert.NotEmpty(t, pf.SummarizerModelID())
+}
+
+// Compile-time interface checks.
+var _ Format = PresetFormat{}

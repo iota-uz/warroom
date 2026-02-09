@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/engine"
 )
 
@@ -34,11 +33,11 @@ func (m Model) View() string {
 	}
 
 	switch m.Phase {
-	case phaseAPIKeySetup, phaseTopicInput:
+	case engine.PhaseAPIKeySetup, engine.PhaseTopicInput:
 		return m.renderInputView()
-	case phaseError:
+	case engine.PhaseError:
 		return m.renderErrorView()
-	case phaseDiscovery, phaseAskUser:
+	case engine.PhaseDiscovery, engine.PhaseAskUser:
 		return m.renderDiscoveryView()
 	default:
 		return m.renderDashboardView()
@@ -63,7 +62,7 @@ func (m Model) renderInputView() string {
 	content.WriteString("\n\n")
 
 	switch m.Phase {
-	case phaseAPIKeySetup:
+	case engine.PhaseAPIKeySetup:
 		if m.APIKeyInput != nil {
 			content.WriteString(dimStyle.Render("  OpenRouter API key not found."))
 			content.WriteString("\n\n")
@@ -71,7 +70,7 @@ func (m Model) renderInputView() string {
 			content.WriteString("\n\n")
 			content.WriteString(dimStyle.Render("  Press Enter to save to Keychain. ctrl+c to quit."))
 		}
-	case phaseTopicInput:
+	case engine.PhaseTopicInput:
 		if m.TopicInput != nil {
 			content.WriteString(dimStyle.Render("  Enter your mission or topic for the debate:"))
 			content.WriteString("\n\n")
@@ -113,7 +112,7 @@ func (m Model) renderDiscoveryView() string {
 	header := renderHeader(-1, "", totalCost, elapsed, ps.TotalW, m.CheapMode)
 
 	// If in ask_user sub-phase, show the AskModel.
-	if m.Phase == phaseAskUser && m.AskUser != nil {
+	if m.Phase == engine.PhaseAskUser && m.AskUser != nil {
 		askView := m.AskUser.View()
 		status := renderStatusBar("Answering Opus's questions", ps.TotalW)
 		return header + "\n" + askView + "\n" + status
@@ -143,8 +142,8 @@ func (m Model) renderDashboardView() string {
 
 	// Header.
 	roundName := ""
-	if m.Preset != nil && m.CurrentRound >= 0 && m.CurrentRound <= 5 {
-		roundName = m.Preset.RoundNames[m.CurrentRound]
+	if m.Preset != nil && m.CurrentRound >= 0 && m.CurrentRound < m.Preset.RoundCount() {
+		roundName = m.Preset.RoundName(m.CurrentRound)
 	}
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
@@ -170,7 +169,7 @@ func (m Model) renderDashboardView() string {
 
 	// Status bar.
 	statusText := m.StatusLine
-	if m.Phase == phaseComplete {
+	if m.Phase == engine.PhaseComplete {
 		statusText = "Debate complete. Press q or ctrl+c to exit."
 	}
 	status := renderStatusBar(statusText, ps.TotalW)
@@ -181,7 +180,7 @@ func (m Model) renderDashboardView() string {
 // renderRosterContent renders the model roster column content.
 func (m Model) renderRosterContent(maxW int) string {
 	var b strings.Builder
-	order := config.SpeakingOrderByRound[0]
+	order := m.Preset.SpeakingOrder(0)
 
 	for i, key := range order {
 		if i > 0 {
@@ -360,11 +359,11 @@ func (m Model) renderStatsContent(maxW int) string {
 
 	// Round checklist.
 	b.WriteString(panelTitleStyle.Render("Rounds") + "\n")
-	for r := 0; r <= 5; r++ {
-		indicator := roundStatusIndicator(r, m.CurrentRound, engine.Phase(m.Phase))
-		label := fmt.Sprintf(" %s %d %s", indicator, r, roundLabel(r, m.Preset.RoundNames))
+	for r := 0; r < m.Preset.RoundCount(); r++ {
+		indicator := roundStatusIndicator(r, m.CurrentRound, m.Phase)
+		label := fmt.Sprintf(" %s %d %s", indicator, r, m.Preset.RoundName(r))
 
-		if r == m.CurrentRound && (m.Phase == phaseRound || m.Phase == phaseRoundSummary || m.Phase == phaseRoundAutoMod) {
+		if r == m.CurrentRound && (m.Phase == engine.PhaseRound || m.Phase == engine.PhaseRoundSummary || m.Phase == engine.PhaseRoundAutoMod) {
 			b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(label) + "\n")
 		} else if r < m.CurrentRound {
 			b.WriteString(successStyle.Render(label) + "\n")
@@ -378,10 +377,10 @@ func (m Model) renderStatsContent(maxW int) string {
 
 // modelStatus returns the current status of a model in the active round.
 func (m Model) modelStatus(key string) string {
-	if m.Phase == phaseComplete {
+	if m.Phase == engine.PhaseComplete {
 		return "done"
 	}
-	if m.Phase != phaseRound && m.Phase != phaseRoundSummary && m.Phase != phaseRoundAutoMod {
+	if m.Phase != engine.PhaseRound && m.Phase != engine.PhaseRoundSummary && m.Phase != engine.PhaseRoundAutoMod {
 		return "waiting"
 	}
 
@@ -391,7 +390,7 @@ func (m Model) modelStatus(key string) string {
 			if i < m.CurrentModelIx {
 				return "done"
 			}
-			if i == m.CurrentModelIx && m.Phase == phaseRound {
+			if i == m.CurrentModelIx && m.Phase == engine.PhaseRound {
 				return "calling"
 			}
 			return "waiting"

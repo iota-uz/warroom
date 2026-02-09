@@ -9,12 +9,12 @@
    Zeta $0.000         │   deepseek (Epsilon): 59 ch                                            │  Total: $0.0314       
  ✓ gpt                 │     {"confidence":87,"reasoning":"Simulated vote","vote":"YES"}        │                       
    Alpha $0.002        │   kimi (Zeta): 37 ch                                                   │ Rounds                
- ✓ opus                │     [kimi round 0] Analysis and proposal.                              │  ▶ 0 RES              
-   Delta $0.005        │   gpt (Alpha): 36 ch                                                   │  · 1 PIT              
- ✓ grok                │     [gpt round 0] Analysis and proposal.                               │  · 2 CHA              
-   Gamma $0.002        │   opus (Delta): 37 ch                                                  │  · 3 CON              
-                       │     [opus round 0] Analysis and proposal.                              │  · 4 SYN              
-                       │   grok (Gamma): 37 ch                                                  │  · 5 FIN              
+ ✓ opus                │     [kimi round 0] Analysis and proposal.                              │  ▶ 0 RESEARCH         
+   Delta $0.005        │   gpt (Alpha): 36 ch                                                   │  · 1 PITCH            
+ ✓ grok                │     [gpt round 0] Analysis and proposal.                               │  · 2 CHALLENGE        
+   Gamma $0.002        │   opus (Delta): 37 ch                                                  │  · 3 CONVERGENCE      
+                       │     [opus round 0] Analysis and proposal.                              │  · 4 SYNTHESIS        
+                       │   grok (Gamma): 37 ch                                                  │  · 5 FINAL VOTE       
                        │     [grok round 0] Analysis and proposal.                              │                       
                        │                                                                        │                       
                        │                                                                        │                       

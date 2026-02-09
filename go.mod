@@ -1,6 +1,8 @@
 module github.com/iota-uz/warroom
 
-go 1.25
+go 1.24.2
+
+toolchain go1.24.7
 
 require (
 	github.com/99designs/keyring v1.2.2
