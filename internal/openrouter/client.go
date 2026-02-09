@@ -3,12 +3,53 @@ package openrouter
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/iota-uz/warroom/internal/config"
 	openai "github.com/sashabaranov/go-openai"
 )
+
+const (
+	maxRetries   = 5
+	retryBaseMs  = 2000  // 2s, 4s, 8s, 16s, 32s
+)
+
+// isRetryable returns true for transient HTTP errors worth retrying.
+func isRetryable(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	for _, code := range []string{"500", "502", "503", "429", "timeout", "connection reset"} {
+		if strings.Contains(s, code) {
+			return true
+		}
+	}
+	return false
+}
+
+// retryCall wraps an API call function with exponential backoff retry.
+func retryCall[T any](fn func() (T, error)) (T, error) {
+	var lastErr error
+	var zero T
+	for attempt := 0; attempt < maxRetries; attempt++ {
+		result, err := fn()
+		if err == nil {
+			return result, nil
+		}
+		lastErr = err
+		if !isRetryable(err) {
+			return zero, err
+		}
+		delay := time.Duration(retryBaseMs*(1<<attempt)) * time.Millisecond
+		log.Printf("openrouter: attempt %d/%d failed (%v), retrying in %v", attempt+1, maxRetries, err, delay)
+		time.Sleep(delay)
+	}
+	return zero, fmt.Errorf("failed after %d retries: %w", maxRetries, lastErr)
+}
 
 const openRouterBaseURL = "https://openrouter.ai/api/v1"
 
@@ -97,10 +138,18 @@ func Call(modelKey string, messages []Message, maxTokens int) (content string, p
 		Messages:  messagesToOpenAI(messages),
 		MaxTokens: maxTokens,
 	}
-	resp, err := client.CreateChatCompletion(context.Background(), req)
+
+	type callResult struct {
+		resp openai.ChatCompletionResponse
+	}
+	result, err := retryCall(func() (callResult, error) {
+		r, e := client.CreateChatCompletion(context.Background(), req)
+		return callResult{r}, e
+	})
 	if err != nil {
 		return "", 0, 0, err
 	}
+	resp := result.resp
 	if len(resp.Choices) == 0 {
 		return "", 0, 0, fmt.Errorf("no choices in response")
 	}
