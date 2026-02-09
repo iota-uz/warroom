@@ -18,11 +18,11 @@ Installs the latest release to `/usr/local/bin/warroom` (override with `INSTALL_
 
 Go to [Releases](https://github.com/iota-uz/warroom2/releases), pick the latest version and the archive for your OS (e.g. `warroom_Darwin_all_*` for macOS universal, `warroom_Linux_amd64_*` or `warroom_Linux_arm64_*` for Linux). Unpack and put `warroom` in your `PATH`.
 
-**From source (with [just](https://github.com/casey/just)):**
+**From source (with [just](https://github.com/casey/just) and the project Justfile):**
 
 ```bash
 just build    # → ./warroom
-just install  # → $HOME/go/bin/warroom
+just install  # → $GOPATH/bin or $HOME/go/bin
 ```
 
 Or without just: `go install github.com/iota-uz/warroom2/cmd/warroom@latest`. Ensure `$GOPATH/bin` or `$HOME/go/bin` is in your `PATH`.
@@ -110,21 +110,21 @@ The topic or mission is always entered in the TUI (or loaded from a file). There
 
 ## Output
 
-Each session creates a timestamped directory under `sessions/`:
+Each session creates a timestamped directory under `sessions/` (or `$WARROOM_DIR` if set):
 
 ```
 sessions/20260208_214722/
   topic.txt
-  discovery.md / .json
-  anonymization_map.json
-  round_0_*.txt, round_0_summary.md, round_0.md, ...
+  discovery.md, discovery.json
+  anonymization_map.json, anonymization_map.md
+  round_0.json, round_0.md, round_0_<model>.txt, round_0_summary.md, ...
   VERDICT.md
   cost_report.md
   knowledge_base.json
-  debug/*.jsonl
+  debug/round_*.jsonl
 ```
 
-## Build pipeline (justfile)
+## Build pipeline (Justfile)
 
 The project uses [just](https://github.com/casey/just) as the command runner. From the repo root:
 
@@ -132,9 +132,11 @@ The project uses [just](https://github.com/casey/just) as the command runner. Fr
 |--------|-------------|
 | `just` or `just --list` | List recipes |
 | `just build` | Build `./warroom` |
-| `just install` | Install to `$GOPATH/bin` |
+| `just run` | Run without building (`go run ./cmd/warroom`) |
+| `just install` | Install to `$GOPATH/bin` or `$HOME/go/bin` |
 | `just test` | Run tests |
 | `just vet` | Run go vet |
+| `just lint` | Run golangci-lint (installs to `.bin/` if needed) |
 | `just deps` | Tidy and download modules |
 | `just release-snapshot` | Local snapshot build (no tag, outputs to `dist/`) |
 | `just release` | Create release (requires git tag; publishes to GitHub Releases) |
