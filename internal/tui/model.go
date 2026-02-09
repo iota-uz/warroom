@@ -18,22 +18,6 @@ import (
 	"github.com/iota-uz/warroom/internal/sim"
 )
 
-// Phase constants — legacy string aliases matching engine phases.
-const (
-	phaseInit          = string(engine.PhaseInit)
-	phaseAPIKeySetup   = string(engine.PhaseAPIKeySetup)
-	phaseTopicInput    = string(engine.PhaseTopicInput)
-	phaseResumeLoading = string(engine.PhaseResumeLoad)
-	phaseLoadingTopic  = string(engine.PhaseLoadingTopic)
-	phaseDiscovery     = string(engine.PhaseDiscovery)
-	phaseAskUser       = string(engine.PhaseAskUser)
-	phaseSmokeTest     = string(engine.PhaseSmokeTest)
-	phaseRound         = string(engine.PhaseRound)
-	phaseRoundSummary  = string(engine.PhaseRoundSummary)
-	phaseRoundAutoMod  = string(engine.PhaseRoundAutoMod)
-	phaseComplete      = string(engine.PhaseComplete)
-	phaseError         = string(engine.PhaseError)
-)
 
 // Model is the Bubble Tea TUI model. It serves as a thin frontend adapter:
 // all business logic is delegated to the embedded Engine. The Model owns
@@ -76,9 +60,9 @@ type ModelOpts struct {
 
 	// API overrides the default LiveAPI (used for cassette replay/recording).
 	API openrouter.OpenRouterAPI
-	// SkipAPIKeyCheck bypasses phaseAPIKeySetup (replay mode).
+	// SkipAPIKeyCheck bypasses engine.PhaseAPIKeySetup (replay mode).
 	SkipAPIKeyCheck bool
-	// InitialTopic pre-sets the topic directly, bypassing phaseTopicInput.
+	// InitialTopic pre-sets the topic directly, bypassing engine.PhaseTopicInput.
 	InitialTopic string
 
 	// Engine allows injecting a pre-built engine (for testing/sim).
@@ -163,7 +147,7 @@ func buildEngine(api openrouter.OpenRouterAPI, env *sim.Env, opts ModelOpts) *en
 
 // --- Convenience accessors ---
 
-func (m Model) phase() string      { return string(m.Engine.Phase()) }
+func (m Model) phase() engine.Phase { return m.Engine.Phase() }
 
 // initMsg is sent by Init so initial setup runs in Update.
 type initMsg struct{}
@@ -179,9 +163,9 @@ func (m *Model) actionToCmd(action engine.Action) tea.Cmd {
 	case engine.NoneAction, engine.ErrorAction:
 		return nil
 	case engine.CallAPIAction:
-		return APICallCmd(m.Engine.API(), a.ModelKey, a.Messages, a.MaxTokens)
+		return APICallCmd(a.API, a.ModelKey, a.Messages, a.MaxTokens)
 	case engine.CallDiscoveryAction:
-		return DiscoveryStepCmd(m.Engine.API(), a.Messages, a.Tools, a.MaxTokens)
+		return DiscoveryStepCmd(a.API, a.Messages, a.Tools, a.MaxTokens)
 	case engine.CallWithToolsAction:
 		var cmds []tea.Cmd
 		var progressCh chan ToolProgressMsg
@@ -191,20 +175,19 @@ func (m *Model) actionToCmd(action engine.Action) tea.Cmd {
 			cmds = append(cmds, listenForProgress(progressCh))
 		}
 		cmds = append(cmds, CallWithToolsCmd(
-			m.Engine.API(), a.ModelKey, a.Messages, a.MaxTokens, a.Round,
-			m.Engine.ToolRegistry().Executor(), m.Engine.CostTracker(),
-			m.Engine.RoundResults(), progressCh,
+			a.API, a.ModelKey, a.Messages, a.MaxTokens, a.Round,
+			a.Executor, a.CostTracker, progressCh,
 		))
 		if m.LiveTicks {
 			cmds = append(cmds, spinnerTickCmd())
 		}
 		return tea.Batch(cmds...)
 	case engine.SummarizeRoundAction:
-		return summarizeRoundCmd(m.Engine.API(), a.Round, a.Messages, a.MaxTokens)
+		return summarizeRoundCmd(a.API, a.Round, a.Messages, a.MaxTokens)
 	case engine.RunAutoModAction:
-		return autoModCmd(m.Engine.API(), a.Round, a.Messages, a.MaxTokens)
+		return autoModCmd(a.API, a.Round, a.Messages, a.MaxTokens)
 	case engine.LoadSessionAction:
-		return LoadResumeCmd(a.SessionID, m.Engine.SessionLoaderRef())
+		return LoadResumeCmd(a.SessionID, a.Loader)
 	case engine.LoadTopicFileAction:
 		return loadTopicFileCmd(a.FilePath, m.Env.FS)
 	case engine.AskUserAction:
@@ -249,7 +232,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case SpinnerTickMsg:
 		m.SpinnerFrame++
 		m.syncViewport()
-		if m.phase() == phaseRound && m.LiveTicks {
+		if m.phase() == engine.PhaseRound && m.LiveTicks {
 			return m, spinnerTickCmd()
 		}
 		return m, nil
@@ -297,18 +280,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
-		if msg.String() == "q" && m.phase() != phaseAskUser && m.phase() != phaseAPIKeySetup && m.phase() != phaseTopicInput {
+		if msg.String() == "q" && m.phase() != engine.PhaseAskUser && m.phase() != engine.PhaseAPIKeySetup && m.phase() != engine.PhaseTopicInput {
 			return m, tea.Quit
 		}
-		if m.phase() == phaseComplete {
+		if m.phase() == engine.PhaseComplete {
 			return m, tea.Quit
 		}
-		if m.phase() == phaseAskUser && m.AskUser != nil {
+		if m.phase() == engine.PhaseAskUser && m.AskUser != nil {
 			updated, cmd := m.AskUser.Update(msg)
 			m.AskUser = &updated
 			return m, cmd
 		}
-		if m.phase() == phaseAPIKeySetup && m.APIKeyInput != nil {
+		if m.phase() == engine.PhaseAPIKeySetup && m.APIKeyInput != nil {
 			switch msg.String() {
 			case "enter":
 				key := strings.TrimSpace(m.APIKeyInput.Value())
@@ -335,7 +318,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			*m.APIKeyInput, cmd = m.APIKeyInput.Update(msg)
 			return m, cmd
 		}
-		if m.phase() == phaseTopicInput && m.TopicInput != nil {
+		if m.phase() == engine.PhaseTopicInput && m.TopicInput != nil {
 			switch msg.String() {
 			case "enter":
 				topic := strings.TrimSpace(m.TopicInput.Value())
@@ -394,7 +377,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.actionToCmd(action)
 
 	case APICallResult:
-		if m.phase() == phaseRound {
+		if m.phase() == engine.PhaseRound {
 			m.ModelCallStart = m.Env.Clock.Now()
 		}
 		action := m.Engine.HandleAPIResult(msg.ModelKey, msg.Content, msg.Prompt, msg.Complete, msg.Err)
@@ -419,16 +402,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // GetState returns the current observable state for simulation property checking.
 func (m Model) GetState() sim.ModelState {
+	s := m.Engine.State()
 	return sim.ModelState{
-		Phase:          m.phase(),
-		CurrentRound:   m.Engine.CurrentRound(),
-		CurrentModelIx: m.Engine.CurrentModelIx(),
-		RoundResults:   m.Engine.RoundResults(),
-		RoundSummaries: m.Engine.RoundSummaries(),
-		DiscoveryTurns: m.Engine.DiscoveryTurns(),
-		SessionDir:     m.Engine.SessionDir(),
-		Topic:          m.Engine.Topic(),
-		Err:            m.Engine.Err(),
+		Phase:          string(s.Phase),
+		CurrentRound:   s.CurrentRound,
+		CurrentModelIx: s.CurrentModelIx,
+		RoundResults:   s.RoundResults,
+		RoundSummaries: s.RoundSummaries,
+		DiscoveryTurns: s.DiscoveryTurns,
+		SessionDir:     s.SessionDir,
+		Topic:          s.Topic,
+		Err:            s.Err,
 	}
 }
 

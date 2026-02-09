@@ -2,10 +2,10 @@ package engine
 
 import "github.com/iota-uz/warroom/internal/config"
 
-// Format defines the structure and rules of a debate.
+// DebateStructure defines the round-level configuration of a debate.
 // Different implementations enable different debate protocols
 // (e.g. fewer rounds, different speaking orders, custom phases).
-type Format interface {
+type DebateStructure interface {
 	// RoundCount returns the total number of rounds (e.g. 6 for standard debate).
 	RoundCount() int
 	// RoundName returns the display name for a round (e.g. "RESEARCH", "PITCH").
@@ -16,6 +16,12 @@ type Format interface {
 	MaxTokens(round int) int
 	// UseTools returns whether tools should be enabled for the given round.
 	UseTools(round int) bool
+}
+
+// ModelRegistry defines the model configuration for a debate.
+// Separate from DebateStructure so code that only needs round info
+// doesn't depend on model-specific details.
+type ModelRegistry interface {
 	// DebaterKeys returns the canonical list of debater model keys.
 	DebaterKeys() []string
 	// ModelID returns the LLM model identifier for a model key.
@@ -26,6 +32,15 @@ type Format interface {
 	ModeratorModelID() string
 	// SummarizerModelID returns the model ID used for round summaries.
 	SummarizerModelID() string
+}
+
+// Format composes DebateStructure and ModelRegistry into a single interface.
+// The Engine requires a full Format; components that only need round info
+// can accept DebateStructure, and those that only need model config
+// can accept ModelRegistry.
+type Format interface {
+	DebateStructure
+	ModelRegistry
 }
 
 // DefaultFormat implements Format using the standard 6-round debate protocol

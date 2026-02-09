@@ -23,19 +23,8 @@ func TestBuildResearchDossier(t *testing.T) {
 func TestBuildPriorRoundContent(t *testing.T) {
 	order := []string{"a", "b", "c"}
 	results := map[string]string{"a": "textA", "c": "textC", "b": "textB"}
-	getCodename := func(s string) string {
-		if s == "a" {
-			return "Alpha"
-		}
-		if s == "b" {
-			return "Beta"
-		}
-		if s == "c" {
-			return "Gamma"
-		}
-		return s
-	}
-	got := BuildPriorRoundContent(0, order, results, getCodename)
+	codenames := map[string]string{"a": "Alpha", "b": "Beta", "c": "Gamma"}
+	got := BuildPriorRoundContent(0, order, results, codenames)
 	assert.Contains(t, got, "Proposal Alpha")
 	assert.Contains(t, got, "textA")
 	assert.Contains(t, got, "Proposal Beta")
@@ -49,8 +38,8 @@ func TestBuildPriorRoundContent(t *testing.T) {
 func TestBuildR1PriorPitches(t *testing.T) {
 	order := []string{"a", "b", "c"}
 	results := map[string]string{"a": "pitchA", "b": "pitchB", "c": "pitchC"}
-	getCodename := func(s string) string { return strings.ToUpper(s) }
-	got := BuildR1PriorPitches(order, results, getCodename, 2)
+	codenames := map[string]string{"a": "A", "b": "B", "c": "C"}
+	got := BuildR1PriorPitches(order, results, codenames, 2)
 	assert.Contains(t, got, "pitchA")
 	assert.Contains(t, got, "pitchB")
 	assert.NotContains(t, got, "pitchC")
@@ -59,8 +48,8 @@ func TestBuildR1PriorPitches(t *testing.T) {
 func TestBuildR5PriorVotes(t *testing.T) {
 	order := []string{"a", "b"}
 	results := map[string]string{"a": "voteA", "b": "voteB"}
-	getCodename := func(s string) string { return s + "_code" }
-	got := BuildR5PriorVotes(order, results, getCodename, 1)
+	codenames := map[string]string{"a": "a_code", "b": "b_code"}
+	got := BuildR5PriorVotes(order, results, codenames, 1)
 	assert.Contains(t, got, "voteA")
 	assert.NotContains(t, got, "voteB")
 }
@@ -74,8 +63,8 @@ func TestBuildR4PriorDebate(t *testing.T) {
 	orderByRound := [][]string{
 		nil, {"gpt"}, {"gpt"}, {"gpt"},
 	}
-	getCodename := func(s string) string { return "X" }
-	got := BuildR4PriorDebate(roundResults, orderByRound, getCodename)
+	codenames := map[string]string{"gpt": "X"}
+	got := BuildR4PriorDebate(roundResults, orderByRound, codenames)
 	assert.Contains(t, got, "Round 1 — Pitches")
 	assert.Contains(t, got, "pitch1")
 	assert.Contains(t, got, "Round 2 — Challenges")
@@ -96,32 +85,32 @@ func TestContextBuilders_Adversarial(t *testing.T) {
 		got := BuildResearchDossier(r0, nil, 0)
 		assert.Contains(t, got, "truncated")
 	})
-	t.Run("BuildPriorRoundContent getCodename returns empty", func(t *testing.T) {
+	t.Run("BuildPriorRoundContent empty codenames", func(t *testing.T) {
 		order := []string{"a"}
 		results := map[string]string{"a": "text"}
-		getCodename := func(string) string { return "" }
-		got := BuildPriorRoundContent(0, order, results, getCodename)
+		codenames := map[string]string{"a": ""}
+		got := BuildPriorRoundContent(0, order, results, codenames)
 		assert.Contains(t, got, "text")
 	})
 	t.Run("BuildR1PriorPitches currentModelIx negative", func(t *testing.T) {
 		order := []string{"a"}
 		results := map[string]string{"a": "x"}
-		got := BuildR1PriorPitches(order, results, func(s string) string { return s }, -1)
+		got := BuildR1PriorPitches(order, results, nil, -1)
 		assert.Empty(t, got)
 	})
 	t.Run("BuildR1PriorPitches currentModelIx larger than order", func(t *testing.T) {
 		order := []string{"a"}
 		results := map[string]string{"a": "x"}
-		got := BuildR1PriorPitches(order, results, func(s string) string { return s }, 10)
+		got := BuildR1PriorPitches(order, results, nil, 10)
 		assert.Contains(t, got, "x")
 	})
 	t.Run("BuildR4PriorDebate roundResults nil", func(t *testing.T) {
 		orderByRound := [][]string{nil, {"gpt"}, {"gpt"}, {"gpt"}}
-		got := BuildR4PriorDebate(nil, orderByRound, func(s string) string { return s })
+		got := BuildR4PriorDebate(nil, orderByRound, nil)
 		assert.Empty(t, got)
 	})
 	t.Run("BuildR4PriorDebate orderByRound empty", func(t *testing.T) {
-		got := BuildR4PriorDebate(map[int]map[string]string{1: {"gpt": "x"}}, [][]string{}, func(s string) string { return s })
+		got := BuildR4PriorDebate(map[int]map[string]string{1: {"gpt": "x"}}, [][]string{}, nil)
 		assert.Empty(t, got)
 	})
 }

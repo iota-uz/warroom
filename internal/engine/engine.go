@@ -11,81 +11,32 @@ import (
 	openai "github.com/sashabaranov/go-openai"
 )
 
-// Debate is the core interface for debate orchestration.
-// Frontend implementations (TUI, web, headless) consume this interface
-// by feeding events and converting returned Actions to their native
-// async mechanism.
-type Debate interface {
-	// Init processes initial setup and returns the first action to execute.
-	Init(hasAPIKey bool) Action
+// DebateState captures the engine's observable state as an immutable snapshot.
+// Frontends can call State() once per render cycle instead of many individual accessors.
+type DebateState struct {
+	Phase          Phase
+	Topic          string
+	SessionDir     string
+	CurrentRound   int
+	CurrentModelIx int
+	StatusLine     string
+	Err            error
 
-	// HandleAPIResult processes an API call response.
-	HandleAPIResult(modelKey, content string, promptTok, completeTok int, err error) Action
+	// Cost
+	TotalCost        float64
+	PromptTokens     int
+	CompletionTokens int
 
-	// HandleDiscoveryResult processes a discovery step response.
-	HandleDiscoveryResult(content string, toolCalls []openai.ToolCall, promptTok, completeTok int, err error) Action
+	// Round data
+	RoundResults   map[int]map[string]string
+	RoundSummaries map[int]string
 
-	// HandleUserAnswer processes user answers during discovery.
-	HandleUserAnswer(toolID string, answer string, cancelled bool) Action
+	// Activity
+	Activities []Activity
+	LogLines   []string
 
-	// HandleSessionLoaded processes a loaded session for resume.
-	HandleSessionLoaded(sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error) Action
-
-	// HandleTopicLoaded processes a loaded topic file.
-	HandleTopicLoaded(topic string, err error) Action
-
-	// HandleSummaryDone processes a round summary result.
-	HandleSummaryDone(round int, summary string, err error) Action
-
-	// HandleAutoModDone processes an auto-moderator result.
-	HandleAutoModDone(round int, note string, err error) Action
-
-	// SetTopic sets the debate topic directly.
-	SetTopic(topic string)
-
-	// --- State accessors ---
-
-	Phase() Phase
-	Topic() string
-	SessionDir() string
-	CurrentRound() int
-	CurrentModelIx() int
-	RoundResults() map[int]map[string]string
-	RoundSummaries() map[int]string
-	Err() error
-
-	LogLines() []string
-	Activities() []Activity
-	StatusLine() string
-
-	DiscoveryTurns() int
-
-	// TotalCost returns the total debate cost.
-	TotalCost() float64
-	// ModelCost returns the cost for a specific model.
-	ModelCost(key string) float64
-	// PromptTokens returns total prompt tokens.
-	PromptTokens() int
-	// CompletionTokens returns total completion tokens.
-	CompletionTokens() int
-
-	// Anonymizer access
-	GetCodename(realName string) string
-	GetMappingText() string
-	MasterMap() map[string]string
-	ReverseMap() map[string]string
-
-	// Dependencies
-	API() openrouter.OpenRouterAPI
-	Format() Format
-	ToolRegistry() ToolRegistry
-	PromptBuilder() PromptBuilder
-	KnowledgeBase() *debate.KnowledgeBase
-	CostTracker() *debate.CostTracker
-	BasicCost() *openrouter.CostTracker
-
-	// RecordUsageFunc returns a function for recording token usage during tool calls.
-	RecordUsageFunc() func(roundN int, modelKey string, prompt, completion int)
+	// Discovery
+	DiscoveryTurns int
 }
 
 // Options configures an Engine.
@@ -107,7 +58,9 @@ type Options struct {
 	InitialTopic  string
 }
 
-// Engine implements the Debate interface.
+// Engine is the synchronous state machine that owns all debate logic.
+// Frontend implementations feed events (Handle* methods) and convert
+// returned Actions to their native async mechanism (e.g. tea.Cmd).
 type Engine struct {
 	// Dependencies
 	api      openrouter.OpenRouterAPI
@@ -196,32 +149,50 @@ func New(opts Options) *Engine {
 	return e
 }
 
-// --- State accessors (implement Debate interface) ---
+// --- State snapshot ---
 
-func (e *Engine) Phase() Phase                         { return e.phase }
-func (e *Engine) Topic() string                        { return e.topic }
-func (e *Engine) SessionDir() string                   { return e.session.Dir() }
-func (e *Engine) CurrentRound() int                    { return e.currentRound }
-func (e *Engine) CurrentModelIx() int                  { return e.currentModelIx }
-func (e *Engine) RoundResults() map[int]map[string]string { return e.roundResults }
-func (e *Engine) RoundSummaries() map[int]string       { return e.roundSummaries }
-func (e *Engine) Err() error                           { return e.err }
-func (e *Engine) LogLines() []string                   { return e.logLines }
-func (e *Engine) Activities() []Activity               { return e.activities }
-func (e *Engine) StatusLine() string                   { return e.statusLine }
-func (e *Engine) DiscoveryTurns() int                  { return e.discoveryTurns }
-func (e *Engine) API() openrouter.OpenRouterAPI        { return e.api }
-func (e *Engine) Format() Format                       { return e.format }
-func (e *Engine) ToolRegistry() ToolRegistry           { return e.tools }
-func (e *Engine) PromptBuilder() PromptBuilder         { return e.prompter }
-func (e *Engine) KnowledgeBase() *debate.KnowledgeBase { return e.kb }
-func (e *Engine) CostTracker() *debate.CostTracker     { return e.costDetail }
-func (e *Engine) BasicCost() *openrouter.CostTracker   { return e.cost }
+// State returns an immutable snapshot of the engine's observable state.
+func (e *Engine) State() DebateState {
+	return DebateState{
+		Phase:            e.phase,
+		Topic:            e.topic,
+		SessionDir:       e.session.Dir(),
+		CurrentRound:     e.currentRound,
+		CurrentModelIx:   e.currentModelIx,
+		StatusLine:       e.statusLine,
+		Err:              e.err,
+		TotalCost:        e.TotalCost(),
+		PromptTokens:     e.PromptTokens(),
+		CompletionTokens: e.CompletionTokens(),
+		RoundResults:     e.roundResults,
+		RoundSummaries:   e.roundSummaries,
+		Activities:       e.activities,
+		LogLines:         e.logLines,
+		DiscoveryTurns:   e.discoveryTurns,
+	}
+}
 
-func (e *Engine) SetTopic(topic string)                    { e.topic = topic }
-func (e *Engine) SetAPI(api openrouter.OpenRouterAPI)      { e.api = api }
-func (e *Engine) SessionLoaderRef() SessionLoader          { return e.loader }
-func (e *Engine) SetSessionLoader(loader SessionLoader)    { e.loader = loader }
+// --- Individual accessors (kept for backward compatibility) ---
+
+func (e *Engine) Phase() Phase                            { return e.phase }
+func (e *Engine) Topic() string                           { return e.topic }
+func (e *Engine) SessionDir() string                      { return e.session.Dir() }
+func (e *Engine) CurrentRound() int                       { return e.currentRound }
+func (e *Engine) CurrentModelIx() int                     { return e.currentModelIx }
+func (e *Engine) Err() error                              { return e.err }
+func (e *Engine) LogLines() []string                      { return e.logLines }
+func (e *Engine) Activities() []Activity                  { return e.activities }
+func (e *Engine) StatusLine() string                      { return e.statusLine }
+func (e *Engine) DiscoveryTurns() int                     { return e.discoveryTurns }
+func (e *Engine) API() openrouter.OpenRouterAPI           { return e.api }
+func (e *Engine) Format() Format                          { return e.format }
+func (e *Engine) PromptBuilder() PromptBuilder            { return e.prompter }
+func (e *Engine) KnowledgeBase() *debate.KnowledgeBase    { return e.kb }
+func (e *Engine) BasicCost() *openrouter.CostTracker      { return e.cost }
+
+func (e *Engine) SetTopic(topic string)                 { e.topic = topic }
+func (e *Engine) SetAPI(api openrouter.OpenRouterAPI)   { e.api = api }
+func (e *Engine) SetSessionLoader(loader SessionLoader) { e.loader = loader }
 
 func (e *Engine) GetCodename(realName string) string {
 	if e.anon == nil {
@@ -282,13 +253,6 @@ func (e *Engine) CompletionTokens() int {
 	return e.cost.CompletionTokens
 }
 
-func (e *Engine) RecordUsageFunc() func(roundN int, modelKey string, prompt, completion int) {
-	if e.costDetail == nil {
-		return nil
-	}
-	return func(rn int, mk string, pt, ct int) { e.costDetail.Record(rn, mk, pt, ct) }
-}
-
 // DiscoveryPending returns pending discovery tool calls (for TUI to track).
 func (e *Engine) DiscoveryPending() []openai.ToolCall { return e.discoveryPending }
 
@@ -321,14 +285,10 @@ func (e *Engine) addSystemActivity(label string) {
 }
 
 func (e *Engine) addModelActivity(round int, modelKey, content, status string) {
-	codename := e.GetCodename(modelKey)
-	roundName := e.format.RoundName(round)
 	excerpt := firstLine(content, 60)
 	entry := Activity{
 		Round:     round,
 		ModelKey:  modelKey,
-		Codename:  codename,
-		RoundName: roundName,
 		CharCount: len(content),
 		Excerpt:   excerpt,
 		Status:    status,
@@ -370,7 +330,7 @@ func (e *Engine) startPhase() Action {
 		if e.resumeSession != "" {
 			e.phase = PhaseResumeLoad
 			e.statusLine = "Loading session to resume..."
-			return LoadSessionAction{SessionID: e.resumeSession}
+			return LoadSessionAction{SessionID: e.resumeSession, Loader: e.loader}
 		}
 		if e.topicFilePath != "" {
 			e.phase = PhaseLoadingTopic
@@ -410,7 +370,7 @@ func (e *Engine) startSmokeTest() Action {
 
 func (e *Engine) smokeTest() Action {
 	msgs := []openrouter.Message{{Role: "user", Content: "Reply with exactly: OK"}}
-	return CallAPIAction{ModelKey: "opus", Messages: msgs, MaxTokens: 10}
+	return CallAPIAction{ModelKey: "opus", Messages: msgs, MaxTokens: 10, API: e.api}
 }
 
 func (e *Engine) HandleTopicInput(topic string) Action {
@@ -595,13 +555,16 @@ func (e *Engine) runCurrentModel() Action {
 	if e.tools != nil && e.format.UseTools(e.currentRound) {
 		e.tools.PrepareForRound(e.currentRound, e.roundResults)
 		return CallWithToolsAction{
-			ModelKey:  modelKey,
-			Messages:  msgs,
-			MaxTokens: maxTok,
-			Round:     e.currentRound,
+			ModelKey:    modelKey,
+			Messages:    msgs,
+			MaxTokens:   maxTok,
+			Round:       e.currentRound,
+			API:         e.api,
+			Executor:    e.tools.Executor(),
+			CostTracker: e.costDetail,
 		}
 	}
-	return CallAPIAction{ModelKey: modelKey, Messages: msgs, MaxTokens: maxTok}
+	return CallAPIAction{ModelKey: modelKey, Messages: msgs, MaxTokens: maxTok, API: e.api}
 }
 
 func (e *Engine) finalizeRoundAndAdvance() Action {
@@ -626,6 +589,7 @@ func (e *Engine) finalizeRoundAndAdvance() Action {
 		Round:     e.currentRound,
 		Messages:  toORMessages(msgs),
 		MaxTokens: 5000,
+		API:       e.api,
 	}
 }
 
@@ -686,6 +650,7 @@ func (e *Engine) HandleSummaryDone(round int, summary string, err error) Action 
 		Round:     round,
 		Messages:  toORMessages(msgs),
 		MaxTokens: 500,
+		API:       e.api,
 	}
 }
 
@@ -714,6 +679,7 @@ func (e *Engine) discoveryStart(seedTopic string) Action {
 		Messages:  e.discoveryMessages,
 		Tools:     openrouter.DiscoveryTools,
 		MaxTokens: 2000,
+		API:       e.api,
 	}
 }
 
@@ -847,6 +813,7 @@ func (e *Engine) continueDiscoveryLoop() Action {
 			Messages:  e.discoveryMessages,
 			Tools:     nil,
 			MaxTokens: 3000,
+			API:       e.api,
 		}
 	}
 	e.phase = PhaseDiscovery
@@ -855,6 +822,7 @@ func (e *Engine) continueDiscoveryLoop() Action {
 		Messages:  e.discoveryMessages,
 		Tools:     openrouter.DiscoveryTools,
 		MaxTokens: 2000,
+		API:       e.api,
 	}
 }
 
@@ -890,8 +858,8 @@ func (e *Engine) promptContext() PromptContext {
 		CurrentModelIx: e.currentModelIx,
 		RoundResults:   e.roundResults,
 		RoundSummaries: e.roundSummaries,
-		GetCodename:    e.GetCodename,
-		Format:         e.format,
+		Codenames:      e.MasterMap(),
+		Structure:      e.format,
 	}
 }
 

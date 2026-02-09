@@ -27,14 +27,14 @@ func (p Phase) IsTerminal() bool {
 	return p == PhaseComplete || p == PhaseError
 }
 
-// Activity is a structured log entry for the frontend activity feed.
+// Activity is a structured event for the frontend activity feed.
+// Contains only raw data — presentation details (codenames, round names)
+// are computed by the frontend at render time.
 type Activity struct {
 	Round     int
 	ModelKey  string
-	Codename  string
-	RoundName string
 	CharCount int
-	Excerpt   string // first ~60 chars of response
+	Excerpt   string // first ~60 chars of response, or tool progress
 	Status    string // "done", "calling", "error"
 	IsSystem  bool
 	Label     string // for system entries

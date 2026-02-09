@@ -37,8 +37,16 @@ type PromptContext struct {
 	CurrentModelIx int
 	RoundResults   map[int]map[string]string
 	RoundSummaries map[int]string
-	GetCodename    func(string) string
-	Format         Format
+	Codenames      map[string]string // model key → codename
+	Structure      DebateStructure
+}
+
+// codename returns the codename for a model key, falling back to the key itself.
+func (ctx PromptContext) codename(key string) string {
+	if c, ok := ctx.Codenames[key]; ok {
+		return c
+	}
+	return key
 }
 
 // DefaultPromptBuilder implements PromptBuilder using the prompts package.
@@ -80,8 +88,8 @@ func (b DefaultPromptBuilder) SystemPrompt(modelKey string, round int, ctx Promp
 		setup := prompts.BuildSetupBlock(ctx.Topic, round)
 		persona := prompts.GetPersonaBlock(modelKey)
 		roundName := ""
-		if ctx.Format != nil {
-			roundName = ctx.Format.RoundName(round)
+		if ctx.Structure != nil {
+			roundName = ctx.Structure.RoundName(round)
 		}
 		return fmt.Sprintf("%s\n\nYOUR PERSONA:\n%s\n\nRound %d: %s. Respond with your analysis.", setup, persona, round, roundName)
 	}
@@ -93,27 +101,27 @@ func (b DefaultPromptBuilder) RoundPrompt(modelKey string, round int, ctx Prompt
 		return prompts.GetRound0Prompt(modelKey)
 	case 1:
 		if ctx.CurrentModelIx > 0 {
-			order := ctx.Format.SpeakingOrder(1)
-			prior := BuildR1PriorPitches(order, ctx.RoundResults[1], ctx.GetCodename, ctx.CurrentModelIx)
+			order := ctx.Structure.SpeakingOrder(1)
+			prior := BuildR1PriorPitches(order, ctx.RoundResults[1], ctx.Codenames, ctx.CurrentModelIx)
 			return prompts.GetRound1PromptWithPrior(prior)
 		}
 		return prompts.GetRound1Prompt()
 	case 2:
-		order := ctx.Format.SpeakingOrder(1)
-		return prompts.GetRound2Prompt(BuildPriorRoundContent(1, order, ctx.RoundResults[1], ctx.GetCodename))
+		order := ctx.Structure.SpeakingOrder(1)
+		return prompts.GetRound2Prompt(BuildPriorRoundContent(1, order, ctx.RoundResults[1], ctx.Codenames))
 	case 3:
-		order := ctx.Format.SpeakingOrder(2)
-		return prompts.GetRound3Prompt(BuildPriorRoundContent(2, order, ctx.RoundResults[2], ctx.GetCodename))
+		order := ctx.Structure.SpeakingOrder(2)
+		return prompts.GetRound3Prompt(BuildPriorRoundContent(2, order, ctx.RoundResults[2], ctx.Codenames))
 	case 4:
-		priorDebate := BuildR4PriorDebate(ctx.RoundResults, ctx.Format, ctx.GetCodename)
+		priorDebate := BuildR4PriorDebate(ctx.RoundResults, ctx.Structure, ctx.Codenames)
 		return prompts.GetRound4Prompt(priorDebate)
 	case 5:
 		synth := ""
 		for _, t := range ctx.RoundResults[4] {
 			synth += "\n### Synthesis Plan:\n" + t + "\n\n---\n"
 		}
-		order5 := ctx.Format.SpeakingOrder(5)
-		priorVotes := BuildR5PriorVotes(order5, ctx.RoundResults[5], ctx.GetCodename, ctx.CurrentModelIx)
+		order5 := ctx.Structure.SpeakingOrder(5)
+		priorVotes := BuildR5PriorVotes(order5, ctx.RoundResults[5], ctx.Codenames, ctx.CurrentModelIx)
 		return prompts.GetRound5Prompt(synth, priorVotes)
 	default:
 		return "Provide your response for this round based on the debate so far."
@@ -181,8 +189,8 @@ func BuildResearchDossier(r0 map[string]string, researchAssignments map[string]s
 }
 
 // BuildPriorRoundContent formats one round's results in stable speaker order.
-func BuildPriorRoundContent(round int, order []string, results map[string]string, getCodename func(string) string) string {
-	if order == nil || results == nil || getCodename == nil {
+func BuildPriorRoundContent(round int, order []string, results map[string]string, codenames map[string]string) string {
+	if order == nil || results == nil {
 		return ""
 	}
 	var parts []string
@@ -191,15 +199,15 @@ func BuildPriorRoundContent(round int, order []string, results map[string]string
 		if !ok {
 			continue
 		}
-		code := getCodename(key)
+		code := lookupCodename(codenames, key)
 		parts = append(parts, "Proposal "+code+":\n\n"+text)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
 // BuildR1PriorPitches returns formatted prior pitches for round 1.
-func BuildR1PriorPitches(order []string, results map[string]string, getCodename func(string) string, currentModelIx int) string {
-	if order == nil || results == nil || getCodename == nil {
+func BuildR1PriorPitches(order []string, results map[string]string, codenames map[string]string, currentModelIx int) string {
+	if order == nil || results == nil {
 		return ""
 	}
 	var parts []string
@@ -209,15 +217,15 @@ func BuildR1PriorPitches(order []string, results map[string]string, getCodename 
 		if !ok {
 			continue
 		}
-		code := getCodename(key)
+		code := lookupCodename(codenames, key)
 		parts = append(parts, "Proposal "+code+":\n\n"+text)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
 // BuildR5PriorVotes returns formatted prior votes for round 5.
-func BuildR5PriorVotes(order []string, results map[string]string, getCodename func(string) string, currentModelIx int) string {
-	if order == nil || results == nil || getCodename == nil {
+func BuildR5PriorVotes(order []string, results map[string]string, codenames map[string]string, currentModelIx int) string {
+	if order == nil || results == nil {
 		return ""
 	}
 	var parts []string
@@ -227,15 +235,15 @@ func BuildR5PriorVotes(order []string, results map[string]string, getCodename fu
 		if !ok {
 			continue
 		}
-		code := getCodename(key)
+		code := lookupCodename(codenames, key)
 		parts = append(parts, "Proposal "+code+":\n\n"+text)
 	}
 	return strings.Join(parts, "\n\n")
 }
 
 // BuildR4PriorDebate returns formatted R1+R2+R3 content for the synthesis round.
-func BuildR4PriorDebate(roundResults map[int]map[string]string, format Format, getCodename func(string) string) string {
-	if format == nil || getCodename == nil {
+func BuildR4PriorDebate(roundResults map[int]map[string]string, structure DebateStructure, codenames map[string]string) string {
+	if structure == nil {
 		return ""
 	}
 	var sections []string
@@ -244,11 +252,11 @@ func BuildR4PriorDebate(roundResults map[int]map[string]string, format Format, g
 		if !ok {
 			continue
 		}
-		order := format.SpeakingOrder(round)
+		order := structure.SpeakingOrder(round)
 		if order == nil {
 			continue
 		}
-		s := BuildPriorRoundContent(round, order, results, getCodename)
+		s := BuildPriorRoundContent(round, order, results, codenames)
 		if s == "" {
 			continue
 		}
@@ -260,4 +268,14 @@ func BuildR4PriorDebate(roundResults map[int]map[string]string, format Format, g
 		sections = append(sections, title+"\n\n"+s)
 	}
 	return strings.Join(sections, "\n\n---\n\n")
+}
+
+// lookupCodename returns the codename for a key, falling back to the key itself.
+func lookupCodename(codenames map[string]string, key string) string {
+	if codenames != nil {
+		if c, ok := codenames[key]; ok {
+			return c
+		}
+	}
+	return key
 }

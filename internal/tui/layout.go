@@ -225,11 +225,11 @@ func modelStatusIndicator(status string, spinnerFrame int) string {
 }
 
 // roundStatusIndicator returns a styled indicator for a round's status.
-func roundStatusIndicator(roundIdx, currentRound int, phase string) string {
+func roundStatusIndicator(roundIdx, currentRound int, phase engine.Phase) string {
 	switch {
 	case roundIdx < currentRound:
 		return successStyle.Render("✓")
-	case roundIdx == currentRound && (phase == phaseRound || phase == phaseRoundSummary || phase == phaseRoundAutoMod):
+	case roundIdx == currentRound && (phase == engine.PhaseRound || phase == engine.PhaseRoundSummary || phase == engine.PhaseRoundAutoMod):
 		return lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("▶")
 	default:
 		return dimStyle.Render("·")

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/iota-uz/warroom/internal/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	openai "github.com/sashabaranov/go-openai"
 )
@@ -23,6 +24,7 @@ type CallAPIAction struct {
 	ModelKey  string
 	Messages  []openrouter.Message
 	MaxTokens int
+	API       openrouter.OpenRouterAPI
 }
 
 func (CallAPIAction) engineAction() {}
@@ -32,6 +34,7 @@ type CallDiscoveryAction struct {
 	Messages  []openrouter.DiscoveryMessage
 	Tools     []openai.Tool
 	MaxTokens int
+	API       openrouter.OpenRouterAPI
 }
 
 func (CallDiscoveryAction) engineAction() {}
@@ -40,10 +43,13 @@ func (CallDiscoveryAction) engineAction() {}
 // The engine has already configured the tool executor with the right context
 // before returning this action.
 type CallWithToolsAction struct {
-	ModelKey  string
-	Messages  []openrouter.Message
-	MaxTokens int
-	Round     int
+	ModelKey    string
+	Messages    []openrouter.Message
+	MaxTokens   int
+	Round       int
+	API         openrouter.OpenRouterAPI
+	Executor    openrouter.ToolExecutor
+	CostTracker *debate.CostTracker
 }
 
 func (CallWithToolsAction) engineAction() {}
@@ -53,6 +59,7 @@ type SummarizeRoundAction struct {
 	Round     int
 	Messages  []openrouter.Message
 	MaxTokens int
+	API       openrouter.OpenRouterAPI
 }
 
 func (SummarizeRoundAction) engineAction() {}
@@ -62,6 +69,7 @@ type RunAutoModAction struct {
 	Round     int
 	Messages  []openrouter.Message
 	MaxTokens int
+	API       openrouter.OpenRouterAPI
 }
 
 func (RunAutoModAction) engineAction() {}
@@ -69,6 +77,7 @@ func (RunAutoModAction) engineAction() {}
 // LoadSessionAction requests loading a session for resume.
 type LoadSessionAction struct {
 	SessionID string
+	Loader    SessionLoader
 }
 
 func (LoadSessionAction) engineAction() {}

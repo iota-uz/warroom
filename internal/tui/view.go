@@ -19,11 +19,11 @@ func (m Model) View() string {
 	}
 
 	switch m.phase() {
-	case phaseAPIKeySetup, phaseTopicInput:
+	case engine.PhaseAPIKeySetup, engine.PhaseTopicInput:
 		return m.renderInputView()
-	case phaseError:
+	case engine.PhaseError:
 		return m.renderErrorView()
-	case phaseDiscovery, phaseAskUser:
+	case engine.PhaseDiscovery, engine.PhaseAskUser:
 		return m.renderDiscoveryView()
 	default:
 		return m.renderDashboardView()
@@ -46,7 +46,7 @@ func (m Model) renderInputView() string {
 	content.WriteString("\n\n")
 
 	switch m.phase() {
-	case phaseAPIKeySetup:
+	case engine.PhaseAPIKeySetup:
 		if m.APIKeyInput != nil {
 			content.WriteString(dimStyle.Render("  OpenRouter API key not found."))
 			content.WriteString("\n\n")
@@ -54,7 +54,7 @@ func (m Model) renderInputView() string {
 			content.WriteString("\n\n")
 			content.WriteString(dimStyle.Render("  Press Enter to save to Keychain. ctrl+c to quit."))
 		}
-	case phaseTopicInput:
+	case engine.PhaseTopicInput:
 		if m.TopicInput != nil {
 			content.WriteString(dimStyle.Render("  Enter your mission or topic for the debate:"))
 			content.WriteString("\n\n")
@@ -92,7 +92,7 @@ func (m Model) renderDiscoveryView() string {
 	totalCost := m.Engine.TotalCost()
 	header := renderHeader(-1, "", totalCost, elapsed, ps.TotalW, m.CheapMode)
 
-	if m.phase() == phaseAskUser && m.AskUser != nil {
+	if m.phase() == engine.PhaseAskUser && m.AskUser != nil {
 		askView := m.AskUser.View()
 		status := renderStatusBar("Answering Opus's questions", ps.TotalW)
 		return header + "\n" + askView + "\n" + status
@@ -145,7 +145,7 @@ func (m Model) renderDashboardView() string {
 	}
 
 	statusText := m.Engine.StatusLine()
-	if m.phase() == phaseComplete {
+	if m.phase() == engine.PhaseComplete {
 		statusText = "Debate complete. Press q or ctrl+c to exit."
 	}
 	status := renderStatusBar(statusText, ps.TotalW)
@@ -203,7 +203,8 @@ func (m Model) renderFeedContentFromActivities(maxW int, activities []engine.Act
 				b.WriteString("\n")
 			}
 			currentRound = entry.Round
-			b.WriteString(roundHeaderStyle.Render(fmt.Sprintf(" R%d %s", entry.Round, entry.RoundName)))
+			roundName := m.Engine.Format().RoundName(entry.Round)
+			b.WriteString(roundHeaderStyle.Render(fmt.Sprintf(" R%d %s", entry.Round, roundName)))
 			b.WriteString("\n")
 			ruleW := maxW / 3
 			if ruleW < 10 {
@@ -216,8 +217,8 @@ func (m Model) renderFeedContentFromActivities(maxW int, activities []engine.Act
 		name := nameStyle.Render(entry.ModelKey)
 
 		codePart := ""
-		if entry.Codename != "" {
-			codePart = dimStyle.Render(" (" + entry.Codename + ")")
+		if codename := m.Engine.GetCodename(entry.ModelKey); codename != "" && codename != entry.ModelKey {
+			codePart = dimStyle.Render(" (" + codename + ")")
 		}
 
 		switch entry.Status {
@@ -301,7 +302,7 @@ func (m Model) renderStatsContent(maxW int) string {
 		indicator := roundStatusIndicator(r, currentRound, m.phase())
 		label := fmt.Sprintf(" %s %d %s", indicator, r, roundLabel(r))
 
-		if r == currentRound && (m.phase() == phaseRound || m.phase() == phaseRoundSummary || m.phase() == phaseRoundAutoMod) {
+		if r == currentRound && (m.phase() == engine.PhaseRound || m.phase() == engine.PhaseRoundSummary || m.phase() == engine.PhaseRoundAutoMod) {
 			b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(label) + "\n")
 		} else if r < currentRound {
 			b.WriteString(successStyle.Render(label) + "\n")
@@ -314,10 +315,10 @@ func (m Model) renderStatsContent(maxW int) string {
 }
 
 func (m Model) modelStatus(key string) string {
-	if m.phase() == phaseComplete {
+	if m.phase() == engine.PhaseComplete {
 		return "done"
 	}
-	if m.phase() != phaseRound && m.phase() != phaseRoundSummary && m.phase() != phaseRoundAutoMod {
+	if m.phase() != engine.PhaseRound && m.phase() != engine.PhaseRoundSummary && m.phase() != engine.PhaseRoundAutoMod {
 		return "waiting"
 	}
 
@@ -329,7 +330,7 @@ func (m Model) modelStatus(key string) string {
 			if i < currentModelIx {
 				return "done"
 			}
-			if i == currentModelIx && m.phase() == phaseRound {
+			if i == currentModelIx && m.phase() == engine.PhaseRound {
 				return "calling"
 			}
 			return "waiting"

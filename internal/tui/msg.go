@@ -142,7 +142,6 @@ func CallWithToolsCmd(
 	roundN int,
 	exec openrouter.ToolExecutor,
 	costDetail *debate.CostTracker,
-	roundResults map[int]map[string]string,
 	progressCh chan ToolProgressMsg,
 ) tea.Cmd {
 	return func() tea.Msg {
