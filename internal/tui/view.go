@@ -233,6 +233,11 @@ func (m Model) renderFeedContent(maxW int) string {
 	for _, entry := range m.Activities {
 		if entry.IsSystem {
 			b.WriteString(dimStyle.Render(" "+entry.Label) + "\n")
+			if entry.Excerpt != "" {
+				for _, excLine := range strings.Split(entry.Excerpt, "\n") {
+					b.WriteString("    " + excerptStyle.Render(excLine) + "\n")
+				}
+			}
 			continue
 		}
 
@@ -270,11 +275,12 @@ func (m Model) renderFeedContent(maxW int) string {
 				if excW < 10 {
 					excW = 10
 				}
-				exc := entry.Excerpt
-				if len(exc) > excW {
-					exc = exc[:excW-3] + "..."
+				for _, excLine := range strings.Split(entry.Excerpt, "\n") {
+					if len(excLine) > excW {
+						excLine = excLine[:excW-3] + "..."
+					}
+					b.WriteString("    " + excerptStyle.Render(excLine) + "\n")
 				}
-				b.WriteString("    " + excerptStyle.Render(exc) + "\n")
 			}
 		case "calling":
 			frame := spinnerFrames[m.SpinnerFrame%len(spinnerFrames)]
@@ -304,11 +310,26 @@ func (m Model) renderFeedContent(maxW int) string {
 	return b.String()
 }
 
-// renderLogLines renders the classic log lines (fallback).
+// renderLogLines renders the classic log lines (fallback) with word wrapping.
 func (m Model) renderLogLines(maxW int) string {
 	var b strings.Builder
+	wrapW := maxW - 2 // 1 char indent + 1 margin
+	if wrapW < 20 {
+		wrapW = 20
+	}
 	for _, line := range m.LogLines {
-		b.WriteString(" " + line + "\n")
+		if len(line) <= wrapW {
+			b.WriteString(" " + line + "\n")
+		} else {
+			wrapped := wordWrap(line, wrapW)
+			for i, wl := range wrapped {
+				if i == 0 {
+					b.WriteString(" " + wl + "\n")
+				} else {
+					b.WriteString("   " + wl + "\n") // continuation indent
+				}
+			}
+		}
 	}
 	return b.String()
 }

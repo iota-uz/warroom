@@ -208,7 +208,17 @@ func (m *Model) startPhase() tea.Cmd {
 		// No topic from file, resume, or initial: ask in TUI
 		ti := textinput.New()
 		ti.Placeholder = "e.g. Should we adopt microservices or a monolith?"
-		ti.Width = 60
+		inputW := 80
+		if m.Width > 20 {
+			inputW = m.Width - 10
+		}
+		if inputW > 120 {
+			inputW = 120
+		}
+		if inputW < 40 {
+			inputW = 40
+		}
+		ti.Width = inputW
 		m.TopicInput = &ti
 		m.Phase = phaseTopicInput
 		m.StatusLine = "Enter your mission or topic for the debate:"
@@ -327,6 +337,11 @@ func (m *Model) addSystemActivity(label string) {
 	m.addActivity(ActivityEntry{IsSystem: true, Label: label})
 }
 
+// addSystemActivityWithExcerpt appends a system entry with a preview excerpt.
+func (m *Model) addSystemActivityWithExcerpt(label, excerpt string) {
+	m.addActivity(ActivityEntry{IsSystem: true, Label: label, Excerpt: excerpt})
+}
+
 // addModelActivity appends a model response activity entry.
 // If the last entry is a "calling" entry for the same model+round, it is replaced.
 func (m *Model) addModelActivity(round int, modelKey, content, status string) {
@@ -335,7 +350,7 @@ func (m *Model) addModelActivity(round int, modelKey, content, status string) {
 		codename = m.Anon.GetCodename(modelKey)
 	}
 	roundName := config.RoundNames[round]
-	excerpt := firstLine(content, 60)
+	excerpt := firstNLines(content, 3, 120)
 	entry := ActivityEntry{
 		Round:     round,
 		ModelKey:  modelKey,
@@ -389,6 +404,31 @@ func firstLine(s string, maxLen int) string {
 		s = s[:maxLen-3] + "..."
 	}
 	return s
+}
+
+// firstNLines extracts the first n non-empty lines from s, each truncated to maxLen.
+// Lines are joined with newlines.
+func firstNLines(s string, n, maxLen int) string {
+	s = strings.TrimSpace(s)
+	if s == "" || n <= 0 {
+		return ""
+	}
+	raw := strings.Split(s, "\n")
+	var lines []string
+	for _, line := range raw {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if len(line) > maxLen {
+			line = line[:maxLen-3] + "..."
+		}
+		lines = append(lines, line)
+		if len(lines) >= n {
+			break
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func maskKey(k string) string {
@@ -1019,7 +1059,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.log(fmt.Sprintf("Round %d summary saved.", msg.Round))
-			m.addSystemActivity(fmt.Sprintf("Round %d summary saved", msg.Round))
+			m.addSystemActivityWithExcerpt(
+				fmt.Sprintf("Round %d summary", msg.Round),
+				firstNLines(msg.Summary, 2, 120),
+			)
 		}
 		m.Phase = phaseRoundAutoMod
 		m.StatusLine = fmt.Sprintf("Auto-moderator for round %d...", msg.Round)

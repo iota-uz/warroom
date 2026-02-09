@@ -2,9 +2,9 @@
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
  · deepseek            │  Key: ***                                                              │ Tokens                
-   deepseek            │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar, su │  In:  0               
- · kimi                │  Moderator: google/gemini-3-flash-preview                              │  Out: 0               
-   kimi                │                                                                        │                       
+   deepseek            │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  0               
+ · kimi                │    summarizer                                                          │  Out: 0               
+   kimi                │  Moderator: google/gemini-3-flash-preview                              │                       
  · gpt                 │                                                                        │ Cost                  
    gpt                 │                                                                        │  Total: $0.0000       
  · opus                │                                                                        │                       

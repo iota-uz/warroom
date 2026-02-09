@@ -87,7 +87,7 @@ func NewAskModel(input AskInput) AskModel {
 	for i, q := range input.Questions {
 		ti := textinput.New()
 		ti.Placeholder = "Type your answer..."
-		ti.Width = 60
+		ti.Width = 80
 		// "Type something" option is appended at index len(q.Options)
 		_ = q
 		states[i] = questionState{
