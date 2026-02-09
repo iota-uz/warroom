@@ -17,6 +17,48 @@ type Dir string
 
 func (d Dir) Path(rel string) string { return filepath.Join(string(d), rel) }
 
+// SessionLoader loads session state by ID (e.g. "latest" or a timestamp dir name).
+// Used by the TUI for resume; tests can inject a mock.
+type SessionLoader interface {
+	Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error)
+}
+
+// DefaultLoader implements SessionLoader using the filesystem (WARROOM_DIR or cwd/sessions).
+type DefaultLoader struct{}
+
+func (DefaultLoader) Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error) {
+	base := os.Getenv("WARROOM_DIR")
+	if base == "" {
+		cwd, _ := os.Getwd()
+		base = filepath.Join(cwd, "sessions")
+	}
+	if sessionID == "latest" {
+		latest := filepath.Join(base, "latest")
+		info, err := os.Lstat(latest)
+		if err != nil {
+			return "", "", nil, nil, nil, nil, 0, err
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return "", "", nil, nil, nil, nil, 0, fmt.Errorf("latest is not a symlink")
+		}
+		dest, err := os.Readlink(latest)
+		if err != nil {
+			return "", "", nil, nil, nil, nil, 0, err
+		}
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(base, dest)
+		}
+		sessionDir = dest
+	} else {
+		sessionDir = filepath.Join(base, sessionID)
+	}
+	if _, err := os.Stat(sessionDir); err != nil {
+		return "", "", nil, nil, nil, nil, 0, err
+	}
+	topic, masterMap, reverseMap, history, summaries, resumeRound, err = LoadState(sessionDir)
+	return sessionDir, topic, masterMap, reverseMap, history, summaries, resumeRound, err
+}
+
 // LoadState reads topic, anonymization, round results and summaries from a session dir.
 // Returns resumeRound = next round to run (0-5), or 6 if complete.
 func LoadState(sessionDir string) (

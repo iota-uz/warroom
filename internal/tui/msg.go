@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -99,9 +98,9 @@ type DiscoveryStepResult struct {
 }
 
 // DiscoveryStepCmd makes one discovery API call and returns DiscoveryStepResult.
-func DiscoveryStepCmd(messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int) tea.Cmd {
+func DiscoveryStepCmd(api openrouter.OpenRouterAPI, messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int) tea.Cmd {
 	return func() tea.Msg {
-		content, toolCalls, pt, ct, err := openrouter.CallDiscoveryStep(messages, tools, maxTokens)
+		content, toolCalls, pt, ct, err := api.CallDiscoveryStep(messages, tools, maxTokens)
 		return DiscoveryStepResult{
 			Content:   content,
 			ToolCalls: toolCalls,
@@ -122,9 +121,9 @@ func parseAskInput(argsJSON string) (AskInput, error) {
 }
 
 // APICallCmd returns a Cmd that calls OpenRouter and sends APICallResult.
-func APICallCmd(modelKey string, messages []openrouter.Message, maxTokens int) tea.Cmd {
+func APICallCmd(api openrouter.OpenRouterAPI, modelKey string, messages []openrouter.Message, maxTokens int) tea.Cmd {
 	return func() tea.Msg {
-		content, pt, ct, err := openrouter.Call(modelKey, messages, maxTokens)
+		content, pt, ct, err := api.Call(modelKey, messages, maxTokens)
 		return APICallResult{
 			ModelKey: modelKey,
 			Content:  content,
@@ -138,6 +137,7 @@ func APICallCmd(modelKey string, messages []openrouter.Message, maxTokens int) t
 // CallWithToolsCmd runs OpenRouter with tools (agentic loop) and sends APICallResult.
 // exec.DebateHistory and exec.RoundForRecord are set inside the Cmd from roundResults and roundN.
 func CallWithToolsCmd(
+	api openrouter.OpenRouterAPI,
 	modelKey string,
 	messages []openrouter.Message,
 	maxTokens int,
@@ -153,7 +153,7 @@ func CallWithToolsCmd(
 		if costDetail != nil {
 			recordUsage = func(rn int, mk string, pt, ct int) { costDetail.Record(rn, mk, pt, ct) }
 		}
-		content, _, err := openrouter.CallWithTools(modelKey, messages, maxTokens, roundN, exec, true, nil, recordUsage)
+		content, _, err := api.CallWithTools(modelKey, messages, maxTokens, roundN, exec, true, nil, recordUsage)
 		if err != nil {
 			return APICallResult{ModelKey: modelKey, Err: err}
 		}
@@ -173,7 +173,7 @@ func loadTopicFileCmd(path string) tea.Cmd {
 }
 
 // RoundSummaryCmd runs the summarizer and sends RoundSummaryDone.
-func RoundSummaryCmd(round int, results map[string]string, topic string) tea.Cmd {
+func RoundSummaryCmd(api openrouter.OpenRouterAPI, round int, results map[string]string, topic string) tea.Cmd {
 	return func() tea.Msg {
 		// Build input in stable speaker order
 		var parts []string
@@ -202,7 +202,7 @@ func RoundSummaryCmd(round int, results map[string]string, topic string) tea.Cmd
 			{Role: "system", Content: "You are the War Room Moderator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."},
 			{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 		}
-		summary, _, _, err := openrouter.Call("summarizer", msgs, 5000)
+		summary, _, _, err := api.Call("summarizer", msgs, 5000)
 		if err != nil {
 			return RoundSummaryDone{Round: round, Err: err}
 		}
@@ -211,7 +211,7 @@ func RoundSummaryCmd(round int, results map[string]string, topic string) tea.Cmd
 }
 
 // AutoModCmd runs the auto-moderator and sends AutoModDone.
-func AutoModCmd(round int, results map[string]string) tea.Cmd {
+func AutoModCmd(api openrouter.OpenRouterAPI, round int, results map[string]string) tea.Cmd {
 	return func() tea.Msg {
 		var parts []string
 		if round >= 0 && round < len(config.SpeakingOrderByRound) {
@@ -239,7 +239,7 @@ func AutoModCmd(round int, results map[string]string) tea.Cmd {
 			{Role: "system", Content: "You are the War Room auto-moderator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [AUTO-MODERATOR]: <nudge>. If no nudge needed: [AUTO-MODERATOR]: Round was productive. Continue."},
 			{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 		}
-		note, _, _, err := openrouter.Call("moderator", msgs, 500)
+		note, _, _, err := api.Call("moderator", msgs, 500)
 		if err != nil {
 			return AutoModDone{Round: round, Err: err}
 		}
@@ -247,39 +247,10 @@ func AutoModCmd(round int, results map[string]string) tea.Cmd {
 	}
 }
 
-// LoadResumeCmd loads session state from disk and sends SessionLoadedMsg.
-func LoadResumeCmd(sessionID string) tea.Cmd {
+// LoadResumeCmd loads session state via the given loader and sends SessionLoadedMsg.
+func LoadResumeCmd(sessionID string, loader session.SessionLoader) tea.Cmd {
 	return func() tea.Msg {
-		base := os.Getenv("WARROOM_DIR")
-		if base == "" {
-			cwd, _ := os.Getwd()
-			base = filepath.Join(cwd, "sessions")
-		}
-		var sessionDir string
-		if sessionID == "latest" {
-			latest := filepath.Join(base, "latest")
-			info, err := os.Lstat(latest)
-			if err != nil {
-				return SessionLoadedMsg{Err: err}
-			}
-			if info.Mode()&os.ModeSymlink == 0 {
-				return SessionLoadedMsg{Err: fmt.Errorf("latest is not a symlink")}
-			}
-			dest, err := os.Readlink(latest)
-			if err != nil {
-				return SessionLoadedMsg{Err: err}
-			}
-			if !filepath.IsAbs(dest) {
-				dest = filepath.Join(base, dest)
-			}
-			sessionDir = dest
-		} else {
-			sessionDir = filepath.Join(base, sessionID)
-		}
-		if _, err := os.Stat(sessionDir); err != nil {
-			return SessionLoadedMsg{Err: err}
-		}
-		topic, master, reverse, hist, sums, resumeRound, err := session.LoadState(sessionDir)
+		sessionDir, topic, master, reverse, hist, sums, resumeRound, err := loader.Load(sessionID)
 		if err != nil {
 			return SessionLoadedMsg{Err: err}
 		}

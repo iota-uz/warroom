@@ -146,3 +146,98 @@ func TestLoadState_Adversarial(t *testing.T) {
 		assert.Equal(t, 0, resumeRound)
 	})
 }
+
+func TestDir_WriteTopic(t *testing.T) {
+	dir := t.TempDir()
+	d := Dir(dir)
+	require.NoError(t, d.WriteTopic("my topic"))
+	b, err := os.ReadFile(d.Path("topic.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "my topic", string(b))
+}
+
+func TestDir_WriteRound(t *testing.T) {
+	dir := t.TempDir()
+	d := Dir(dir)
+	results := map[string]string{"gpt": "response A", "opus": "response B"}
+	require.NoError(t, d.WriteRound(1, "PITCH", "the topic", results))
+	md, err := os.ReadFile(d.Path("round_1.md"))
+	require.NoError(t, err)
+	body := string(md)
+	assert.Contains(t, body, "# Round 1 — PITCH")
+	assert.Contains(t, body, "GPT")
+	assert.Contains(t, body, "response A")
+	assert.Contains(t, body, "OPUS")
+	assert.Contains(t, body, "response B")
+	var j struct {
+		Round   int               `json:"round"`
+		Results map[string]string `json:"results"`
+	}
+	jb, _ := os.ReadFile(d.Path("round_1.json"))
+	require.NoError(t, json.Unmarshal(jb, &j))
+	assert.Equal(t, 1, j.Round)
+	assert.Equal(t, results, j.Results)
+}
+
+func TestDir_WriteRoundSummary(t *testing.T) {
+	dir := t.TempDir()
+	d := Dir(dir)
+	require.NoError(t, d.WriteRoundSummary(2, "Summary text here"))
+	b, err := os.ReadFile(d.Path("round_2_summary.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(b), "# Round 2 — Summary")
+	assert.Contains(t, string(b), "Summary text here")
+}
+
+func TestDir_WriteAnonymization(t *testing.T) {
+	dir := t.TempDir()
+	d := Dir(dir)
+	master := map[string]string{"gpt": "Alpha"}
+	reverse := map[string]string{"Alpha": "gpt"}
+	require.NoError(t, d.WriteAnonymization(master, reverse, "# Mapping\nAlpha = GPT"))
+	assert.FileExists(t, d.Path("anonymization_map.md"))
+	assert.FileExists(t, d.Path("anonymization_map.json"))
+	b, _ := os.ReadFile(d.Path("anonymization_map.json"))
+	var m map[string]interface{}
+	require.NoError(t, json.Unmarshal(b, &m))
+	assert.Equal(t, "Alpha", m["master_map"].(map[string]interface{})["gpt"])
+}
+
+func TestDir_WriteVerdict(t *testing.T) {
+	dir := t.TempDir()
+	d := Dir(dir)
+	r4 := map[string]string{"gpt": "synthesis"}
+	r5 := map[string]string{"gpt": "vote"}
+	details := []string{"- **GPT**: YES @ 80/100"}
+	require.NoError(t, d.WriteVerdict("Topic", "mapping", r4, r5, 0.5, details))
+	b, err := os.ReadFile(d.Path("VERDICT.md"))
+	require.NoError(t, err)
+	body := string(b)
+	assert.Contains(t, body, "WAR ROOM v6")
+	assert.Contains(t, body, "Topic")
+	assert.Contains(t, body, "Synthesized Strategy")
+	assert.Contains(t, body, "synthesis")
+	assert.Contains(t, body, "Weighted Tally")
+	assert.Contains(t, body, "$0.5000")
+}
+
+func TestDefaultLoader_Load(t *testing.T) {
+	dir := t.TempDir()
+	d := Dir(dir)
+	require.NoError(t, d.WriteTopic("resume topic"))
+	// Load by explicit dir name (base is cwd/sessions; we can't use that easily from test).
+	// So test with a loader that resolves to our temp dir: use filepath.Base(dir) and set WARROOM_DIR to parent.
+	base := filepath.Dir(dir)
+	name := filepath.Base(dir)
+	t.Setenv("WARROOM_DIR", base)
+	loader := DefaultLoader{}
+	sessionDir, topic, master, reverse, history, summaries, resumeRound, err := loader.Load(name)
+	require.NoError(t, err)
+	assert.Equal(t, dir, sessionDir)
+	assert.Equal(t, "resume topic", topic)
+	assert.NotNil(t, master)
+	assert.NotNil(t, reverse)
+	assert.NotNil(t, history)
+	assert.NotNil(t, summaries)
+	assert.Equal(t, 0, resumeRound)
+}

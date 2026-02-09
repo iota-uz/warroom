@@ -56,6 +56,14 @@ type Model struct {
 	Anon       *debate.Anonymizer
 	Executor   *debate.Executor
 
+	API           openrouter.OpenRouterAPI
+	SessionLoader session.SessionLoader
+
+	// Optional overrides for tests (when non-nil, used instead of default behavior).
+	SystemPromptFunc   func(modelKey string, round int) string
+	RoundPromptFunc    func(modelKey string, round int) string
+	SessionDirProvider func() (string, error)
+
 	NoDiscovery   bool
 	TopicFilePath string
 	ResumeSession string
@@ -91,6 +99,8 @@ func NewModel(opts ModelOpts) Model {
 		KB:             kb,
 		Anon:           anon,
 		Executor:       exec,
+		API:            openrouter.NewLiveAPI(),
+		SessionLoader:  session.DefaultLoader{},
 		NoDiscovery:    opts.NoDiscovery,
 		TopicFilePath:  opts.TopicFile,
 		ResumeSession:  opts.ResumeSession,
@@ -116,7 +126,7 @@ func (m *Model) startPhase() tea.Cmd {
 		if m.ResumeSession != "" {
 			m.Phase = "resume_loading"
 			m.StatusLine = "Loading session to resume..."
-			return LoadResumeCmd(m.ResumeSession)
+			return LoadResumeCmd(m.ResumeSession, m.SessionLoader)
 		}
 		if m.TopicFilePath != "" {
 			m.Phase = "loading_topic"
@@ -175,7 +185,7 @@ func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
 	firstMsg := prompts.BuildDiscoveryFirstMessage(userContent)
 	m.DiscoveryMessages = openrouter.NewDiscoveryMessages(sys, firstMsg)
 	m.DiscoveryTurns = 0
-	return DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
 }
 
 // finishDiscovery processes implicit termination (no tool calls).
@@ -285,18 +295,18 @@ func (m *Model) continueDiscoveryLoop() tea.Cmd {
 		})
 		m.Phase = phaseDiscovery
 		m.StatusLine = "Opus finalizing brief..."
-		return DiscoveryStepCmd(m.DiscoveryMessages, nil, 3000)
+		return DiscoveryStepCmd(m.API, m.DiscoveryMessages, nil, 3000)
 	}
 
 	m.Phase = phaseDiscovery
 	m.StatusLine = "Opus thinking..."
-	return DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
 }
 
 func (m *Model) smokeTestCmd() tea.Cmd {
 	// Simple smoke: call one model (e.g. opus) with one message
 	msgs := []openrouter.Message{{Role: "user", Content: "Reply with exactly: OK"}}
-	return APICallCmd("opus", msgs, 10)
+	return APICallCmd(m.API, "opus", msgs, 10)
 }
 
 func (m *Model) runCurrentModelCmd() tea.Cmd {
@@ -305,8 +315,17 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 		return nil
 	}
 	modelKey := order[m.CurrentModelIx]
-	sys := m.systemPrompt(modelKey, m.CurrentRound)
-	user := m.roundPrompt(modelKey, m.CurrentRound)
+	var sys, user string
+	if m.SystemPromptFunc != nil {
+		sys = m.SystemPromptFunc(modelKey, m.CurrentRound)
+	} else {
+		sys = m.systemPrompt(modelKey, m.CurrentRound)
+	}
+	if m.RoundPromptFunc != nil {
+		user = m.RoundPromptFunc(modelKey, m.CurrentRound)
+	} else {
+		user = m.roundPrompt(modelKey, m.CurrentRound)
+	}
 	msgs := []openrouter.Message{
 		{Role: "system", Content: sys},
 		{Role: "user", Content: user},
@@ -317,9 +336,9 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 	}
 	// Rounds 0-4: use tools (warroom_search, calculate, warroom_recall)
 	if m.Executor != nil && m.CurrentRound >= 0 && m.CurrentRound <= 4 {
-		return CallWithToolsCmd(modelKey, msgs, maxTok, m.CurrentRound, m.Executor, m.CostDetail, m.RoundResults)
+		return CallWithToolsCmd(m.API, modelKey, msgs, maxTok, m.CurrentRound, m.Executor, m.CostDetail, m.RoundResults)
 	}
-	return APICallCmd(modelKey, msgs, maxTok)
+	return APICallCmd(m.API, modelKey, msgs, maxTok)
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -603,7 +622,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.Phase = phaseRoundSummary
 				m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
-				return m, RoundSummaryCmd(m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+				return m, RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
 			}
 			m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, order[m.CurrentModelIx])
 			return m, m.runCurrentModelCmd()
@@ -620,7 +639,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Phase = phaseRoundAutoMod
 		m.StatusLine = fmt.Sprintf("Auto-moderator for round %d...", msg.Round)
-		return m, AutoModCmd(msg.Round, m.RoundResults[msg.Round])
+		return m, AutoModCmd(m.API, msg.Round, m.RoundResults[msg.Round])
 
 	case AutoModDone:
 		if msg.Err != nil {
@@ -764,6 +783,16 @@ func (m Model) roundPrompt(modelKey string, round int) string {
 }
 
 func (m *Model) ensureSessionDir() error {
+	if m.SessionDirProvider != nil {
+		dir, err := m.SessionDirProvider()
+		if err != nil {
+			m.log("Session dir (provider): " + err.Error())
+			return err
+		}
+		m.SessionDir = dir
+		m.log("Session: " + m.SessionDir)
+		return nil
+	}
 	base := os.Getenv("WARROOM_DIR")
 	if base == "" {
 		cwd, err := os.Getwd()

@@ -67,3 +67,47 @@ func trunc(s string, n int) string {
 	}
 	return s[:n] + "..."
 }
+
+func TestGetPersonaBlock(t *testing.T) {
+	got := GetPersonaBlock("gpt")
+	assert.Contains(t, got, "YOUR ROLE:")
+	assert.NotEmpty(t, got)
+	gotUnknown := GetPersonaBlock("unknown")
+	assert.Empty(t, gotUnknown)
+}
+
+func TestBuildMemoryBlock(t *testing.T) {
+	history := map[int]map[string]string{
+		0: {"gpt": "my round 0 response"},
+		1: {"gpt": "my round 1 response"},
+	}
+	got := BuildMemoryBlock("gpt", history, 500)
+	assert.Contains(t, got, "YOUR PRIOR POSITIONS")
+	assert.Contains(t, got, "Round 0:")
+	assert.Contains(t, got, "my round 0 response")
+	assert.Contains(t, got, "Round 1:")
+	assert.Contains(t, got, "my round 1 response")
+	gotEmpty := BuildMemoryBlock("gpt", nil, 500)
+	assert.Empty(t, gotEmpty)
+	gotWrongModel := BuildMemoryBlock("opus", map[int]map[string]string{0: {"gpt": "x"}}, 500)
+	assert.Empty(t, gotWrongModel)
+}
+
+func TestGetSystemPromptR0(t *testing.T) {
+	got := GetSystemPromptR0("gpt", "my topic")
+	assert.Contains(t, got, "my topic")
+	assert.Contains(t, got, "RESEARCH")
+	assert.Contains(t, got, "IMPLEMENTATION")
+}
+
+func TestGetRound0Prompt(t *testing.T) {
+	got := GetRound0Prompt("gpt")
+	assert.Contains(t, got, "IMPLEMENTATION")
+	gotUnknown := GetRound0Prompt("unknown")
+	assert.Contains(t, gotUnknown, "GENERAL RESEARCH")
+}
+
+func TestGetRound1Prompt(t *testing.T) {
+	got := GetRound1Prompt()
+	assert.NotEmpty(t, got)
+}

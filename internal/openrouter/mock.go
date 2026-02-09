@@ -3,6 +3,8 @@ package openrouter
 import (
 	"fmt"
 	"sync"
+
+	openai "github.com/sashabaranov/go-openai"
 )
 
 // MockResponse is a single stubbed response for MockCaller.
@@ -117,4 +119,44 @@ func (m *MockCaller) AssertNumCalls(n int) error {
 		return fmt.Errorf("mock caller: expected %d calls, got %d", n, len(recs))
 	}
 	return nil
+}
+
+// MockOpenRouterAPI implements OpenRouterAPI with configurable stubs for tests.
+// No real API calls. Set CallFn, CallDiscoveryStepFn, CallWithToolsFn to override defaults.
+type MockOpenRouterAPI struct {
+	CallFn               func(modelKey string, messages []Message, maxTokens int) (string, int, int, error)
+	CallDiscoveryStepFn  func(messages []DiscoveryMessage, tools []openai.Tool, maxTokens int) (string, []openai.ToolCall, int, int, error)
+	CallWithToolsFn      func(modelKey string, messages []Message, maxTokens int, roundN int, exec ToolExecutor, useTools bool, costTracker *CostTracker, recordUsage func(roundN int, modelKey string, prompt, completion int)) (string, string, error)
+}
+
+// Call implements OpenRouterAPI.
+func (m *MockOpenRouterAPI) Call(modelKey string, messages []Message, maxTokens int) (string, int, int, error) {
+	if m.CallFn != nil {
+		return m.CallFn(modelKey, messages, maxTokens)
+	}
+	return "", 0, 0, nil
+}
+
+// CallDiscoveryStep implements OpenRouterAPI.
+func (m *MockOpenRouterAPI) CallDiscoveryStep(messages []DiscoveryMessage, tools []openai.Tool, maxTokens int) (string, []openai.ToolCall, int, int, error) {
+	if m.CallDiscoveryStepFn != nil {
+		return m.CallDiscoveryStepFn(messages, tools, maxTokens)
+	}
+	return "", nil, 0, 0, nil
+}
+
+// CallWithTools implements OpenRouterAPI.
+func (m *MockOpenRouterAPI) CallWithTools(modelKey string, messages []Message, maxTokens int, roundN int, exec ToolExecutor, useTools bool, costTracker *CostTracker, recordUsage func(roundN int, modelKey string, prompt, completion int)) (string, string, error) {
+	if m.CallWithToolsFn != nil {
+		return m.CallWithToolsFn(modelKey, messages, maxTokens, roundN, exec, useTools, costTracker, recordUsage)
+	}
+	return "", "", nil
+}
+
+// MockOpenRouterAPIWithCaller returns an OpenRouterAPI that uses the given MockCaller for Call
+// and returns empty/nil for CallDiscoveryStep and CallWithTools. Useful for TUI tests.
+func MockOpenRouterAPIWithCaller(caller *MockCaller) OpenRouterAPI {
+	return &MockOpenRouterAPI{
+		CallFn: caller.Call,
+	}
 }
