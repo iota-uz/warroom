@@ -1,0 +1,40 @@
+  WAR ROOM v6                                     Round 6/6 FINAL VOTE                                      $0.1507  34s
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ MODELS                │  ACTIVITY                                                              │  STATS                
+ ✓ deepseek            │   gpt (Alpha): 36 ch                                                   │ Tokens                
+   Epsilon $0.000      │     [gpt round 3] Analysis and proposal.                               │  In:  685             
+ ✓ kimi                │   grok (Gamma): 37 ch                                                  │  Out: 352             
+   Zeta $0.002         │     [grok round 3] Analysis and proposal.                              │                       
+ ✓ gpt                 │   kimi (Zeta): 37 ch                                                   │ Cost                  
+   Alpha $0.010        │     [kimi round 3] Analysis and proposal.                              │  Total: $0.1507       
+ ✓ opus                │   gemini (Beta): 39 ch                                                 │                       
+   Delta $0.021        │     [gemini round 3] Analysis and proposal.                            │ Rounds                
+ ✓ gemini              │   deepseek (Epsilon): 41 ch                                            │  ✓ 0 RES              
+   Beta $0.007         │     [deepseek round 3] Analysis and proposal.                          │  ✓ 1 PIT              
+ ✓ grok                │  Round 3 summary saved                                                 │  ✓ 2 CHL              
+   Gamma $0.009        │                                                                        │  ✓ 3 CON              
+                       │  R4 SYNTHESIS                                                          │  ✓ 4 SYN              
+                       │  ───────────────────────                                               │  · 5 VOT              
+                       │   gpt (Alpha): 36 ch                                                   │                       
+                       │     [gpt round 4] Analysis and proposal.                               │                       
+                       │   opus (Delta): 37 ch                                                  │                       
+                       │     [opus round 4] Analysis and proposal.                              │                       
+                       │  Round 4 summary saved                                                 │                       
+                       │                                                                        │                       
+                       │  R5 FINAL VOTE                                                         │                       
+                       │  ───────────────────────                                               │                       
+                       │   gemini (Beta): 59 ch                                                 │                       
+                       │     {"confidence":87,"reasoning":"Simulated vote","vote":"YES"}        │                       
+                       │   grok (Gamma): 59 ch                                                  │                       
+                       │     {"confidence":70,"reasoning":"Simulated vote","vote":"YES"}        │                       
+                       │   kimi (Zeta): 58 ch                                                   │                       
+                       │     {"confidence":95,"reasoning":"Simulated vote","vote":"NO"}         │                       
+                       │   gpt (Alpha): 59 ch                                                   │                       
+                       │     {"confidence":96,"reasoning":"Simulated vote","vote":"YES"}        │                       
+                       │   opus (Delta): 59 ch                                                  │                       
+                       │     {"confidence":83,"reasoning":"Simulated vote","vote":"YES"}        │                       
+                       │   deepseek (Epsilon): 59 ch                                            │                       
+                       │     {"confidence":87,"reasoning":"Simulated vote","vote":"YES"}        │                       
+                       │                                                                        │                       
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Debate complete. Press q or ctrl+c to exit.                                                                    ↑↓  q  

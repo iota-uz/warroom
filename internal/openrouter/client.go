@@ -37,7 +37,7 @@ func (c *CostTracker) TotalCost() float64 {
 
 // openRouterClient returns a go-openai client configured for OpenRouter.
 func openRouterClient() (*openai.Client, error) {
-	apiKey := config.APIKey()
+	apiKey := config.APIKey(nil)
 	if apiKey == "" {
 		return nil, fmt.Errorf("OPENROUTER_API_KEY not set")
 	}

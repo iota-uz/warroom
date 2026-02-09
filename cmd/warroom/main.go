@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/iota-uz/warroom2/internal/cassette"
+	"github.com/iota-uz/warroom2/internal/sim"
 	"github.com/iota-uz/warroom2/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -18,6 +22,11 @@ var (
 	topicFile   string
 	noDiscovery bool
 	resume      string
+	cheapMode   bool
+	recordPath  string
+	replayPath  string
+	headless    bool
+	snapshotDir string
 )
 
 var rootCmd = &cobra.Command{
@@ -31,15 +40,112 @@ func init() {
 	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load debate brief from file (skip discovery)")
 	rootCmd.Flags().BoolVar(&noDiscovery, "no-discovery", false, "Use topic as-is without Opus interview")
 	rootCmd.Flags().StringVar(&resume, "resume", "", "Resume session: session ID (e.g. 20260209_123456) or 'latest'")
+	rootCmd.Flags().BoolVar(&cheapMode, "cheap", false, "Use cheaper models for local testing")
+	rootCmd.Flags().StringVar(&recordPath, "record", "", "Record API responses to cassette JSONL file")
+	rootCmd.Flags().StringVar(&replayPath, "replay", "", "Replay debate from cassette JSONL file (no API key needed)")
+	rootCmd.Flags().BoolVar(&headless, "headless", false, "Run headless replay (no TUI, prints view snapshots)")
+	rootCmd.Flags().StringVar(&snapshotDir, "snapshot-dir", "", "Save headless snapshots as files (with --headless)")
 }
 
 func run(cmd *cobra.Command, args []string) error {
+	// Validate flag combinations.
+	if recordPath != "" && replayPath != "" {
+		return fmt.Errorf("--record and --replay are mutually exclusive")
+	}
+	if headless && replayPath == "" {
+		return fmt.Errorf("--headless requires --replay")
+	}
+	if snapshotDir != "" && !headless {
+		return fmt.Errorf("--snapshot-dir requires --headless")
+	}
+
 	opts := tui.ModelOpts{
 		NoDiscovery:   noDiscovery,
 		TopicFile:     topicFile,
 		ResumeSession: resume,
+		CheapMode:     cheapMode,
 	}
 
+	fs := sim.OSFS{}
+
+	// --- Replay mode ---
+	if replayPath != "" {
+		absPath, err := filepath.Abs(replayPath)
+		if err != nil {
+			return fmt.Errorf("resolve replay path: %w", err)
+		}
+		playbackAPI, err := cassette.LoadPlayback(fs, absPath)
+		if err != nil {
+			return fmt.Errorf("load cassette: %w", err)
+		}
+		opts.API = playbackAPI
+		opts.SkipAPIKeyCheck = true
+		opts.CheapMode = playbackAPI.Header().CheapMode
+
+		// Use cassette's final topic if no topic file given.
+		if opts.TopicFile == "" {
+			opts.InitialTopic = playbackAPI.FinalTopic()
+		}
+
+		// Force no-discovery for headless; for interactive, allow discovery
+		// replay if cassette has discovery entries.
+		if headless {
+			opts.NoDiscovery = true
+			return runHeadless(opts, HeadlessConfig{
+				SnapshotDir: snapshotDir,
+				Width:       120,
+				Height:      40,
+			})
+		}
+
+		// Interactive replay — keep discovery if cassette has it.
+		if !playbackAPI.HasDiscovery() {
+			opts.NoDiscovery = true
+		}
+
+		model := tui.NewModel(opts)
+		p := tea.NewProgram(model, tea.WithAltScreen())
+		_, err = p.Run()
+		return err
+	}
+
+	// --- Record mode ---
+	if recordPath != "" {
+		absPath, err := filepath.Abs(recordPath)
+		if err != nil {
+			return fmt.Errorf("resolve record path: %w", err)
+		}
+
+		// Ensure parent directory exists.
+		if err := fs.MkdirAll(filepath.Dir(absPath), 0755); err != nil {
+			return fmt.Errorf("create cassette dir: %w", err)
+		}
+
+		// Create the model first to get the live API, then wrap it.
+		model := tui.NewModel(opts)
+		clock := sim.WallClock{}
+		recorder, err := cassette.NewRecordingAPI(model.API, fs, absPath, model.Topic, cheapMode, clock)
+		if err != nil {
+			return fmt.Errorf("init cassette recorder: %w", err)
+		}
+
+		// Replace the model's API with the recording wrapper.
+		model.API = recorder
+
+		p := tea.NewProgram(model, tea.WithAltScreen())
+		finalModel, err := p.Run()
+		if err != nil {
+			return err
+		}
+
+		// Write trailer with the final topic.
+		if m, ok := finalModel.(tui.Model); ok {
+			_ = recorder.WriteTrailer(m.Topic)
+		}
+		return nil
+	}
+
+	// --- Normal mode ---
 	model := tui.NewModel(opts)
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	_, err := p.Run()

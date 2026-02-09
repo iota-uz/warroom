@@ -7,15 +7,19 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/iota-uz/warroom2/internal/config"
+	"github.com/iota-uz/warroom2/internal/sim"
 )
 
 // Dir is the session output directory (sessions/<id> or WARROOM_DIR/<id>).
-type Dir string
+type Dir struct {
+	Root  string
+	FS    sim.FS
+	Clock sim.Clock
+}
 
-func (d Dir) Path(rel string) string { return filepath.Join(string(d), rel) }
+func (d Dir) Path(rel string) string { return filepath.Join(d.Root, rel) }
 
 // SessionLoader loads session state by ID (e.g. "latest" or a timestamp dir name).
 // Used by the TUI for resume; tests can inject a mock.
@@ -24,24 +28,43 @@ type SessionLoader interface {
 }
 
 // DefaultLoader implements SessionLoader using the filesystem (WARROOM_DIR or cwd/sessions).
-type DefaultLoader struct{}
+type DefaultLoader struct {
+	FS     sim.FS
+	Getenv func(string) string
+	Getwd  func() (string, error)
+}
 
-func (DefaultLoader) Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error) {
-	base := os.Getenv("WARROOM_DIR")
+func (l DefaultLoader) Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error) {
+	if l.FS == nil {
+		return "", "", nil, nil, nil, nil, 0, fmt.Errorf("session loader: FS is nil")
+	}
+	getenv := l.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	getwd := l.Getwd
+	if getwd == nil {
+		getwd = os.Getwd
+	}
+
+	base := getenv("WARROOM_DIR")
 	if base == "" {
-		cwd, _ := os.Getwd()
+		cwd, err := getwd()
+		if err != nil {
+			return "", "", nil, nil, nil, nil, 0, err
+		}
 		base = filepath.Join(cwd, "sessions")
 	}
 	if sessionID == "latest" {
 		latest := filepath.Join(base, "latest")
-		info, err := os.Lstat(latest)
+		info, err := l.FS.Lstat(latest)
 		if err != nil {
 			return "", "", nil, nil, nil, nil, 0, err
 		}
 		if info.Mode()&os.ModeSymlink == 0 {
 			return "", "", nil, nil, nil, nil, 0, fmt.Errorf("latest is not a symlink")
 		}
-		dest, err := os.Readlink(latest)
+		dest, err := l.FS.Readlink(latest)
 		if err != nil {
 			return "", "", nil, nil, nil, nil, 0, err
 		}
@@ -52,16 +75,16 @@ func (DefaultLoader) Load(sessionID string) (sessionDir, topic string, masterMap
 	} else {
 		sessionDir = filepath.Join(base, sessionID)
 	}
-	if _, err := os.Stat(sessionDir); err != nil {
+	if _, err := l.FS.Stat(sessionDir); err != nil {
 		return "", "", nil, nil, nil, nil, 0, err
 	}
-	topic, masterMap, reverseMap, history, summaries, resumeRound, err = LoadState(sessionDir)
+	topic, masterMap, reverseMap, history, summaries, resumeRound, err = LoadState(sessionDir, l.FS)
 	return sessionDir, topic, masterMap, reverseMap, history, summaries, resumeRound, err
 }
 
 // LoadState reads topic, anonymization, round results and summaries from a session dir.
 // Returns resumeRound = next round to run (0-5), or 6 if complete.
-func LoadState(sessionDir string) (
+func LoadState(sessionDir string, fs sim.FS) (
 	topic string,
 	masterMap, reverseMap map[string]string,
 	history map[int]map[string]string,
@@ -74,10 +97,10 @@ func LoadState(sessionDir string) (
 	history = make(map[int]map[string]string)
 	summaries = make(map[int]string)
 
-	if b, e := os.ReadFile(filepath.Join(sessionDir, "topic.txt")); e == nil {
+	if b, e := fs.ReadFile(filepath.Join(sessionDir, "topic.txt")); e == nil {
 		topic = strings.TrimSpace(string(b))
 	}
-	if b, e := os.ReadFile(filepath.Join(sessionDir, "anonymization_map.json")); e == nil {
+	if b, e := fs.ReadFile(filepath.Join(sessionDir, "anonymization_map.json")); e == nil {
 		var data struct {
 			MasterMap  map[string]string `json:"master_map"`
 			ReverseMap map[string]string `json:"reverse_map"`
@@ -95,7 +118,7 @@ func LoadState(sessionDir string) (
 
 	for r := 0; r <= 5; r++ {
 		roundPath := filepath.Join(sessionDir, fmt.Sprintf("round_%d.json", r))
-		if b, e := os.ReadFile(roundPath); e == nil {
+		if b, e := fs.ReadFile(roundPath); e == nil {
 			var data struct {
 				Results map[string]string `json:"results"`
 			}
@@ -107,7 +130,7 @@ func LoadState(sessionDir string) (
 			history[r] = make(map[string]string)
 			for _, name := range config.SpeakingOrderByRound[r] {
 				p := filepath.Join(sessionDir, fmt.Sprintf("round_%d_%s.txt", r, name))
-				if b, e := os.ReadFile(p); e == nil {
+				if b, e := fs.ReadFile(p); e == nil {
 					history[r][name] = string(b)
 				}
 			}
@@ -118,7 +141,7 @@ func LoadState(sessionDir string) (
 			return topic, masterMap, reverseMap, history, summaries, resumeRound, nil
 		}
 		sumPath := filepath.Join(sessionDir, fmt.Sprintf("round_%d_summary.md", r))
-		if b, e := os.ReadFile(sumPath); e == nil {
+		if b, e := fs.ReadFile(sumPath); e == nil {
 			lines := strings.SplitN(string(b), "\n", 3)
 			if len(lines) >= 3 {
 				summaries[r] = strings.TrimSpace(lines[2])
@@ -134,7 +157,7 @@ func (d Dir) WriteTopic(topic string) error {
 	if topic == "" {
 		topic = "(default)"
 	}
-	return os.WriteFile(d.Path("topic.txt"), []byte(topic), 0644)
+	return d.FS.WriteFile(d.Path("topic.txt"), []byte(topic), 0644)
 }
 
 // WriteDiscovery writes discovery.json and discovery.md.
@@ -143,10 +166,10 @@ func (d Dir) WriteDiscovery(messages []DiscoveryMessage, markdown string) error 
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(d.Path("discovery.json"), jb, 0644); err != nil {
+	if err := d.FS.WriteFile(d.Path("discovery.json"), jb, 0644); err != nil {
 		return err
 	}
-	return os.WriteFile(d.Path("discovery.md"), []byte(markdown), 0644)
+	return d.FS.WriteFile(d.Path("discovery.md"), []byte(markdown), 0644)
 }
 
 type DiscoveryMessage struct {
@@ -156,26 +179,26 @@ type DiscoveryMessage struct {
 
 // WriteRound writes round_N.json and round_N.md (combined round output).
 func (d Dir) WriteRound(round int, title string, topic string, results map[string]string) error {
-	if err := os.MkdirAll(string(d), 0755); err != nil {
+	if err := d.FS.MkdirAll(d.Root, 0755); err != nil {
 		return err
 	}
 	payload := map[string]interface{}{
 		"round":     round,
 		"title":     title,
 		"topic":     topic,
-		"timestamp": time.Now().UTC().Format(time.RFC3339),
+		"timestamp": d.Clock.Now().UTC().Format("2006-01-02T15:04:05Z07:00"),
 		"results":   results,
 	}
 	jb, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(d.Path(fmt.Sprintf("round_%d.json", round)), jb, 0644); err != nil {
+	if err := d.FS.WriteFile(d.Path(fmt.Sprintf("round_%d.json", round)), jb, 0644); err != nil {
 		return err
 	}
 	var lines []string
 	lines = append(lines, fmt.Sprintf("# Round %d — %s", round, title))
-	lines = append(lines, fmt.Sprintf("*%s*", time.Now().UTC().Format(time.RFC3339)))
+	lines = append(lines, fmt.Sprintf("*%s*", d.Clock.Now().UTC().Format("2006-01-02T15:04:05Z07:00")))
 	if round >= 0 && round < len(config.SpeakingOrderByRound) {
 		for _, name := range config.SpeakingOrderByRound[round] {
 			if resp, ok := results[name]; ok {
@@ -188,53 +211,53 @@ func (d Dir) WriteRound(round int, title string, topic string, results map[strin
 			lines = append(lines, "", "---", fmt.Sprintf("## %s", strings.ToUpper(name)), "", resp)
 		}
 	}
-	return os.WriteFile(d.Path(fmt.Sprintf("round_%d.md", round)), []byte(strings.Join(lines, "\n")), 0644)
+	return d.FS.WriteFile(d.Path(fmt.Sprintf("round_%d.md", round)), []byte(strings.Join(lines, "\n")), 0644)
 }
 
 // WriteRoundModel writes round_N_model.txt and optionally round_N_model_reasoning.txt.
 func (d Dir) WriteRoundModel(round int, model string, text string, reasoning string) error {
-	if err := os.MkdirAll(string(d), 0755); err != nil {
+	if err := d.FS.MkdirAll(d.Root, 0755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(d.Path(fmt.Sprintf("round_%d_%s.txt", round, model)), []byte(text), 0644); err != nil {
+	if err := d.FS.WriteFile(d.Path(fmt.Sprintf("round_%d_%s.txt", round, model)), []byte(text), 0644); err != nil {
 		return err
 	}
 	if reasoning != "" {
-		return os.WriteFile(d.Path(fmt.Sprintf("round_%d_%s_reasoning.txt", round, model)), []byte(reasoning), 0644)
+		return d.FS.WriteFile(d.Path(fmt.Sprintf("round_%d_%s_reasoning.txt", round, model)), []byte(reasoning), 0644)
 	}
 	return nil
 }
 
 // WriteRoundSummary writes round_N_summary.md.
 func (d Dir) WriteRoundSummary(round int, summary string) error {
-	if err := os.MkdirAll(string(d), 0755); err != nil {
+	if err := d.FS.MkdirAll(d.Root, 0755); err != nil {
 		return err
 	}
 	body := fmt.Sprintf("# Round %d — Summary\n\n%s", round, summary)
-	return os.WriteFile(d.Path(fmt.Sprintf("round_%d_summary.md", round)), []byte(body), 0644)
+	return d.FS.WriteFile(d.Path(fmt.Sprintf("round_%d_summary.md", round)), []byte(body), 0644)
 }
 
 // WriteAnonymization writes anonymization_map.md and anonymization_map.json.
 func (d Dir) WriteAnonymization(masterMap, reverseMap map[string]string, mappingText string) error {
-	if err := os.MkdirAll(string(d), 0755); err != nil {
+	if err := d.FS.MkdirAll(d.Root, 0755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(d.Path("anonymization_map.md"), []byte(mappingText), 0644); err != nil {
+	if err := d.FS.WriteFile(d.Path("anonymization_map.md"), []byte(mappingText), 0644); err != nil {
 		return err
 	}
 	payload := map[string]interface{}{"master_map": masterMap, "reverse_map": reverseMap}
 	jb, _ := json.MarshalIndent(payload, "", "  ")
-	return os.WriteFile(d.Path("anonymization_map.json"), jb, 0644)
+	return d.FS.WriteFile(d.Path("anonymization_map.json"), jb, 0644)
 }
 
 // WriteVerdict writes VERDICT.md (synthesis + votes + weighted tally).
 func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string, r5 map[string]string, totalCost float64, voteDetails []string) error {
-	if err := os.MkdirAll(string(d), 0755); err != nil {
+	if err := d.FS.MkdirAll(d.Root, 0755); err != nil {
 		return err
 	}
 	var b strings.Builder
 	b.WriteString("# WAR ROOM v6 — FINAL VERDICT\n")
-	b.WriteString(fmt.Sprintf("*%s*\n\n", time.Now().UTC().Format(time.RFC3339)))
+	b.WriteString(fmt.Sprintf("*%s*\n\n", d.Clock.Now().UTC().Format("2006-01-02T15:04:05Z07:00")))
 	if len(topic) > 200 {
 		topic = topic[:200] + "..."
 	}
@@ -253,7 +276,7 @@ func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string
 	b.WriteString("\n## Weighted Tally\n")
 	b.WriteString(strings.Join(voteDetails, "\n"))
 	b.WriteString(fmt.Sprintf("\n\n**Total debate cost: $%.4f**\n", totalCost))
-	return os.WriteFile(d.Path("VERDICT.md"), []byte(b.String()), 0644)
+	return d.FS.WriteFile(d.Path("VERDICT.md"), []byte(b.String()), 0644)
 }
 
 // VoteTally computes weighted YES/NO from r5 responses.
@@ -308,18 +331,18 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 
 // WriteCostReport writes cost_report.md.
 func (d Dir) WriteCostReport(report string) error {
-	return os.WriteFile(d.Path("cost_report.md"), []byte(report), 0644)
+	return d.FS.WriteFile(d.Path("cost_report.md"), []byte(report), 0644)
 }
 
 // WriteKnowledgeBase writes knowledge_base.json.
 func (d Dir) WriteKnowledgeBase(data []byte) error {
-	return os.WriteFile(d.Path("knowledge_base.json"), data, 0644)
+	return d.FS.WriteFile(d.Path("knowledge_base.json"), data, 0644)
 }
 
 // DebugDir returns session/debug and ensures it exists.
 func (d Dir) DebugDir() (string, error) {
 	debug := d.Path("debug")
-	return debug, os.MkdirAll(debug, 0755)
+	return debug, d.FS.MkdirAll(debug, 0755)
 }
 
 // AppendDebugLog appends a JSON line to session/debug/round_N.jsonl.
@@ -328,13 +351,7 @@ func (d Dir) AppendDebugLog(round int, line string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(debug, fmt.Sprintf("round_%d.jsonl", round)), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	_, err = f.WriteString(line + "\n")
-	return err
+	return d.FS.AppendFile(filepath.Join(debug, fmt.Sprintf("round_%d.jsonl", round)), []byte(line+"\n"), 0644)
 }
 
 func sliceContains(s []string, x string) bool {

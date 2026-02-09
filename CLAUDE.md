@@ -33,4 +33,4 @@
 
 ## Releasing
 
-Tag a version and push; CI runs `just release` (GoReleaser) and publishes to GitHub Releases. See README "Releasing" and "Build pipeline (justfile)".
+Tag a version and push; CI runs `just release` (GoReleaser) and publishes to GitHub Releases. See README "Releasing" and "Build pipeline (Justfile)".
