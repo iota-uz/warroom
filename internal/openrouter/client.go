@@ -1,8 +1,11 @@
 package openrouter
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -100,11 +103,40 @@ type openRouterTransport struct {
 	apiKey string
 }
 
+// reasoningLowModels are model ID prefixes that should get reasoning.effort:"low"
+// to prevent the model from spending all output tokens on chain-of-thought.
+var reasoningLowModels = []string{"deepseek/"}
+
 func (t *openRouterTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.Header.Set("Authorization", "Bearer "+t.apiKey)
 	req.Header.Set("HTTP-Referer", "https://warroom.local")
 	req.Header.Set("X-Title", "War Room Debate")
+
+	// Inject reasoning config for DeepSeek models to prevent thinking-token exhaustion.
+	if req.Body != nil && req.Method == http.MethodPost && strings.Contains(req.URL.Path, "/chat/completions") {
+		body, err := io.ReadAll(req.Body)
+		req.Body.Close()
+		if err == nil {
+			var payload map[string]any
+			if json.Unmarshal(body, &payload) == nil {
+				if model, ok := payload["model"].(string); ok {
+					for _, prefix := range reasoningLowModels {
+						if strings.HasPrefix(model, prefix) {
+							if _, hasReasoning := payload["reasoning"]; !hasReasoning {
+								payload["reasoning"] = map[string]any{"effort": "low"}
+								body, _ = json.Marshal(payload)
+							}
+							break
+						}
+					}
+				}
+			}
+		}
+		req.Body = io.NopCloser(bytes.NewReader(body))
+		req.ContentLength = int64(len(body))
+	}
+
 	return t.base.RoundTrip(req)
 }
 

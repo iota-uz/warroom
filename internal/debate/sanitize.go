@@ -123,6 +123,16 @@ func SanitizeResponse(content string) string {
 	return strings.TrimSpace(content)
 }
 
+// MinRetryChars is the minimum content length for rounds 0-4.
+// Responses shorter than this trigger a single retry without tools.
+const MinRetryChars = 200
+
+// ReasoningModels that can exhaust max_tokens on chain-of-thought,
+// producing very short content. These get a short-response retry.
+var ReasoningModels = map[string]bool{
+	"deepseek": true,
+}
+
 // ─── Context safety ──────────────────────────────────────────────────
 
 // MaxContextChars is the hard limit for total prompt content sent to

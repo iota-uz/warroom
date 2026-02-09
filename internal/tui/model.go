@@ -100,6 +100,9 @@ type Model struct {
 
 	// Tool progress channel (nil in sim mode)
 	progressCh chan ToolProgressMsg
+
+	// ShortRetried tracks model+round combos already retried for short responses.
+	ShortRetried map[string]bool
 }
 
 func NewModel(opts ModelOpts) Model {
@@ -151,6 +154,7 @@ func NewModel(opts ModelOpts) Model {
 		CheapMode:      opts.CheapMode,
 		Topic:          opts.InitialTopic,
 		LiveTicks:      true,
+		ShortRetried:   make(map[string]bool),
 	}
 }
 
@@ -979,15 +983,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, m.retryWithoutToolsCmd(modelKey)
 			}
 
-			// Log short responses
-			minChars := 200
-			if m.CurrentRound == 5 {
-				minChars = 50
-			}
-			if !debate.IsResponseValid(content, minChars, false) {
-				order := config.SpeakingOrderByRound[m.CurrentRound]
-				modelKey := order[m.CurrentModelIx]
-				m.log(fmt.Sprintf("SHORT RESPONSE: %s (%d chars, min %d)", modelKey, len(strings.TrimSpace(content)), minChars))
+			// Retry short responses once for reasoning models (DeepSeek etc.)
+			// that can exhaust tokens on chain-of-thought.
+			// R5 (final vote) uses structured JSON and is expected to be shorter.
+			order := config.SpeakingOrderByRound[m.CurrentRound]
+			modelKey := order[m.CurrentModelIx]
+			if m.CurrentRound < 5 && len(strings.TrimSpace(content)) < debate.MinRetryChars && debate.ReasoningModels[modelKey] {
+				retryKey := fmt.Sprintf("%d:%s", m.CurrentRound, modelKey)
+				if !m.ShortRetried[retryKey] {
+					if m.ShortRetried == nil {
+						m.ShortRetried = make(map[string]bool)
+					}
+					m.ShortRetried[retryKey] = true
+					m.log(fmt.Sprintf("SHORT RESPONSE: %s (%d chars), retrying...", modelKey, len(strings.TrimSpace(content))))
+					m.addModelActivity(m.CurrentRound, modelKey, "retrying (short response)", "calling")
+					m.appendDebugLog(m.CurrentRound, modelKey, content, msg.Prompt, msg.Complete, "short_retry")
+					return m, m.retryWithoutToolsCmd(modelKey)
+				}
+				m.log(fmt.Sprintf("SHORT RESPONSE (accepted): %s (%d chars)", modelKey, len(strings.TrimSpace(content))))
 			}
 		}
 
