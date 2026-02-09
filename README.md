@@ -2,6 +2,8 @@
 
 Automated multi-LLM strategy debate system. 6 frontier models argue through 6 structured rounds to produce a consensus strategy for any business problem.
 
+**Repository:** [github.com/iota-uz/warroom2](https://github.com/iota-uz/warroom2) — clone, open issues, and open PRs here.
+
 ## Install
 
 **One-line install (macOS & Linux):**

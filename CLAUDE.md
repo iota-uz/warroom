@@ -1,5 +1,7 @@
 # War Room — Instructions for coding agents
 
+**Repository:** [github.com/iota-uz/warroom2](https://github.com/iota-uz/warroom2). Push and open PRs to this repo only.
+
 ## What this project is
 
 **War Room** is a Go CLI that runs a structured multi-LLM debate. Six frontier models (DeepSeek, Kimi, GPT, Opus, Gemini, Grok) argue over six rounds (research → pitch → challenge → convergence → synthesis → vote). The app is a Bubble Tea TUI; it calls OpenRouter with the [go-openai](https://github.com/sashabaranov/go-openai) client (BaseURL: `https://openrouter.ai/api/v1`). Output is written to timestamped session dirs under `sessions/`.

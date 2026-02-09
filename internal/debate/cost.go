@@ -8,6 +8,12 @@ import (
 	"github.com/iota-uz/warroom2/internal/config"
 )
 
+// PricingProvider returns input and output price per 1M tokens for a model ID.
+// Used for dependency injection in tests; when nil, CostTracker uses config.ModelPricing.
+type PricingProvider interface {
+	PriceForModel(modelID string) (inputPerM, outputPerM float64)
+}
+
 // Usage holds prompt and completion tokens for one model in one round.
 type Usage struct {
 	PromptTokens     int
@@ -15,8 +21,10 @@ type Usage struct {
 }
 
 // CostTracker tracks per-round, per-model usage and generates cost report.
+// Pricing is optional; when nil, config.ModelPricing is used.
 type CostTracker struct {
 	mu             sync.Mutex
+	Pricing        PricingProvider
 	Usage          map[int]map[string]Usage // round -> modelKey -> usage
 	ToolCallsCount int
 }
@@ -45,11 +53,19 @@ func (c *CostTracker) Record(roundN int, modelKey string, promptTokens, completi
 }
 
 func (c *CostTracker) getCost(modelID string, pt, ct int) float64 {
-	p, ok := config.ModelPricing[modelID]
-	if !ok {
-		p = [2]float64{2.0, 10.0}
+	if pt < 0 {
+		pt = 0
 	}
-	return float64(pt)/1e6*p[0] + float64(ct)/1e6*p[1]
+	if ct < 0 {
+		ct = 0
+	}
+	inputPerM, outputPerM := 2.0, 10.0
+	if c.Pricing != nil {
+		inputPerM, outputPerM = c.Pricing.PriceForModel(modelID)
+	} else if p, ok := config.ModelPricing[modelID]; ok {
+		inputPerM, outputPerM = p[0], p[1]
+	}
+	return float64(pt)/1e6*inputPerM + float64(ct)/1e6*outputPerM
 }
 
 func (c *CostTracker) TotalCost() float64 {

@@ -17,6 +17,48 @@ type Dir string
 
 func (d Dir) Path(rel string) string { return filepath.Join(string(d), rel) }
 
+// SessionLoader loads session state by ID (e.g. "latest" or a timestamp dir name).
+// Used by the TUI for resume; tests can inject a mock.
+type SessionLoader interface {
+	Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error)
+}
+
+// DefaultLoader implements SessionLoader using the filesystem (WARROOM_DIR or cwd/sessions).
+type DefaultLoader struct{}
+
+func (DefaultLoader) Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error) {
+	base := os.Getenv("WARROOM_DIR")
+	if base == "" {
+		cwd, _ := os.Getwd()
+		base = filepath.Join(cwd, "sessions")
+	}
+	if sessionID == "latest" {
+		latest := filepath.Join(base, "latest")
+		info, err := os.Lstat(latest)
+		if err != nil {
+			return "", "", nil, nil, nil, nil, 0, err
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return "", "", nil, nil, nil, nil, 0, fmt.Errorf("latest is not a symlink")
+		}
+		dest, err := os.Readlink(latest)
+		if err != nil {
+			return "", "", nil, nil, nil, nil, 0, err
+		}
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(base, dest)
+		}
+		sessionDir = dest
+	} else {
+		sessionDir = filepath.Join(base, sessionID)
+	}
+	if _, err := os.Stat(sessionDir); err != nil {
+		return "", "", nil, nil, nil, nil, 0, err
+	}
+	topic, masterMap, reverseMap, history, summaries, resumeRound, err = LoadState(sessionDir)
+	return sessionDir, topic, masterMap, reverseMap, history, summaries, resumeRound, err
+}
+
 // LoadState reads topic, anonymization, round results and summaries from a session dir.
 // Returns resumeRound = next round to run (0-5), or 6 if complete.
 func LoadState(sessionDir string) (
@@ -216,7 +258,9 @@ func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string
 
 // VoteTally computes weighted YES/NO from r5 responses.
 // Tries JSON first (from CallWithResponseFormat/VoteSchema), then falls back to regex/plain text.
+// Returns non-nil details slice so callers can safely range or len(details).
 func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details []string) {
+	details = []string{}
 	confRe := regexp.MustCompile(`(?i)CONFIDENCE[:\s]*(\d+)(?:\s*/\s*100)?`)
 	for name, resp := range r5 {
 		var vote struct {
@@ -227,6 +271,7 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 			if vote.Confidence <= 0 {
 				vote.Confidence = 50
 			}
+			vote.Confidence = min(100, max(0, vote.Confidence))
 			w := float64(vote.Confidence)
 			if strings.EqualFold(vote.Vote, "YES") {
 				weightedYes += w
@@ -245,6 +290,7 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 		if m := confRe.FindStringSubmatch(resp); len(m) > 1 {
 			fmt.Sscanf(m[1], "%d", &conf) // nolint
 		}
+		conf = min(100, max(0, conf))
 		yes := strings.Contains(u, "VOTE: YES") || strings.Contains(u, "**YES**") || strings.Contains(u, "VOTE:YES")
 		no := strings.Contains(u, "VOTE: NO") || strings.Contains(u, "**NO**") || strings.Contains(u, "VOTE:NO")
 		if yes {

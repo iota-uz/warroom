@@ -13,7 +13,9 @@ import (
 const maxToolResultChars = 3000
 
 // Executor implements openrouter.ToolExecutor for debate tools.
+// Caller must be non-nil when using warroom_search or warroom_recall (in production use openrouter.LiveCaller{}).
 type Executor struct {
+	Caller         openrouter.ChatCaller
 	KB             *KnowledgeBase
 	DebateHistory  map[int]map[string]string
 	CostTracker    *CostTracker
@@ -45,6 +47,9 @@ func (e *Executor) toolWarroomSearch(args map[string]interface{}, sourceModel st
 			return "[CACHED — already researched]\n" + cached, nil
 		}
 	}
+	if e.Caller == nil {
+		return "", fmt.Errorf("no chat caller configured for warroom_search")
+	}
 
 	// Call Sonar Pro
 	userContent := query
@@ -52,7 +57,7 @@ func (e *Executor) toolWarroomSearch(args map[string]interface{}, sourceModel st
 		userContent = query + "\n\nContext: " + context
 	}
 	msgs := []openrouter.Message{{Role: "user", Content: userContent}}
-	content, pt, ct, err := openrouter.Call("sonar", msgs, 4000)
+	content, pt, ct, err := e.Caller.Call("sonar", msgs, 4000)
 	if err != nil {
 		return "Research failed: " + err.Error(), nil
 	}
@@ -67,7 +72,7 @@ func (e *Executor) toolWarroomSearch(args map[string]interface{}, sourceModel st
 		{Role: "system", Content: summarizePrompt},
 		{Role: "user", Content: "Research query: " + query + "\n\nRaw research:\n" + trunc(content, 12000)},
 	}
-	summary, _, _, sumErr := openrouter.Call("moderator", summarizeMsgs, 1500)
+	summary, _, _, sumErr := e.Caller.Call("moderator", summarizeMsgs, 1500)
 	if sumErr != nil {
 		summary = trunc(content, maxToolResultChars)
 	}
@@ -111,6 +116,9 @@ func safeEval(expr string) (string, error) {
 	v, err := evalExpr(expr)
 	if err != nil {
 		return "", err
+	}
+	if math.IsInf(v, 0) || math.IsNaN(v) {
+		return "", fmt.Errorf("result is not finite")
 	}
 	return strconv.FormatFloat(v, 'f', -1, 64), nil
 }
@@ -358,12 +366,15 @@ func (e *Executor) toolWarroomRecall(args map[string]interface{}, round int) (st
 	if strings.TrimSpace(historyText) == "" {
 		return "No relevant debate history found.", nil
 	}
+	if e.Caller == nil {
+		return "", fmt.Errorf("no chat caller configured for warroom_recall")
+	}
 	sys := "You are a debate historian. Return ONLY the relevant excerpts that answer the query. Include round number and model name. Max 800 words."
 	msgs := []openrouter.Message{
 		{Role: "system", Content: sys},
 		{Role: "user", Content: "Query: " + query + "\n\nDEBATE HISTORY:\n" + historyText},
 	}
-	out, pt, ct, err := openrouter.Call("moderator", msgs, 2000)
+	out, pt, ct, err := e.Caller.Call("moderator", msgs, 2000)
 	if err != nil {
 		return "Recall failed: " + err.Error(), nil
 	}

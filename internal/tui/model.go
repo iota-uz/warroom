@@ -56,6 +56,14 @@ type Model struct {
 	Anon       *debate.Anonymizer
 	Executor   *debate.Executor
 
+	API           openrouter.OpenRouterAPI
+	SessionLoader session.SessionLoader
+
+	// Optional overrides for tests (when non-nil, used instead of default behavior).
+	SystemPromptFunc   func(modelKey string, round int) string
+	RoundPromptFunc    func(modelKey string, round int) string
+	SessionDirProvider func() (string, error)
+
 	NoDiscovery   bool
 	TopicFilePath string
 	ResumeSession string
@@ -79,7 +87,7 @@ func NewModel(opts ModelOpts) Model {
 	costDetail := debate.NewCostTracker()
 	kb := debate.NewKnowledgeBase()
 	anon := debate.NewAnonymizer()
-	exec := &debate.Executor{KB: kb, CostTracker: costDetail}
+	exec := &debate.Executor{Caller: openrouter.LiveCaller{}, KB: kb, CostTracker: costDetail}
 	return Model{
 		Phase:          phaseInit,
 		RoundResults:   make(map[int]map[string]string),
@@ -91,6 +99,8 @@ func NewModel(opts ModelOpts) Model {
 		KB:             kb,
 		Anon:           anon,
 		Executor:       exec,
+		API:            openrouter.NewLiveAPI(),
+		SessionLoader:  session.DefaultLoader{},
 		NoDiscovery:    opts.NoDiscovery,
 		TopicFilePath:  opts.TopicFile,
 		ResumeSession:  opts.ResumeSession,
@@ -116,7 +126,7 @@ func (m *Model) startPhase() tea.Cmd {
 		if m.ResumeSession != "" {
 			m.Phase = "resume_loading"
 			m.StatusLine = "Loading session to resume..."
-			return LoadResumeCmd(m.ResumeSession)
+			return LoadResumeCmd(m.ResumeSession, m.SessionLoader)
 		}
 		if m.TopicFilePath != "" {
 			m.Phase = "loading_topic"
@@ -175,7 +185,7 @@ func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
 	firstMsg := prompts.BuildDiscoveryFirstMessage(userContent)
 	m.DiscoveryMessages = openrouter.NewDiscoveryMessages(sys, firstMsg)
 	m.DiscoveryTurns = 0
-	return DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
 }
 
 // finishDiscovery processes implicit termination (no tool calls).
@@ -285,18 +295,18 @@ func (m *Model) continueDiscoveryLoop() tea.Cmd {
 		})
 		m.Phase = phaseDiscovery
 		m.StatusLine = "Opus finalizing brief..."
-		return DiscoveryStepCmd(m.DiscoveryMessages, nil, 3000)
+		return DiscoveryStepCmd(m.API, m.DiscoveryMessages, nil, 3000)
 	}
 
 	m.Phase = phaseDiscovery
 	m.StatusLine = "Opus thinking..."
-	return DiscoveryStepCmd(m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
 }
 
 func (m *Model) smokeTestCmd() tea.Cmd {
 	// Simple smoke: call one model (e.g. opus) with one message
 	msgs := []openrouter.Message{{Role: "user", Content: "Reply with exactly: OK"}}
-	return APICallCmd("opus", msgs, 10)
+	return APICallCmd(m.API, "opus", msgs, 10)
 }
 
 func (m *Model) runCurrentModelCmd() tea.Cmd {
@@ -305,8 +315,17 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 		return nil
 	}
 	modelKey := order[m.CurrentModelIx]
-	sys := m.systemPrompt(modelKey, m.CurrentRound)
-	user := m.roundPrompt(modelKey, m.CurrentRound)
+	var sys, user string
+	if m.SystemPromptFunc != nil {
+		sys = m.SystemPromptFunc(modelKey, m.CurrentRound)
+	} else {
+		sys = m.systemPrompt(modelKey, m.CurrentRound)
+	}
+	if m.RoundPromptFunc != nil {
+		user = m.RoundPromptFunc(modelKey, m.CurrentRound)
+	} else {
+		user = m.roundPrompt(modelKey, m.CurrentRound)
+	}
 	msgs := []openrouter.Message{
 		{Role: "system", Content: sys},
 		{Role: "user", Content: user},
@@ -317,9 +336,9 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 	}
 	// Rounds 0-4: use tools (warroom_search, calculate, warroom_recall)
 	if m.Executor != nil && m.CurrentRound >= 0 && m.CurrentRound <= 4 {
-		return CallWithToolsCmd(modelKey, msgs, maxTok, m.CurrentRound, m.Executor, m.CostDetail, m.RoundResults)
+		return CallWithToolsCmd(m.API, modelKey, msgs, maxTok, m.CurrentRound, m.Executor, m.CostDetail, m.RoundResults)
 	}
-	return APICallCmd(modelKey, msgs, maxTok)
+	return APICallCmd(m.API, modelKey, msgs, maxTok)
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -603,7 +622,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.Phase = phaseRoundSummary
 				m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
-				return m, RoundSummaryCmd(m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+				return m, RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
 			}
 			m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, order[m.CurrentModelIx])
 			return m, m.runCurrentModelCmd()
@@ -620,7 +639,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Phase = phaseRoundAutoMod
 		m.StatusLine = fmt.Sprintf("Auto-moderator for round %d...", msg.Round)
-		return m, AutoModCmd(msg.Round, m.RoundResults[msg.Round])
+		return m, AutoModCmd(m.API, msg.Round, m.RoundResults[msg.Round])
 
 	case AutoModDone:
 		if msg.Err != nil {
@@ -702,79 +721,14 @@ func discoverySystemPrompt() string {
 	return prompts.BuildDiscoverySystem(prompts.InfraBlock)
 }
 
-func (m Model) buildR1PriorPitches() string {
-	order := config.SpeakingOrderByRound[1]
-	var parts []string
-	for i := 0; i < m.CurrentModelIx; i++ {
-		key := order[i]
-		text, ok := m.RoundResults[1][key]
-		if !ok {
-			continue
-		}
-		code := m.Anon.GetCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
-}
-
-func (m Model) buildR5PriorVotes() string {
-	order := config.SpeakingOrderByRound[5]
-	var parts []string
-	for i := 0; i < m.CurrentModelIx; i++ {
-		key := order[i]
-		text, ok := m.RoundResults[5][key]
-		if !ok {
-			continue
-		}
-		code := m.Anon.GetCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
-}
-
-// buildPriorRoundContent formats one round's results in stable speaker order (Proposal X: ...).
-func (m Model) buildPriorRoundContent(round int) string {
-	if round < 0 || round >= len(config.SpeakingOrderByRound) {
-		return ""
-	}
-	order := config.SpeakingOrderByRound[round]
-	results, ok := m.RoundResults[round]
-	if !ok {
-		return ""
-	}
-	var parts []string
-	for _, key := range order {
-		text, ok := results[key]
-		if !ok {
-			continue
-		}
-		code := m.Anon.GetCodename(key)
-		parts = append(parts, "Proposal "+code+":\n\n"+text)
-	}
-	return strings.Join(parts, "\n\n")
-}
-
-// buildR4PriorDebate returns formatted R1 + R2 + R3 content for synthesis round.
-func (m Model) buildR4PriorDebate() string {
-	var sections []string
-	if s := m.buildPriorRoundContent(1); s != "" {
-		sections = append(sections, "Round 1 — Pitches:\n\n"+s)
-	}
-	if s := m.buildPriorRoundContent(2); s != "" {
-		sections = append(sections, "Round 2 — Challenges:\n\n"+s)
-	}
-	if s := m.buildPriorRoundContent(3); s != "" {
-		sections = append(sections, "Round 3 — Convergence:\n\n"+s)
-	}
-	return strings.Join(sections, "\n\n---\n\n")
-}
 
 func (m Model) systemPrompt(modelKey string, round int) string {
 	switch round {
 	case 0:
 		return prompts.GetSystemPromptR0(modelKey, m.Topic)
 	case 1:
-		dossier := m.buildResearchDossier()
+		r0 := m.RoundResults[0]
+		dossier := BuildResearchDossier(r0, DefaultResearchAssignments(), 3000)
 		priorCtx := "You are the first to speak."
 		if m.CurrentModelIx > 0 {
 			priorCtx = "Proposals have already been made — see the user message. Acknowledge and respond to them."
@@ -795,54 +749,50 @@ func (m Model) systemPrompt(modelKey string, round int) string {
 	}
 }
 
-func (m Model) buildResearchDossier() string {
-	r0, ok := m.RoundResults[0]
-	if !ok {
-		return "(no research available)"
-	}
-	const maxChars = 3000
-	var parts []string
-	for name, text := range r0 {
-		a := prompts.ResearchAssignments[name]
-		if a == "" {
-			a = "RESEARCH"
-		}
-		trunc := text
-		if len(trunc) > maxChars {
-			trunc = trunc[:maxChars] + "\n... [truncated]"
-		}
-		parts = append(parts, fmt.Sprintf("**%s — %s:**\n%s", strings.ToUpper(name), a, trunc))
-	}
-	return strings.Join(parts, "\n\n---\n\n")
-}
-
 func (m Model) roundPrompt(modelKey string, round int) string {
 	switch round {
 	case 0:
 		return prompts.GetRound0Prompt(modelKey)
 	case 1:
 		if m.CurrentModelIx > 0 {
-			return prompts.GetRound1PromptWithPrior(m.buildR1PriorPitches())
+			order := config.SpeakingOrderByRound[1]
+			prior := BuildR1PriorPitches(order, m.RoundResults[1], m.Anon.GetCodename, m.CurrentModelIx)
+			return prompts.GetRound1PromptWithPrior(prior)
 		}
 		return prompts.GetRound1Prompt()
 	case 2:
-		return prompts.GetRound2Prompt(m.buildPriorRoundContent(1))
+		order := config.SpeakingOrderByRound[1]
+		return prompts.GetRound2Prompt(BuildPriorRoundContent(1, order, m.RoundResults[1], m.Anon.GetCodename))
 	case 3:
-		return prompts.GetRound3Prompt(m.buildPriorRoundContent(2))
+		order := config.SpeakingOrderByRound[2]
+		return prompts.GetRound3Prompt(BuildPriorRoundContent(2, order, m.RoundResults[2], m.Anon.GetCodename))
 	case 4:
-		return prompts.GetRound4Prompt(m.buildR4PriorDebate())
+		priorDebate := BuildR4PriorDebate(m.RoundResults, config.SpeakingOrderByRound, m.Anon.GetCodename)
+		return prompts.GetRound4Prompt(priorDebate)
 	case 5:
 		synth := ""
 		for _, t := range m.RoundResults[4] {
 			synth += "\n### Synthesis Plan:\n" + t + "\n\n---\n"
 		}
-		return prompts.GetRound5Prompt(synth, m.buildR5PriorVotes())
+		order5 := config.SpeakingOrderByRound[5]
+		priorVotes := BuildR5PriorVotes(order5, m.RoundResults[5], m.Anon.GetCodename, m.CurrentModelIx)
+		return prompts.GetRound5Prompt(synth, priorVotes)
 	default:
 		return "Provide your response for this round based on the debate so far."
 	}
 }
 
 func (m *Model) ensureSessionDir() error {
+	if m.SessionDirProvider != nil {
+		dir, err := m.SessionDirProvider()
+		if err != nil {
+			m.log("Session dir (provider): " + err.Error())
+			return err
+		}
+		m.SessionDir = dir
+		m.log("Session: " + m.SessionDir)
+		return nil
+	}
 	base := os.Getenv("WARROOM_DIR")
 	if base == "" {
 		cwd, err := os.Getwd()
