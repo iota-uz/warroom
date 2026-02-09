@@ -22,7 +22,7 @@ type SessionWriter interface {
 	WriteTopic(topic string) error
 
 	// WriteRound persists a complete round's results.
-	WriteRound(round int, name string, topic string, results map[string]string) error
+	WriteRound(round int, name string, topic string, results map[string]string, speakingOrder [][]string) error
 
 	// WriteRoundModel persists a single model's output for a round.
 	WriteRoundModel(round int, model string, text string, reasoning string) error
@@ -34,7 +34,7 @@ type SessionWriter interface {
 	WriteAnonymization(masterMap, reverseMap map[string]string, mappingText string) error
 
 	// WriteVerdict persists the final verdict.
-	WriteVerdict(topic string, mappingText string, r4, r5 map[string]string, totalCost float64, voteDetails []string) error
+	WriteVerdict(topic string, mappingText string, r4, r5 map[string]string, totalCost float64, voteDetails []string, verdictTitle, synthLabel, voteLabel string) error
 
 	// WriteCostReport persists the cost report.
 	WriteCostReport(report string) error
@@ -91,8 +91,8 @@ func (w *DefaultSessionWriter) WriteTopic(topic string) error {
 	return w.dir().WriteTopic(topic)
 }
 
-func (w *DefaultSessionWriter) WriteRound(round int, name string, topic string, results map[string]string) error {
-	return w.dir().WriteRound(round, name, topic, results)
+func (w *DefaultSessionWriter) WriteRound(round int, name string, topic string, results map[string]string, speakingOrder [][]string) error {
+	return w.dir().WriteRound(round, name, topic, results, speakingOrder)
 }
 
 func (w *DefaultSessionWriter) WriteRoundModel(round int, model string, text string, reasoning string) error {
@@ -107,8 +107,8 @@ func (w *DefaultSessionWriter) WriteAnonymization(masterMap, reverseMap map[stri
 	return w.dir().WriteAnonymization(masterMap, reverseMap, mappingText)
 }
 
-func (w *DefaultSessionWriter) WriteVerdict(topic string, mappingText string, r4, r5 map[string]string, totalCost float64, voteDetails []string) error {
-	return w.dir().WriteVerdict(topic, mappingText, r4, r5, totalCost, voteDetails)
+func (w *DefaultSessionWriter) WriteVerdict(topic string, mappingText string, r4, r5 map[string]string, totalCost float64, voteDetails []string, verdictTitle, synthLabel, voteLabel string) error {
+	return w.dir().WriteVerdict(topic, mappingText, r4, r5, totalCost, voteDetails, verdictTitle, synthLabel, voteLabel)
 }
 
 func (w *DefaultSessionWriter) WriteCostReport(report string) error {

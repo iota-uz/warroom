@@ -11,10 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNewModel_HasEngineAndAPI(t *testing.T) {
+func TestNewModel_HasAPI(t *testing.T) {
 	m := NewModel(ModelOpts{})
-	assert.NotNil(t, m.Engine)
-	assert.NotNil(t, m.Engine.API())
+	assert.NotNil(t, m.API)
 }
 
 func TestModel_Update_InitMsg_TransitionsToTopicInput(t *testing.T) {
@@ -26,9 +25,8 @@ func TestModel_Update_InitMsg_TransitionsToTopicInput(t *testing.T) {
 	require.NotNil(t, cmd)
 	out := updated.(Model)
 
-	s := out.Engine.State()
-	assert.Equal(t, engine.PhaseTopicInput, s.Phase)
-	assert.Contains(t, s.StatusLine, "mission or topic")
+	assert.Equal(t, string(engine.PhaseTopicInput), out.Phase)
+	assert.Contains(t, out.StatusLine, "mission or topic")
 }
 
 func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.T) {
@@ -43,14 +41,13 @@ func TestModel_Update_InitMsg_WithResumeSession_ReturnsLoadResumeCmd(t *testing.
 		ResumeSession:   "latest",
 		API:             &openrouter.MockOpenRouterAPI{},
 		SkipAPIKeyCheck: true,
+		SessionLoader:   loader,
 	})
-	m.Engine.SetSessionLoader(loader)
 	updated, cmd := m.Update(initMsg{})
 	require.NotNil(t, cmd)
 	out := updated.(Model)
 
-	s := out.Engine.State()
-	assert.Equal(t, engine.PhaseResumeLoad, s.Phase)
+	assert.Equal(t, string(engine.PhaseResumeLoad), out.Phase)
 
 	// Run the Cmd to simulate async load.
 	msg := cmd()
@@ -118,25 +115,3 @@ func (m *mockSessionLoader) Load(sessionID string) (sessionDir, topic string, ma
 
 // Ensure mockSessionLoader implements session.SessionLoader.
 var _ session.SessionLoader = (*mockSessionLoader)(nil)
-
-// envWithAPIKey returns a copy of env with Getenv stubbed to return apiKey for OPENROUTER_API_KEY,
-// so init doesn't go to api_key_setup in CI where the key is unset.
-func envWithAPIKey(env *sim.Env, apiKey string) *sim.Env {
-	if env == nil {
-		return nil
-	}
-	getenv := func(k string) string {
-		if k == "OPENROUTER_API_KEY" {
-			return apiKey
-		}
-		return env.Getenv(k)
-	}
-	return &sim.Env{
-		API:    env.API,
-		FS:     env.FS,
-		Clock:  env.Clock,
-		Getenv: getenv,
-		Getwd:  env.Getwd,
-		Rand:   env.Rand,
-	}
-}

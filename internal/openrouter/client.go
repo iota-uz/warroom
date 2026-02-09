@@ -116,7 +116,9 @@ func (t *openRouterTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	// Inject reasoning config for DeepSeek models to prevent thinking-token exhaustion.
 	if req.Body != nil && req.Method == http.MethodPost && strings.Contains(req.URL.Path, "/chat/completions") {
 		body, err := io.ReadAll(req.Body)
-		req.Body.Close()
+		if closeErr := req.Body.Close(); err == nil {
+			err = closeErr
+		}
 		if err == nil {
 			var payload map[string]any
 			if json.Unmarshal(body, &payload) == nil {

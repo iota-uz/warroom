@@ -1,16 +1,16 @@
   WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  4s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- · deepseek            │  Key: ***                                                              │ Tokens                
-   deepseek            │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  80              
- · kimi                │    summarizer                                                          │  Out: 50              
-   kimi                │  Moderator: google/gemini-3-flash-preview                              │                       
- · gpt                 │  Topic loaded from file: Should we adopt microservices or keep a       │ Cost                  
-   gpt                 │    monolith?                                                           │  Total: $0.0016       
- · opus                │  Topic set (108 chars)                                                 │                       
-   opus $0.002         │  Brief locked. Starting debate.                                        │ Rounds                
- · gemini              │  Session: /sim/sessions/20250101_000004                                │  · 0 RES              
-   gemini              │                                                                        │  · 1 PIT              
+ · gemini              │  Key: ***                                                              │ Tokens                
+   gemini              │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  80              
+ · deepseek            │    summarizer                                                          │  Out: 50              
+   deepseek            │  Moderator: google/gemini-3-flash-preview                              │                       
+ · kimi                │  Topic loaded from file: Should we adopt microservices or keep a       │ Cost                  
+   kimi                │    monolith?                                                           │  Total: $0.0016       
+ · gpt                 │  Topic set (108 chars)                                                 │                       
+   gpt                 │  Brief locked. Starting debate.                                        │ Rounds                
+ · opus                │  Session: /sim/sessions/20250101_000004                                │  · 0 RES              
+   opus $0.002         │                                                                        │  · 1 PIT              
  · grok                │                                                                        │  · 2 CHA              
    grok                │                                                                        │  · 3 CON              
                        │                                                                        │  · 4 SYN              

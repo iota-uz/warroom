@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/session"
@@ -538,7 +539,7 @@ func (e *Engine) finalizeRoundAndAdvance() Action {
 	if topic == "" {
 		topic = "(default)"
 	}
-	if err := e.session.WriteRound(e.currentRound, e.format.RoundName(e.currentRound), topic, e.roundResults[e.currentRound]); err != nil {
+	if err := e.session.WriteRound(e.currentRound, e.format.RoundName(e.currentRound), topic, e.roundResults[e.currentRound], config.SpeakingOrderByRound); err != nil {
 		e.log("Write round: " + err.Error())
 		return e.setError(err)
 	}
@@ -573,7 +574,7 @@ func (e *Engine) finishDebate() Action {
 	voteLines = append(voteLines, details...)
 	totalCost := e.TotalCost()
 
-	if err := e.session.WriteVerdict(e.topic, e.anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
+	if err := e.session.WriteVerdict(e.topic, e.anon.GetMappingText(), r4, r5, totalCost, voteLines, "WAR ROOM v6 — FINAL VERDICT", "Synthesized Strategy", "Final Votes — Confidence Weighted"); err != nil {
 		e.log("Write verdict: " + err.Error())
 		return e.setError(err)
 	}

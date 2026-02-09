@@ -66,7 +66,7 @@ func (s *stubSession) WriteTopic(topic string) error {
 	s.topicWritten = topic
 	return nil
 }
-func (s *stubSession) WriteRound(round int, _ string, _ string, _ map[string]string) error {
+func (s *stubSession) WriteRound(round int, _ string, _ string, _ map[string]string, _ [][]string) error {
 	if s.writeErr != nil {
 		return s.writeErr
 	}
@@ -88,7 +88,7 @@ func (s *stubSession) WriteAnonymization(_, _ map[string]string, _ string) error
 	s.anonWritten = true
 	return nil
 }
-func (s *stubSession) WriteVerdict(string, string, map[string]string, map[string]string, float64, []string) error {
+func (s *stubSession) WriteVerdict(string, string, map[string]string, map[string]string, float64, []string, string, string, string) error {
 	s.verdictWritten = true
 	return nil
 }

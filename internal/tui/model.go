@@ -139,6 +139,10 @@ func NewModel(opts ModelOpts) Model {
 	if p == nil {
 		p = preset.Get(preset.Strategy) // default
 	}
+	sessionLoader := session.SessionLoader(session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd})
+	if opts.SessionLoader != nil {
+		sessionLoader = opts.SessionLoader
+	}
 	return Model{
 		Phase:          phaseInit,
 		RoundResults:   make(map[int]map[string]string),
@@ -153,7 +157,7 @@ func NewModel(opts ModelOpts) Model {
 		Executor:       exec,
 		Env:            env,
 		API:            api,
-		SessionLoader:  session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd},
+		SessionLoader:  sessionLoader,
 		NoDiscovery:    opts.NoDiscovery,
 		TopicFilePath:  opts.TopicFile,
 		ResumeSession:  opts.ResumeSession,
@@ -172,6 +176,8 @@ type ModelOpts struct {
 	CheapMode     bool
 	PresetID      preset.PresetID
 
+	// SessionLoader overrides the default session loader when non-nil (used for tests).
+	SessionLoader session.SessionLoader
 	// API overrides the default LiveAPI if non-nil (used for cassette replay/recording).
 	API openrouter.OpenRouterAPI
 	// SkipAPIKeyCheck bypasses the phaseAPIKeySetup check (replay mode).
@@ -394,28 +400,6 @@ func (m Model) elapsed() time.Duration {
 		return 0
 	}
 	return now.Sub(m.StartTime)
-}
-
-// firstLine extracts the first non-empty line from s, truncated to maxLen.
-func firstLine(s string, maxLen int) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	s = strings.TrimSpace(s)
-	if maxLen <= 0 {
-		return ""
-	}
-	if maxLen <= 3 {
-		if len(s) > maxLen {
-			return strings.Repeat(".", maxLen)
-		}
-		return s
-	}
-	if len(s) > maxLen {
-		s = s[:maxLen-3] + "..."
-	}
-	return s
 }
 
 // firstNLines extracts the first n non-empty lines from s, each truncated to maxLen.
@@ -1208,6 +1192,11 @@ func (m *Model) ensureSessionDir() error {
 	}
 	m.log("Session: " + m.SessionDir)
 	return nil
+}
+
+// SetAPI replaces the model's API (used by cassette recording in main).
+func (m *Model) SetAPI(api openrouter.OpenRouterAPI) {
+	m.API = api
 }
 
 // retryWithoutToolsCmd re-sends the current model's prompt without tools (garbage recovery).

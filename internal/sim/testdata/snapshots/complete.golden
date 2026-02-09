@@ -1,16 +1,16 @@
   WAR ROOM v6                                    Round 6/6 FINAL VOTE                                    $0.1507  2m 17s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- ✓ deepseek            │   grok (Gamma): 37 ch                                                  │ Tokens                
-   Epsilon $0.000      │     [grok round 3] Analysis and proposal.                              │  In:  725             
- ✓ kimi                │   kimi (Zeta): 37 ch                                                   │  Out: 392             
-   Zeta $0.002         │     [kimi round 3] Analysis and proposal.                              │                       
- ✓ gpt                 │   gemini (Beta): 39 ch                                                 │ Cost                  
-   Alpha $0.010        │     [gemini round 3] Analysis and proposal.                            │  Total: $0.1507       
- ✓ opus                │   deepseek (Epsilon): 2 ch                                             │                       
-   Delta $0.021        │     OK                                                                 │ Rounds                
- ✓ gemini              │  Round 3 summary                                                       │  ✓ 0 RES              
-   Beta $0.007         │     Round summary: (simulated)                                         │  ✓ 1 PIT              
+ ✓ gemini              │   grok (Gamma): 37 ch                                                  │ Tokens                
+   Beta $0.007         │     [grok round 3] Analysis and proposal.                              │  In:  725             
+ ✓ deepseek            │   kimi (Zeta): 37 ch                                                   │  Out: 392             
+   Epsilon $0.000      │     [kimi round 3] Analysis and proposal.                              │                       
+ ✓ kimi                │   gemini (Beta): 39 ch                                                 │ Cost                  
+   Zeta $0.002         │     [gemini round 3] Analysis and proposal.                            │  Total: $0.1507       
+ ✓ gpt                 │   deepseek (Epsilon): 2 ch                                             │                       
+   Alpha $0.010        │     OK                                                                 │ Rounds                
+ ✓ opus                │  Round 3 summary                                                       │  ✓ 0 RES              
+   Delta $0.021        │     Round summary: (simulated)                                         │  ✓ 1 PIT              
  ✓ grok                │                                                                        │  ✓ 2 CHA              
    Gamma $0.009        │  R4 SYNTHESIS                                                          │  ✓ 3 CON              
                        │  ───────────────────────                                               │  ✓ 4 SYN              

@@ -41,14 +41,6 @@ type PromptContext struct {
 	Structure      DebateStructure
 }
 
-// codename returns the codename for a model key, falling back to the key itself.
-func (ctx PromptContext) codename(key string) string {
-	if c, ok := ctx.Codenames[key]; ok {
-		return c
-	}
-	return key
-}
-
 // DefaultPromptBuilder implements PromptBuilder using the prompts package.
 type DefaultPromptBuilder struct{}
 
@@ -85,7 +77,7 @@ func (b DefaultPromptBuilder) SystemPrompt(modelKey string, round int, ctx Promp
 	case 5:
 		return prompts.GetSystemPromptR5(modelKey, ctx.Topic)
 	default:
-		setup := prompts.BuildSetupBlock(ctx.Topic, round)
+		setup := prompts.BuildSetupBlock(ctx.Topic, prompts.InfraBlock, prompts.ToolsBlock, round)
 		persona := prompts.GetPersonaBlock(modelKey)
 		roundName := ""
 		if ctx.Structure != nil {

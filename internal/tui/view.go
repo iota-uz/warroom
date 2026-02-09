@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/iota-uz/warroom/internal/config"
+	"github.com/iota-uz/warroom/internal/engine"
 )
 
 // spinnerFrames are the braille characters used for the animated spinner.
@@ -179,7 +181,7 @@ func (m Model) renderDashboardView() string {
 // renderRosterContent renders the model roster column content.
 func (m Model) renderRosterContent(maxW int) string {
 	var b strings.Builder
-	order := debaterKeys()
+	order := config.SpeakingOrderByRound[0]
 
 	for i, key := range order {
 		if i > 0 {
@@ -359,7 +361,7 @@ func (m Model) renderStatsContent(maxW int) string {
 	// Round checklist.
 	b.WriteString(panelTitleStyle.Render("Rounds") + "\n")
 	for r := 0; r <= 5; r++ {
-		indicator := roundStatusIndicator(r, m.CurrentRound, m.Phase)
+		indicator := roundStatusIndicator(r, m.CurrentRound, engine.Phase(m.Phase))
 		label := fmt.Sprintf(" %s %d %s", indicator, r, roundLabel(r, m.Preset.RoundNames))
 
 		if r == m.CurrentRound && (m.Phase == phaseRound || m.Phase == phaseRoundSummary || m.Phase == phaseRoundAutoMod) {
