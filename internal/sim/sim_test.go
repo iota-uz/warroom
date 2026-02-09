@@ -1,6 +1,8 @@
 package sim_test
 
 import (
+	"fmt"
+	"math/rand"
 	"os"
 	"testing"
 
@@ -19,6 +21,7 @@ import (
 func newSimModel(env *sim.Env) sim.SimModel {
 	// Write topic file to MemFS for the model to load
 	topicPath := "/sim/topic.txt"
+	_ = env.FS.MkdirAll("/sim", 0755)
 	_ = env.FS.WriteFile(topicPath, []byte("Should we adopt microservices or keep a monolith?"), 0644)
 
 	cost := &openrouter.CostTracker{}
@@ -79,11 +82,12 @@ func TestSimulation_ZeroFaults_Completes(t *testing.T) {
 	assert.Empty(t, result.LivenessViolations, "liveness violations: %s",
 		sim.FormatViolations(result.LivenessViolations))
 	assert.Equal(t, "complete", result.FinalPhase)
+	assertSimArtifacts(t, result)
 }
 
 func TestSimulation_ZeroFaults_MultipleSeeds(t *testing.T) {
 	for seed := int64(0); seed < 10; seed++ {
-		t.Run("seed_"+string(rune('0'+seed)), func(t *testing.T) {
+		t.Run("seed_"+fmt.Sprint(seed), func(t *testing.T) {
 			result := sim.RunSimulation(seed, sim.NoFaults(), func(env *sim.Env) sim.SimModel {
 				return newSimModel(env)
 			})
@@ -94,6 +98,33 @@ func TestSimulation_ZeroFaults_MultipleSeeds(t *testing.T) {
 				seed, sim.FormatViolations(result.LivenessViolations))
 			assert.Equal(t, "complete", result.FinalPhase, "seed %d", seed)
 		})
+	}
+}
+
+func TestSimulation_SwarmFaults_NoStuck(t *testing.T) {
+	for seed := int64(0); seed < 50; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		faults := sim.SwarmFaults(rng)
+		result := sim.RunSimulation(seed, faults, func(env *sim.Env) sim.SimModel {
+			return newSimModel(env)
+		})
+		assert.Empty(t, result.SafetyViolations, "seed %d: safety violations: %s", seed, sim.FormatViolations(result.SafetyViolations))
+		// Under random faults we allow error completion, but not getting stuck.
+		assert.True(t, result.FinalPhase == "complete" || result.FinalPhase == "error",
+			"seed %d: expected terminal phase, got %q (err=%v)", seed, result.FinalPhase, result.FinalErr)
+	}
+}
+
+func TestSimulation_LivenessMode_CoreQuorumCompletes(t *testing.T) {
+	base := sim.SwarmFaults(rand.New(rand.NewSource(123)))
+	for seed := int64(0); seed < 20; seed++ {
+		faults := sim.LivenessFaults(seed, base)
+		result := sim.RunSimulation(seed, faults, func(env *sim.Env) sim.SimModel {
+			return newSimModel(env)
+		})
+		assert.Empty(t, result.SafetyViolations, "seed %d: safety violations: %s", seed, sim.FormatViolations(result.SafetyViolations))
+		assert.Empty(t, result.LivenessViolations, "seed %d: liveness violations: %s", seed, sim.FormatViolations(result.LivenessViolations))
+		assert.Equal(t, "complete", result.FinalPhase, "seed %d: liveness mode should complete", seed)
 	}
 }
 
@@ -112,6 +143,7 @@ func TestSimulation_NoDiscovery_Completes(t *testing.T) {
 	assert.Empty(t, result.SafetyViolations)
 	assert.Empty(t, result.LivenessViolations)
 	assert.Equal(t, "complete", result.FinalPhase)
+	assertSimArtifacts(t, result)
 }
 
 func TestSimulation_RunMany_NoFaults(t *testing.T) {
@@ -135,6 +167,7 @@ func TestSimulation_SafetyProperties_AfterEveryStep(t *testing.T) {
 	assert.Empty(t, result.SafetyViolations, sim.FormatViolations(result.SafetyViolations))
 	assert.True(t, result.Steps > 0, "should have taken at least 1 step")
 	assert.Equal(t, "complete", result.FinalPhase)
+	assertSimArtifacts(t, result)
 }
 
 func TestSimulation_Deterministic(t *testing.T) {
@@ -150,10 +183,29 @@ func TestSimulation_Deterministic(t *testing.T) {
 	assert.Equal(t, result1.FinalPhase, result2.FinalPhase)
 	assert.Equal(t, len(result1.SafetyViolations), len(result2.SafetyViolations))
 	assert.Equal(t, len(result1.LivenessViolations), len(result2.LivenessViolations))
+	assert.Equal(t, result1.FinalPhase, result2.FinalPhase)
+	assert.Equal(t, result1.Steps, result2.Steps)
+}
+
+func assertSimArtifacts(t *testing.T, result sim.SimResult) {
+	// Minimal set of outputs expected on successful completion.
+	if result.FinalPhase != "complete" {
+		return
+	}
+	files := result.Files
+	require.NotEmpty(t, files, "simulation should capture FS artifacts")
+	root := result.FinalState.SessionDir
+	require.NotEmpty(t, root)
+	assert.Contains(t, files, root+"/topic.txt")
+	assert.Contains(t, files, root+"/anonymization_map.json")
+	assert.Contains(t, files, root+"/round_0.json")
+	assert.Contains(t, files, root+"/round_5.json")
+	assert.Contains(t, files, root+"/VERDICT.md")
 }
 
 func TestMemFS_BasicOperations(t *testing.T) {
 	fs := sim.NewMemFS()
+	require.NoError(t, fs.MkdirAll("/a", 0755))
 
 	// Write and read
 	require.NoError(t, fs.WriteFile("/a/b.txt", []byte("hello"), 0644))

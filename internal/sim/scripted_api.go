@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"strings"
 	"sync"
 
+	"github.com/iota-uz/warroom2/internal/config"
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	openai "github.com/sashabaranov/go-openai"
 )
@@ -29,6 +31,58 @@ type ScriptedAPI struct {
 
 	// CallCount tracks total calls for diagnostics.
 	CallCount int
+
+	// ToolPlan optionally provides scripted tool executions for CallWithTools.
+	// If nil, CallWithTools returns the next queued response without tool execution.
+	ToolPlan ToolPlan
+
+	// Rng is used for deterministic variability in hooks/plans.
+	// If nil, tool hooks should avoid randomness.
+	Rng *rand.Rand
+}
+
+// ToolPlan can emulate the tool loop used by openrouter.CallWithTools.
+// It decides which tool calls to execute (and with what args) for a given model/round.
+// Returning an empty slice means "no tool calls" and the model should produce a final answer.
+type ToolPlan func(modelKey string, roundN int, iter int, rng *rand.Rand) []ToolCallSpec
+
+// ToolCallSpec describes one tool invocation to run through the real ToolExecutor.
+type ToolCallSpec struct {
+	Name string
+	Args map[string]interface{}
+	ID   string
+}
+
+func trunc(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "..."
+}
+
+func (s *ScriptedAPI) nextSeed() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Rng == nil {
+		return 1
+	}
+	return s.Rng.Int63()
+}
+
+func (s *ScriptedAPI) genModeratorResponse(messages []openrouter.Message) string {
+	// Infer intent from the system prompt.
+	if len(messages) > 0 {
+		sys := strings.ToLower(messages[0].Content)
+		switch {
+		case strings.Contains(sys, "auto-moderator"):
+			return "[AUTO-MODERATOR]: Round was productive. Continue."
+		case strings.Contains(sys, "condense the following research"):
+			return "Concise brief: (simulated)"
+		case strings.Contains(sys, "debate historian"):
+			return "[R0|gpt] (simulated excerpt)"
+		}
+	}
+	return "OK"
 }
 
 // ScriptedResponse is a single queued response for Call or CallWithTools.
@@ -57,7 +111,34 @@ func NewScriptedAPI() *ScriptedAPI {
 	}
 }
 
-func (s *ScriptedAPI) Call(modelKey string, _ []openrouter.Message, _ int) (string, int, int, error) {
+func (s *ScriptedAPI) Call(modelKey string, messages []openrouter.Message, _ int) (string, int, int, error) {
+	// Some model keys are used as internal services; respond based on prompt intent
+	// to avoid queue coupling (e.g. moderator is used for both auto-mod and tool summaries).
+	switch modelKey {
+	case "moderator":
+		s.mu.Lock()
+		s.CallCount++
+		s.mu.Unlock()
+		return s.genModeratorResponse(messages), 20, 10, nil
+	case "summarizer":
+		s.mu.Lock()
+		s.CallCount++
+		s.mu.Unlock()
+		return "Round summary: (simulated)", 50, 25, nil
+	case "sonar":
+		s.mu.Lock()
+		s.CallCount++
+		s.mu.Unlock()
+		q := "(unknown)"
+		for i := len(messages) - 1; i >= 0; i-- {
+			if messages[i].Role == "user" {
+				q = trunc(messages[i].Content, 140)
+				break
+			}
+		}
+		return "Raw research (simulated): " + q, 80, 40, nil
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.CallCount++
@@ -85,24 +166,53 @@ func (s *ScriptedAPI) CallDiscoveryStep(_ []openrouter.DiscoveryMessage, _ []ope
 	return "No more discovery responses.", nil, 10, 10, nil
 }
 
-func (s *ScriptedAPI) CallWithTools(modelKey string, _ []openrouter.Message, _ int, _ int, _ openrouter.ToolExecutor, _ bool, _ *openrouter.CostTracker, recordUsage func(int, string, int, int)) (string, string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.CallCount++
+func (s *ScriptedAPI) CallWithTools(modelKey string, messages []openrouter.Message, _ int, roundN int, exec openrouter.ToolExecutor, useTools bool, _ *openrouter.CostTracker, recordUsage func(int, string, int, int)) (string, string, error) {
+	// Optionally emulate a single tool iteration by calling the real ToolExecutor.
+	if useTools && exec != nil && s.ToolPlan != nil && roundN >= 0 && roundN <= 4 {
+		seed := s.nextSeed()
+		rng := rand.New(rand.NewSource(seed))
+		specs := s.ToolPlan(modelKey, roundN, 0, rng)
+		if len(specs) > 0 {
+			if len(specs) > 3 {
+				specs = specs[:3]
+			}
+			var toolNotes []string
+			for _, spec := range specs {
+				out, err := exec.ExecuteTool(spec.Name, spec.Args, modelKey, roundN)
+				if err != nil {
+					out = "Error: " + err.Error()
+				}
+				toolNotes = append(toolNotes, spec.Name+": "+trunc(strings.TrimSpace(out), 120))
+			}
+			// Provide minimal evidence tools executed, but keep content stable.
+			_ = toolNotes
+		}
+	}
 
+	// Produce final model output from queue (or fallback) without holding the lock while tools execute.
+	s.mu.Lock()
+	s.CallCount++
 	q := s.CallWithToolsResponses[modelKey]
+	var r ScriptedResponse
+	var has bool
 	if len(q) > 0 {
-		r := q[0]
+		r = q[0]
 		s.CallWithToolsResponses[modelKey] = q[1:]
+		has = true
+	}
+	s.mu.Unlock()
+
+	if has {
 		if recordUsage != nil {
-			recordUsage(0, modelKey, r.Prompt, r.Complete)
+			recordUsage(roundN, modelKey, r.Prompt, r.Complete)
 		}
 		return r.Content, "", r.Err
 	}
 	content := fmt.Sprintf("Response from %s", modelKey)
 	if recordUsage != nil {
-		recordUsage(0, modelKey, 10, 10)
+		recordUsage(roundN, modelKey, 10, 10)
 	}
+	_ = messages
 	return content, "", nil
 }
 
@@ -112,6 +222,8 @@ func (s *ScriptedAPI) CallWithTools(modelKey string, _ []openrouter.Message, _ i
 // for a complete 6-round debate (smoke test + all models in all rounds + summaries + automod).
 func DefaultDebateResponses(rng *rand.Rand) *ScriptedAPI {
 	api := NewScriptedAPI()
+	api.Rng = rng
+	api.ToolPlan = DefaultToolPlan
 
 	// Smoke test response (called on "opus")
 	api.CallResponses["opus"] = append(api.CallResponses["opus"], ScriptedResponse{
@@ -164,6 +276,26 @@ func DefaultDebateResponses(rng *rand.Rand) *ScriptedAPI {
 	}
 
 	return api
+}
+
+// DefaultToolPlan is a lightweight tool-loop emulation for simulation.
+// It runs at most one tool iteration (iter==0) and returns an empty slice afterwards.
+func DefaultToolPlan(modelKey string, roundN int, iter int, _ *rand.Rand) []ToolCallSpec {
+	if iter != 0 {
+		return nil
+	}
+	var specs []ToolCallSpec
+	specs = append(specs, ToolCallSpec{Name: "calculate", Args: map[string]interface{}{"expression": "2+2"}, ID: "tc_calc"})
+	if roundN > 0 {
+		specs = append(specs, ToolCallSpec{Name: "warroom_recall", Args: map[string]interface{}{"query": "What are the key points so far?"}, ID: "tc_recall"})
+	}
+	if roundN >= 0 && roundN < len(config.SpeakingOrderByRound) {
+		order := config.SpeakingOrderByRound[roundN]
+		if len(order) > 0 && modelKey == order[0] {
+			specs = append(specs, ToolCallSpec{Name: "warroom_search", Args: map[string]interface{}{"query": fmt.Sprintf("Round %d baseline data", roundN), "context": "simulation tool-loop"}, ID: "tc_search"})
+		}
+	}
+	return specs
 }
 
 // DefaultDiscoveryResponses returns discovery responses that set a topic via update_topic

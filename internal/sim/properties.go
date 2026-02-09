@@ -2,6 +2,7 @@ package sim
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -61,7 +62,7 @@ func CheckSafetyProperties(state ModelState, step int) []PropertyViolation {
 	check("valid_phase", ValidPhases[state.Phase],
 		fmt.Sprintf("unknown phase: %q", state.Phase))
 
-	// 2. CurrentRound in [0, 5] (6 would mean we're past completion)
+	// 2. CurrentRound in [0, 6] (6 indicates "past the last round" for resume)
 	check("round_bounds", state.CurrentRound >= 0 && state.CurrentRound <= 6,
 		fmt.Sprintf("round out of bounds: %d", state.CurrentRound))
 
@@ -91,6 +92,12 @@ func CheckSafetyProperties(state ModelState, step int) []PropertyViolation {
 			"phase is 'error' but Err is nil")
 	}
 
+	// 7. If session dir is set, it should look sane.
+	if state.SessionDir != "" {
+		check("session_dir_nonempty", strings.TrimSpace(state.SessionDir) != "", "SessionDir is whitespace")
+		check("session_dir_no_trailing_sep", !strings.HasSuffix(state.SessionDir, string(os.PathSeparator)), "SessionDir ends with path separator")
+	}
+
 	return violations
 }
 
@@ -117,6 +124,13 @@ func CheckLivenessProperties(state ModelState, totalSteps int, maxSteps int, fau
 		check("zero_fault_completion",
 			state.Phase == "complete",
 			fmt.Sprintf("zero faults but ended in %q: %v", state.Phase, state.Err))
+	}
+
+	// 3b. Liveness mode: if a core quorum is available, the simulation should complete.
+	if faultCfg.Mode == FaultModeLiveness {
+		check("liveness_core_completes",
+			state.Phase == "complete",
+			fmt.Sprintf("liveness mode ended in %q: %v", state.Phase, state.Err))
 	}
 
 	// 4. If complete → all 6 rounds have expected speaker count

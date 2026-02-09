@@ -25,14 +25,36 @@ type MemFS struct {
 func NewMemFS() *MemFS {
 	return &MemFS{
 		files:    make(map[string][]byte),
-		dirs:     make(map[string]bool),
+		dirs:     map[string]bool{"/": true, ".": true},
 		symlinks: make(map[string]string),
 	}
 }
 
+func cleanPath(p string) string {
+	if p == "" {
+		return p
+	}
+	// Keep relative paths relative, but still normalize.
+	return filepath.Clean(p)
+}
+
+func parentDir(p string) string {
+	p = cleanPath(p)
+	return filepath.Dir(p)
+}
+
+func isRoot(p string) bool {
+	p = cleanPath(p)
+	return p == "/" || p == "."
+}
+
 func (m *MemFS) ReadFile(path string) ([]byte, error) {
+	path = cleanPath(path)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	if m.dirs[path] {
+		return nil, &os.PathError{Op: "open", Path: path, Err: fmt.Errorf("is a directory")}
+	}
 	data, ok := m.files[path]
 	if !ok {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
@@ -43,8 +65,17 @@ func (m *MemFS) ReadFile(path string) ([]byte, error) {
 }
 
 func (m *MemFS) WriteFile(path string, data []byte, _ os.FileMode) error {
+	path = cleanPath(path)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// Match os.WriteFile semantics: parent directory must exist.
+	parent := parentDir(path)
+	if parent != path && !isRoot(parent) && !m.dirs[parent] {
+		return &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
+	}
+	if m.dirs[path] {
+		return &os.PathError{Op: "open", Path: path, Err: fmt.Errorf("is a directory")}
+	}
 	cp := make([]byte, len(data))
 	copy(cp, data)
 	m.files[path] = cp
@@ -52,8 +83,16 @@ func (m *MemFS) WriteFile(path string, data []byte, _ os.FileMode) error {
 }
 
 func (m *MemFS) AppendFile(path string, data []byte, _ os.FileMode) error {
+	path = cleanPath(path)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	parent := parentDir(path)
+	if parent != path && !isRoot(parent) && !m.dirs[parent] {
+		return &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
+	}
+	if m.dirs[path] {
+		return &os.PathError{Op: "open", Path: path, Err: fmt.Errorf("is a directory")}
+	}
 	existing := m.files[path]
 	combined := make([]byte, len(existing)+len(data))
 	copy(combined, existing)
@@ -63,18 +102,25 @@ func (m *MemFS) AppendFile(path string, data []byte, _ os.FileMode) error {
 }
 
 func (m *MemFS) MkdirAll(path string, _ os.FileMode) error {
+	path = cleanPath(path)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if path == "" || path == "." {
+		return nil
+	}
 	m.dirs[path] = true
 	// Also mark parent directories as existing
 	for p := filepath.Dir(path); p != path && p != "." && p != "/"; p = filepath.Dir(p) {
 		m.dirs[p] = true
 		path = p
 	}
+	// Root always exists.
+	m.dirs["/"] = true
 	return nil
 }
 
 func (m *MemFS) Stat(path string) (os.FileInfo, error) {
+	path = cleanPath(path)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	// Resolve symlinks first
@@ -85,6 +131,7 @@ func (m *MemFS) Stat(path string) (os.FileInfo, error) {
 }
 
 func (m *MemFS) statLocked(path string) (os.FileInfo, error) {
+	path = cleanPath(path)
 	if _, ok := m.files[path]; ok {
 		return memFileInfo{name: filepath.Base(path), size: int64(len(m.files[path]))}, nil
 	}
@@ -95,6 +142,7 @@ func (m *MemFS) statLocked(path string) (os.FileInfo, error) {
 }
 
 func (m *MemFS) Lstat(path string) (os.FileInfo, error) {
+	path = cleanPath(path)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	// Lstat does NOT resolve symlinks
@@ -105,6 +153,7 @@ func (m *MemFS) Lstat(path string) (os.FileInfo, error) {
 }
 
 func (m *MemFS) Readlink(path string) (string, error) {
+	path = cleanPath(path)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	target, ok := m.symlinks[path]
@@ -116,6 +165,8 @@ func (m *MemFS) Readlink(path string) (string, error) {
 
 // SetSymlink creates a symlink in the in-memory FS (for test setup).
 func (m *MemFS) SetSymlink(source, target string) {
+	source = cleanPath(source)
+	target = cleanPath(target)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.symlinks[source] = target
@@ -155,11 +206,11 @@ type memFileInfo struct {
 	symlink bool
 }
 
-func (fi memFileInfo) Name() string      { return fi.name }
-func (fi memFileInfo) Size() int64       { return fi.size }
-func (fi memFileInfo) IsDir() bool       { return fi.dir }
+func (fi memFileInfo) Name() string       { return fi.name }
+func (fi memFileInfo) Size() int64        { return fi.size }
+func (fi memFileInfo) IsDir() bool        { return fi.dir }
 func (fi memFileInfo) ModTime() time.Time { return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC) }
-func (fi memFileInfo) Sys() interface{}  { return nil }
+func (fi memFileInfo) Sys() interface{}   { return nil }
 
 func (fi memFileInfo) Mode() os.FileMode {
 	if fi.dir {

@@ -16,9 +16,11 @@ type SimResult struct {
 	Steps              int
 	FinalPhase         string
 	FinalErr           error
+	FinalState         ModelState
 	SafetyViolations   []PropertyViolation
 	LivenessViolations []PropertyViolation
 	FaultConfig        FaultConfig
+	Files              []string
 }
 
 // OK returns true if no violations were found.
@@ -45,6 +47,7 @@ func BuildSimEnv(seed int64, faultCfg FaultConfig) *Env {
 	// Optionally wrap with faults
 	var finalAPI openrouter.OpenRouterAPI = scriptedAPI
 	memFS := NewMemFS()
+	_ = memFS.MkdirAll("/sim", 0755)
 	var finalFS FS = memFS
 
 	if !isZeroFaults(faultCfg) {
@@ -101,6 +104,7 @@ func RunSimulation(seed int64, faultCfg FaultConfig, modelFactory func(env *Env)
 				result.Steps = step
 				result.FinalPhase = state.Phase
 				result.FinalErr = state.Err
+				result.FinalState = state
 				break
 			}
 			// Stuck — no messages and not in terminal state
@@ -125,6 +129,7 @@ func RunSimulation(seed int64, faultCfg FaultConfig, modelFactory func(env *Env)
 			result.Steps = step + 1
 			result.FinalPhase = state.Phase
 			result.FinalErr = state.Err
+			result.FinalState = state
 			break
 		}
 
@@ -140,7 +145,11 @@ func RunSimulation(seed int64, faultCfg FaultConfig, modelFactory func(env *Env)
 		result.FinalPhase = finalState.Phase
 	}
 	result.FinalErr = finalState.Err
+	result.FinalState = finalState
 	result.LivenessViolations = CheckLivenessProperties(finalState, result.Steps, maxSteps, faultCfg)
+
+	// Capture FS artifacts (best-effort)
+	result.Files = listAllFiles(env.FS)
 
 	return result
 }
@@ -154,7 +163,29 @@ func executeCmd(cmd tea.Cmd) []tea.Msg {
 	if msg == nil {
 		return nil
 	}
+	// Support tea.BatchMsg for better Bubble Tea fidelity.
+	if bm, ok := msg.(tea.BatchMsg); ok {
+		out := make([]tea.Msg, 0, len(bm))
+		for _, m := range bm {
+			if m != nil {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
 	return []tea.Msg{msg}
+}
+
+func listAllFiles(fs FS) []string {
+	switch t := fs.(type) {
+	case *MemFS:
+		return t.AllFiles()
+	case *FaultyFS:
+		if inner, ok := t.Inner.(*MemFS); ok {
+			return inner.AllFiles()
+		}
+	}
+	return nil
 }
 
 // RunMany executes N simulations with sequential seeds and collects results.

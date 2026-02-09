@@ -557,6 +557,97 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case APICallResult:
 		if msg.Err != nil {
+			// In debate rounds, tolerate per-model failures and keep progressing.
+			if m.Phase == phaseRound {
+				order := config.SpeakingOrderByRound[m.CurrentRound]
+				modelKey := msg.ModelKey
+				if modelKey == "" && m.CurrentModelIx < len(order) {
+					modelKey = order[m.CurrentModelIx]
+				}
+				if modelKey == "" {
+					m.Phase = phaseError
+					m.Err = msg.Err
+					m.log("API error (missing model key): " + msg.Err.Error())
+					return m, nil
+				}
+				placeholder := "[MODEL ERROR] " + msg.Err.Error()
+				m.log("API error (continuing): " + modelKey + ": " + msg.Err.Error())
+				m.RoundResults[m.CurrentRound][modelKey] = placeholder
+				// Write per-model output (placeholder)
+				sd := m.sessionDir()
+				if err := sd.WriteRoundModel(m.CurrentRound, modelKey, placeholder, ""); err != nil {
+					m.Phase = phaseError
+					m.Err = err
+					m.log("Write round model: " + err.Error())
+					return m, nil
+				}
+				m.CurrentModelIx++
+				if m.CurrentModelIx >= len(order) {
+					// Finish round as usual (write combined, summary, automod, verdict)
+					topic := m.Topic
+					if topic == "" {
+						topic = "(default)"
+					}
+					if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
+						m.Phase = phaseError
+						m.Err = err
+						m.log("Write round: " + err.Error())
+						return m, nil
+					}
+					m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
+					if m.CurrentRound >= 5 {
+						r4 := m.RoundResults[4]
+						r5 := m.RoundResults[5]
+						yes, no, details := session.VoteTally(r5)
+						voteLines := []string{
+							fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
+						}
+						if yes+no > 0 {
+							voteLines = append(voteLines, fmt.Sprintf("**Approval: %.1f%%**", yes/(yes+no)*100))
+						}
+						voteLines = append(voteLines, "### Vote Details:")
+						voteLines = append(voteLines, details...)
+						totalCost := m.Cost.TotalCost()
+						if m.CostDetail != nil {
+							totalCost = m.CostDetail.TotalCost()
+						}
+						if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
+							m.Phase = phaseError
+							m.Err = err
+							m.log("Write verdict: " + err.Error())
+							return m, nil
+						}
+						if m.CostDetail != nil {
+							if err := sd.WriteCostReport(m.CostDetail.GenerateReport()); err != nil {
+								m.Phase = phaseError
+								m.Err = err
+								m.log("Write cost report: " + err.Error())
+								return m, nil
+							}
+						}
+						if m.KB != nil {
+							kbJSON, _ := m.KB.ToJSON()
+							if err := sd.WriteKnowledgeBase(kbJSON); err != nil {
+								m.Phase = phaseError
+								m.Err = err
+								m.log("Write knowledge base: " + err.Error())
+								return m, nil
+							}
+						}
+						m.Phase = phaseComplete
+						m.StatusLine = "Debate complete."
+						m.log(fmt.Sprintf("Total cost: $%.4f", totalCost))
+						return m, nil
+					}
+					m.Phase = phaseRoundSummary
+					m.StatusLine = fmt.Sprintf("Generating round %d summary...", m.CurrentRound)
+					return m, RoundSummaryCmd(m.API, m.CurrentRound, m.RoundResults[m.CurrentRound], m.Topic)
+				}
+				m.StatusLine = fmt.Sprintf("Round %d — %s", m.CurrentRound, order[m.CurrentModelIx])
+				return m, m.runCurrentModelCmd()
+			}
+
+			// Other phases: treat API errors as fatal.
 			m.Phase = phaseError
 			m.Err = msg.Err
 			m.log("API error: " + msg.Err.Error())
@@ -573,10 +664,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.log("Smoke test OK.")
 			// Write topic and assign anonymizer
 			sd := m.sessionDir()
-			_ = sd.WriteTopic(m.Topic)
+			if err := sd.WriteTopic(m.Topic); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write topic: " + err.Error())
+				return m, nil
+			}
 			modelNames := []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
 			m.Anon.Assign(modelNames)
-			_ = sd.WriteAnonymization(m.Anon.MasterMap, m.Anon.ReverseMap, m.Anon.GetMappingText())
+			if err := sd.WriteAnonymization(m.Anon.MasterMap, m.Anon.ReverseMap, m.Anon.GetMappingText()); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write anonymization: " + err.Error())
+				return m, nil
+			}
 			m.log("Anonymization assigned.")
 			m.Phase = phaseRound
 			m.CurrentRound = 0
@@ -591,7 +692,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.RoundResults[m.CurrentRound][modelKey] = msg.Content
 			// Write per-model output
 			sd := m.sessionDir()
-			_ = sd.WriteRoundModel(m.CurrentRound, modelKey, msg.Content, "")
+			if err := sd.WriteRoundModel(m.CurrentRound, modelKey, msg.Content, ""); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write round model: " + err.Error())
+				return m, nil
+			}
 			m.CurrentModelIx++
 			if m.CurrentModelIx >= len(order) {
 				// Round complete: write round files, then summary then automod (or verdict if R5)
@@ -599,7 +705,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if topic == "" {
 					topic = "(default)"
 				}
-				_ = sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound])
+				if err := sd.WriteRound(m.CurrentRound, config.RoundNames[m.CurrentRound], topic, m.RoundResults[m.CurrentRound]); err != nil {
+					m.Phase = phaseError
+					m.Err = err
+					m.log("Write round: " + err.Error())
+					return m, nil
+				}
 				m.log(fmt.Sprintf("Round %d complete.", m.CurrentRound))
 				if m.CurrentRound >= 5 {
 					// Write VERDICT, cost report, knowledge base
@@ -618,13 +729,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if m.CostDetail != nil {
 						totalCost = m.CostDetail.TotalCost()
 					}
-					_ = sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines)
+					if err := sd.WriteVerdict(m.Topic, m.Anon.GetMappingText(), r4, r5, totalCost, voteLines); err != nil {
+						m.Phase = phaseError
+						m.Err = err
+						m.log("Write verdict: " + err.Error())
+						return m, nil
+					}
 					if m.CostDetail != nil {
-						_ = sd.WriteCostReport(m.CostDetail.GenerateReport())
+						if err := sd.WriteCostReport(m.CostDetail.GenerateReport()); err != nil {
+							m.Phase = phaseError
+							m.Err = err
+							m.log("Write cost report: " + err.Error())
+							return m, nil
+						}
 					}
 					if m.KB != nil {
 						kbJSON, _ := m.KB.ToJSON()
-						_ = sd.WriteKnowledgeBase(kbJSON)
+						if err := sd.WriteKnowledgeBase(kbJSON); err != nil {
+							m.Phase = phaseError
+							m.Err = err
+							m.log("Write knowledge base: " + err.Error())
+							return m, nil
+						}
 					}
 					m.Phase = phaseComplete
 					m.StatusLine = "Debate complete."
@@ -645,7 +771,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.RoundSummaries[msg.Round] = msg.Summary
 			sd := m.sessionDir()
-			_ = sd.WriteRoundSummary(msg.Round, msg.Summary)
+			if err := sd.WriteRoundSummary(msg.Round, msg.Summary); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				m.log("Write summary: " + err.Error())
+				return m, nil
+			}
 			m.log(fmt.Sprintf("Round %d summary saved.", msg.Round))
 		}
 		m.Phase = phaseRoundAutoMod
@@ -731,7 +862,6 @@ func (m Model) View() string {
 func discoverySystemPrompt() string {
 	return prompts.BuildDiscoverySystem(prompts.InfraBlock)
 }
-
 
 func (m Model) systemPrompt(modelKey string, round int) string {
 	switch round {
