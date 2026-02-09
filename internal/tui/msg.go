@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/iota-uz/warroom/internal/config"
@@ -88,6 +89,46 @@ type AutoModDone struct {
 	Err   error
 }
 
+// SpinnerTickMsg is sent periodically to animate the spinner.
+type SpinnerTickMsg time.Time
+
+// spinnerTickCmd returns a Cmd that sends SpinnerTickMsg after 80ms.
+func spinnerTickCmd() tea.Cmd {
+	return tea.Tick(80*time.Millisecond, func(t time.Time) tea.Msg {
+		return SpinnerTickMsg(t)
+	})
+}
+
+// ToolProgressMsg is sent when a tool call starts within a model's agentic loop.
+type ToolProgressMsg struct {
+	ModelKey string
+	ToolName string
+}
+
+// listenForProgress returns a Cmd that waits for the next ToolProgressMsg from a channel.
+// Returns nil when the channel is closed (API call finished).
+func listenForProgress(ch <-chan ToolProgressMsg) tea.Cmd {
+	return func() tea.Msg {
+		msg, ok := <-ch
+		if !ok {
+			return nil
+		}
+		return msg
+	}
+}
+
+// progressExecutor wraps a ToolExecutor to send progress messages on a channel.
+type progressExecutor struct {
+	inner   openrouter.ToolExecutor
+	ch      chan<- ToolProgressMsg
+	modelKey string
+}
+
+func (p *progressExecutor) ExecuteTool(name string, args map[string]interface{}, sourceModel string, round int) (string, error) {
+	p.ch <- ToolProgressMsg{ModelKey: p.modelKey, ToolName: name}
+	return p.inner.ExecuteTool(name, args, sourceModel, round)
+}
+
 // DiscoveryStepResult is sent when a single discovery step completes.
 type DiscoveryStepResult struct {
 	Content   string            // text response
@@ -136,6 +177,7 @@ func APICallCmd(api openrouter.OpenRouterAPI, modelKey string, messages []openro
 
 // CallWithToolsCmd runs OpenRouter with tools (agentic loop) and sends APICallResult.
 // exec.DebateHistory and exec.RoundForRecord are set inside the Cmd from roundResults and roundN.
+// If progressCh is non-nil, tool calls send ToolProgressMsg on it; the channel is closed when done.
 func CallWithToolsCmd(
 	api openrouter.OpenRouterAPI,
 	modelKey string,
@@ -145,15 +187,24 @@ func CallWithToolsCmd(
 	exec *debate.Executor,
 	costDetail *debate.CostTracker,
 	roundResults map[int]map[string]string,
+	progressCh chan ToolProgressMsg,
 ) tea.Cmd {
 	return func() tea.Msg {
+		if progressCh != nil {
+			defer close(progressCh)
+		}
 		exec.DebateHistory = roundResults
 		exec.RoundForRecord = roundN
 		var recordUsage func(int, string, int, int)
 		if costDetail != nil {
 			recordUsage = func(rn int, mk string, pt, ct int) { costDetail.Record(rn, mk, pt, ct) }
 		}
-		content, _, err := api.CallWithTools(modelKey, messages, maxTokens, roundN, exec, true, nil, recordUsage)
+		// Wrap executor with progress reporter if channel provided.
+		var toolExec openrouter.ToolExecutor = exec
+		if progressCh != nil {
+			toolExec = &progressExecutor{inner: exec, ch: progressCh, modelKey: modelKey}
+		}
+		content, _, err := api.CallWithTools(modelKey, messages, maxTokens, roundN, toolExec, true, nil, recordUsage)
 		if err != nil {
 			return APICallResult{ModelKey: modelKey, Err: err}
 		}

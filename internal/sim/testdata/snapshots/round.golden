@@ -1,10 +1,10 @@
-  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  5s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  6s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
  · deepseek            │  Smoke test OK                                                         │ Tokens                
    Epsilon             │  R0 RESEARCH                                                           │  In:  85              
  · kimi                │  ───────────────────────                                               │  Out: 52              
-   Zeta                │   gemini (Beta): ⠋ calling...                                          │                       
+   Zeta                │   gemini (Beta): ⠋ calling... (1/6)                                    │                       
  · gpt                 │                                                                        │ Cost                  
    Alpha               │                                                                        │  Total: $0.0016       
  · opus                │                                                                        │                       
@@ -37,4 +37,4 @@
                        │                                                                        │                       
                        │                                                                        │                       
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Round 0 — RESEARCH                                                                                             ↑↓  q  
+  Round 0 — RESEARCH — gemini (1/6)                                                                              ↑↓  q  

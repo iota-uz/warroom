@@ -92,6 +92,14 @@ type Model struct {
 	ActivityFeed viewport.Model  // scrollable activity feed
 	Activities   []ActivityEntry // structured feed entries for dashboard rendering
 	StartTime    time.Time       // debate start time (for elapsed display)
+
+	// Spinner state
+	SpinnerFrame  int       // current frame index into spinnerFrames
+	LiveTicks     bool      // true in production, false in sim (avoids infinite tick chains)
+	ModelCallStart time.Time // when the current model call started (for elapsed display)
+
+	// Tool progress channel (nil in sim mode)
+	progressCh chan ToolProgressMsg
 }
 
 func NewModel(opts ModelOpts) Model {
@@ -142,6 +150,7 @@ func NewModel(opts ModelOpts) Model {
 		ResumeSession:  opts.ResumeSession,
 		CheapMode:      opts.CheapMode,
 		Topic:          opts.InitialTopic,
+		LiveTicks:      true,
 	}
 }
 
@@ -538,6 +547,11 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 	}
 	modelKey := order[m.CurrentModelIx]
 	m.addModelActivity(m.CurrentRound, modelKey, "", "calling")
+	m.ModelCallStart = m.Env.Clock.Now()
+	m.StatusLine = fmt.Sprintf("Round %d — %s — %s (%d/%d)",
+		m.CurrentRound, config.RoundNames[m.CurrentRound],
+		modelKey, m.CurrentModelIx+1, len(order))
+
 	var sys, user string
 	if m.SystemPromptFunc != nil {
 		sys = m.SystemPromptFunc(modelKey, m.CurrentRound)
@@ -557,11 +571,29 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 	if m.CurrentRound == 5 {
 		maxTok = 4000
 	}
+
+	// Collect Cmds to batch: API call + optional spinner tick + optional progress listener.
+	var cmds []tea.Cmd
+
 	// Rounds 0-4: use tools (warroom_search, calculate, warroom_recall)
 	if m.Executor != nil && m.CurrentRound >= 0 && m.CurrentRound <= 4 {
-		return CallWithToolsCmd(m.API, modelKey, msgs, maxTok, m.CurrentRound, m.Executor, m.CostDetail, m.RoundResults)
+		var progressCh chan ToolProgressMsg
+		if m.LiveTicks {
+			progressCh = make(chan ToolProgressMsg, 4)
+			m.progressCh = progressCh
+			cmds = append(cmds, listenForProgress(progressCh))
+		}
+		cmds = append(cmds, CallWithToolsCmd(m.API, modelKey, msgs, maxTok, m.CurrentRound, m.Executor, m.CostDetail, m.RoundResults, progressCh))
+	} else {
+		m.progressCh = nil
+		cmds = append(cmds, APICallCmd(m.API, modelKey, msgs, maxTok))
 	}
-	return APICallCmd(m.API, modelKey, msgs, maxTok)
+
+	if m.LiveTicks {
+		cmds = append(cmds, spinnerTickCmd())
+	}
+
+	return tea.Batch(cmds...)
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -578,6 +610,30 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ActivityFeed.Width = ps.FeedW
 		m.ActivityFeed.Height = vpH
 		m.syncViewport()
+		return m, nil
+
+	case SpinnerTickMsg:
+		m.SpinnerFrame++
+		m.syncViewport()
+		// Keep ticking only while a model is actively calling.
+		if m.Phase == phaseRound && m.LiveTicks {
+			return m, spinnerTickCmd()
+		}
+		return m, nil
+
+	case ToolProgressMsg:
+		// Update the last "calling" activity entry to show the tool name.
+		if n := len(m.Activities); n > 0 {
+			last := &m.Activities[n-1]
+			if last.ModelKey == msg.ModelKey && last.Status == "calling" {
+				last.Excerpt = msg.ToolName
+				m.syncViewport()
+			}
+		}
+		// Keep listening for more progress.
+		if m.progressCh != nil {
+			return m, listenForProgress(m.progressCh)
+		}
 		return m, nil
 
 	case initMsg:

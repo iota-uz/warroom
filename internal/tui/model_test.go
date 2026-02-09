@@ -61,6 +61,7 @@ func TestModel_runCurrentModelCmd_UsesSystemPromptFuncWhenSet(t *testing.T) {
 	m.Phase = phaseRound
 	m.CurrentRound = 0
 	m.CurrentModelIx = 0
+	m.LiveTicks = false // disable spinner ticks so Cmd returns directly (not batched)
 	m.RoundResults = make(map[int]map[string]string)
 	m.SystemPromptFunc = func(modelKey string, round int) string {
 		return "injected system prompt"

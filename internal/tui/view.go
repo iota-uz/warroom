@@ -3,10 +3,14 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/iota-uz/warroom/internal/config"
 )
+
+// spinnerFrames are the braille characters used for the animated spinner.
+var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 // ActivityEntry is a structured log entry for the dashboard activity feed.
 type ActivityEntry struct {
@@ -186,7 +190,7 @@ func (m Model) renderRosterContent(maxW int) string {
 		// Model name with accent color.
 		nameStyle := lipgloss.NewStyle().Foreground(modelColor(key))
 		status := m.modelStatus(key)
-		indicator := modelStatusIndicator(status)
+		indicator := modelStatusIndicator(status, m.SpinnerFrame)
 
 		// Codename.
 		codename := ""
@@ -273,7 +277,22 @@ func (m Model) renderFeedContent(maxW int) string {
 				b.WriteString("    " + excerptStyle.Render(exc) + "\n")
 			}
 		case "calling":
-			b.WriteString(fmt.Sprintf("  %s%s: %s calling...\n", name, codePart, lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("⠋")))
+			frame := spinnerFrames[m.SpinnerFrame%len(spinnerFrames)]
+			spinner := lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(frame)
+			// Show tool name if available (e.g., "searching..."), else "calling..."
+			action := "calling..."
+			if entry.Excerpt != "" {
+				action = entry.Excerpt + "..."
+			}
+			// Show position in round and elapsed time.
+			order := config.SpeakingOrderByRound[m.CurrentRound]
+			pos := fmt.Sprintf("(%d/%d)", m.CurrentModelIx+1, len(order))
+			elapsed := ""
+			if !m.ModelCallStart.IsZero() && m.Env != nil && m.Env.Clock != nil {
+				d := m.Env.Clock.Now().Sub(m.ModelCallStart)
+				elapsed = " " + dimStyle.Render(formatCallElapsed(d))
+			}
+			b.WriteString(fmt.Sprintf("  %s%s: %s %s %s%s\n", name, codePart, spinner, action, dimStyle.Render(pos), elapsed))
 		case "error":
 			b.WriteString(fmt.Sprintf("  %s%s: %s\n", name, codePart, errorStyle.Render("error")))
 			if entry.Excerpt != "" {
@@ -377,6 +396,15 @@ func (m Model) totalCost() float64 {
 		return m.Cost.TotalCost()
 	}
 	return 0
+}
+
+// formatCallElapsed formats the elapsed time for a model call.
+func formatCallElapsed(d time.Duration) string {
+	s := int(d.Seconds())
+	if s < 60 {
+		return fmt.Sprintf("%ds", s)
+	}
+	return fmt.Sprintf("%dm%02ds", s/60, s%60)
 }
 
 // formatNumber formats an integer with comma separators.

@@ -208,12 +208,13 @@ func renderStatusBar(action string, width int) string {
 }
 
 // modelStatusIndicator returns a styled indicator for a model's current status.
-func modelStatusIndicator(status string) string {
+func modelStatusIndicator(status string, spinnerFrame int) string {
 	switch status {
 	case "done":
 		return successStyle.Render("✓")
 	case "calling":
-		return lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("⠋")
+		frame := spinnerFrames[spinnerFrame%len(spinnerFrames)]
+		return lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(frame)
 	case "error":
 		return errorStyle.Render("✗")
 	case "skip":
