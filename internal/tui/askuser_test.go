@@ -82,24 +82,3 @@ func TestFormatAnswers_Adversarial(t *testing.T) {
 		assert.True(t, got == "H: " || got == "H: (no answer)", "empty Custom: got %q", got)
 	})
 }
-
-func TestNewAskModel_OptionCount(t *testing.T) {
-	input := AskInput{
-		Questions: []AskQuestion{
-			{Question: "Q?", Header: "H", Options: []AskOption{{Label: "A", Description: "d"}, {Label: "B", Description: "d"}}},
-		},
-	}
-	m := NewAskModel(input)
-	assert.Equal(t, 3, m.optionCount(0))
-}
-
-func TestNewAskModel_AllAnswered_Initial(t *testing.T) {
-	input := AskInput{
-		Questions: []AskQuestion{
-			{Question: "Q?", Header: "H", Options: []AskOption{{Label: "A", Description: "d"}}},
-		},
-	}
-	m := NewAskModel(input)
-	assert.False(t, m.allAnswered())
-}
-

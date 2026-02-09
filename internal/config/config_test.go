@@ -19,10 +19,8 @@ func TestHasNativeSearch(t *testing.T) {
 		{"kimi no native search", "moonshotai/kimi-k2.5", false},
 		{"gemini no native search", "google/gemini-3-pro-preview", false},
 		{"moderator no native search", ModeratorModel, false},
-		{"unknown empty no native search", "", false},
-		{"unknown model no native search", "unknown/provider", false},
-		// Adversarial: edge cases
 		{"empty model ID", "", false},
+		{"unknown model no native search", "unknown/provider", false},
 		{"model ID with slash only", "/", false},
 		{"substring of real ID", "openai/gpt-5.2.fake", false},
 		{"prefix only", "openai/", false},

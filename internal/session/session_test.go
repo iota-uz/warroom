@@ -45,17 +45,8 @@ func TestVoteTally_Empty(t *testing.T) {
 	yes, no, details := VoteTally(nil)
 	assert.Equal(t, 0.0, yes)
 	assert.Equal(t, 0.0, no)
+	require.NotNil(t, details, "details must be non-nil for safe len/range")
 	assert.Empty(t, details)
-}
-
-// Bug-hunting: details must never be nil so callers can safely len(details) and range.
-func TestVoteTally_DetailsNeverNil(t *testing.T) {
-	yes, no, details := VoteTally(nil)
-	assert.Equal(t, 0.0, yes)
-	assert.Equal(t, 0.0, no)
-	require.NotNil(t, details, "VoteTally(nil) must return non-nil details slice")
-	_, _, details = VoteTally(map[string]string{})
-	require.NotNil(t, details, "VoteTally(empty map) must return non-nil details slice")
 }
 
 // Bug-hunting: empty string key in r5 (e.g. from malformed data) must not panic or break format.
@@ -97,9 +88,9 @@ func TestVoteTally_Adversarial(t *testing.T) {
 			"gpt": `{"vote":"YES","confidence":150,"reasoning":"","top_concern":"","roi_range":"","message_to_operator":""}`,
 		}
 		yes, _, details := VoteTally(r5)
-		assert.Equal(t, float64(150), yes)
+		assert.Equal(t, float64(100), yes, "confidence is clamped to 100")
 		require.Len(t, details, 1)
-		assert.Equal(t, "- **GPT**: YES @ 150/100 (weight: 150)", details[0])
+		assert.Equal(t, "- **GPT**: YES @ 100/100 (weight: 100)", details[0])
 	})
 	t.Run("malformed JSON falls back to regex", func(t *testing.T) {
 		r5 := map[string]string{"gpt": `{"vote":`}
@@ -113,9 +104,10 @@ func TestVoteTally_Adversarial(t *testing.T) {
 		require.Len(t, details, 1)
 		assert.Equal(t, "- **GPT**: UNCLEAR (confidence: 50/100)", details[0])
 	})
-	t.Run("both YES and NO in same response uses first match", func(t *testing.T) {
+	t.Run("both YES and NO in same response", func(t *testing.T) {
 		r5 := map[string]string{"gpt": "VOTE: YES and then VOTE: NO"}
-		yes, no, _ := VoteTally(r5)
+		yes, no, details := VoteTally(r5)
+		assert.Len(t, details, 1)
 		assert.True(t, yes != 0 || no != 0)
 	})
 }

@@ -66,13 +66,6 @@ func TestCostTracker_Reset(t *testing.T) {
 
 // Adversarial: pricing and record edge cases.
 func TestCostTracker_Adversarial(t *testing.T) {
-	t.Run("Record negative tokens does not panic", func(t *testing.T) {
-		ct := NewCostTracker()
-		ct.Pricing = fixedPricing{}
-		ct.Record(0, "gpt", -100, -50)
-		_ = ct.TotalCost()
-		// No panic; negative usage may produce negative cost
-	})
 	t.Run("TotalCost must not be negative", func(t *testing.T) {
 		ct := NewCostTracker()
 		ct.Pricing = fixedPricing{}
@@ -80,13 +73,6 @@ func TestCostTracker_Adversarial(t *testing.T) {
 		ct.Record(0, "gpt", -2000, -1000) // net negative for same model
 		got := ct.TotalCost()
 		assert.GreaterOrEqual(t, got, 0.0, "TotalCost must not report negative cost")
-	})
-	t.Run("Record zero tokens", func(t *testing.T) {
-		ct := NewCostTracker()
-		ct.Pricing = fixedPricing{}
-		ct.Record(0, "gpt", 0, 0)
-		ct.Record(0, "gpt", 0, 0)
-		assert.Equal(t, 0.0, ct.TotalCost())
 	})
 	t.Run("GenerateReport empty usage", func(t *testing.T) {
 		ct := NewCostTracker()

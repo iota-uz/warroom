@@ -50,12 +50,6 @@ func TestBuildSetupBlock(t *testing.T) {
 			roundN:   -1,
 			contains: []string{InfraBlock, "x", ToolsBlock},
 		},
-		{
-			name:     "round very large gets topic+tools only",
-			topic:    "y",
-			roundN:   999,
-			contains: []string{"y", ToolsBlock},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

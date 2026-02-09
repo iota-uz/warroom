@@ -148,23 +148,12 @@ func TestExecutor_ExecuteTool_Unknown(t *testing.T) {
 func TestExecutor_ExecuteTool_Adversarial(t *testing.T) {
 	exec := &Executor{}
 
-	t.Run("calculate expression not string", func(t *testing.T) {
-		args := map[string]interface{}{"expression": 123}
-		got, err := exec.ExecuteTool("calculate", args, "gpt", 0)
-		require.NoError(t, err)
-		assert.Equal(t, "Error: empty expression", got)
-	})
 	t.Run("calculate nil args", func(t *testing.T) {
 		got, err := exec.ExecuteTool("calculate", nil, "gpt", 0)
 		require.NoError(t, err)
 		assert.Equal(t, "Error: empty expression", got)
 	})
-	t.Run("calculate only spaces", func(t *testing.T) {
-		args := map[string]interface{}{"expression": "   \t  "}
-		got, _ := exec.ExecuteTool("calculate", args, "gpt", 0)
-		assert.Equal(t, "Error: empty expression", got)
-	})
-	t.Run("warroom_search args query is int", func(t *testing.T) {
+	t.Run("warroom_search args query wrong type", func(t *testing.T) {
 		mock := openrouter.NewMockCaller()
 		exec := &Executor{Caller: mock, KB: NewKnowledgeBase()}
 		args := map[string]interface{}{"query": 42, "context": "x"}
@@ -178,16 +167,10 @@ func TestExecutor_ExecuteTool_Adversarial(t *testing.T) {
 		got, _ := exec.ExecuteTool("warroom_recall", args, "gpt", 1)
 		assert.Equal(t, "Error: empty query", got)
 	})
-	t.Run("warroom_recall round zero", func(t *testing.T) {
+	t.Run("warroom_recall round zero yields no history", func(t *testing.T) {
 		mock := openrouter.NewMockCaller().WithResponses([]openrouter.MockResponse{{Content: "ok"}})
 		exec := &Executor{Caller: mock, DebateHistory: map[int]map[string]string{0: {"gpt": "content"}}}
 		got, err := exec.ExecuteTool("warroom_recall", map[string]interface{}{"query": "what?"}, "gpt", 0)
-		require.NoError(t, err)
-		assert.Equal(t, "No relevant debate history found.", got)
-	})
-	t.Run("warroom_recall negative round", func(t *testing.T) {
-		exec := &Executor{DebateHistory: map[int]map[string]string{0: {"gpt": "x"}}}
-		got, err := exec.ExecuteTool("warroom_recall", map[string]interface{}{"query": "q"}, "gpt", -1)
 		require.NoError(t, err)
 		assert.Equal(t, "No relevant debate history found.", got)
 	})

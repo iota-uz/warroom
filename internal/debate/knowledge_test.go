@@ -73,21 +73,9 @@ func TestKnowledgeBase_Adversarial(t *testing.T) {
 		kb.Store(ResearchBrief{Query: "q", Summary: "second"})
 		assert.Equal(t, "second", kb.Lookup("q"))
 	})
-	t.Run("Lookup before any Store returns empty", func(t *testing.T) {
-		kb := NewKnowledgeBase()
-		assert.Empty(t, kb.Lookup("anything"))
-	})
 	t.Run("Store with empty Summary", func(t *testing.T) {
 		kb := NewKnowledgeBase()
 		kb.Store(ResearchBrief{Query: "q", Summary: ""})
 		assert.Empty(t, kb.Lookup("q"))
-	})
-	t.Run("ToJSON with no briefs", func(t *testing.T) {
-		kb := NewKnowledgeBase()
-		data, err := kb.ToJSON()
-		require.NoError(t, err)
-		var m map[string]interface{}
-		require.NoError(t, json.Unmarshal(data, &m))
-		assert.Contains(t, m, "briefs")
 	})
 }

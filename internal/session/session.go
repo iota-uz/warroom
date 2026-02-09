@@ -229,6 +229,7 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 			if vote.Confidence <= 0 {
 				vote.Confidence = 50
 			}
+			vote.Confidence = min(100, max(0, vote.Confidence))
 			w := float64(vote.Confidence)
 			if strings.EqualFold(vote.Vote, "YES") {
 				weightedYes += w
@@ -247,6 +248,7 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 		if m := confRe.FindStringSubmatch(resp); len(m) > 1 {
 			fmt.Sscanf(m[1], "%d", &conf) // nolint
 		}
+		conf = min(100, max(0, conf))
 		yes := strings.Contains(u, "VOTE: YES") || strings.Contains(u, "**YES**") || strings.Contains(u, "VOTE:YES")
 		no := strings.Contains(u, "VOTE: NO") || strings.Contains(u, "**NO**") || strings.Contains(u, "VOTE:NO")
 		if yes {

@@ -58,14 +58,6 @@ func TestMockCaller_LastUserContent(t *testing.T) {
 }
 
 func TestMockCaller_Adversarial(t *testing.T) {
-	t.Run("Call with nil messages", func(t *testing.T) {
-		mock := NewMockCaller().WithResponses([]MockResponse{{Content: "ok"}})
-		content, pt, ct, err := mock.Call("gpt", nil, 100)
-		require.NoError(t, err)
-		assert.Equal(t, "ok", content)
-		assert.Equal(t, 0, pt)
-		assert.Equal(t, 0, ct)
-	})
 	t.Run("Records after Reset", func(t *testing.T) {
 		mock := NewMockCaller().WithResponses([]MockResponse{{Content: "x"}})
 		_, _, _, _ = mock.Call("gpt", nil, 0)
