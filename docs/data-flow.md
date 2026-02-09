@@ -51,6 +51,8 @@ sequenceDiagram
 
 ## Discovery (multi-turn with tools)
 
+The brief is **not** a separate summarization step: Opus locks it by calling the **update_topic** tool (tool payload becomes the debate brief).
+
 ```mermaid
 sequenceDiagram
     participant Model
@@ -58,7 +60,7 @@ sequenceDiagram
     participant API as OpenRouterAPI
     participant OR as openrouter.ai
 
-    loop until brief done or cap
+    loop until Opus calls update_topic or turn cap
         Model->>Msg: DiscoveryStepCmd(api, messages, tools)
         Msg->>API: CallDiscoveryStep(messages, tools)
         API->>OR: POST with tools
@@ -68,7 +70,7 @@ sequenceDiagram
             Model->>Model: phase = ask_user, show AskModel
             Model->>Msg: UserInput → back to discovery
         else tool: update_topic
-            Model->>Model: set Topic, finishDiscovery
+            Model->>Model: set Topic from tool payload, finishDiscovery
         else no tools (final answer)
             Model->>Model: finishDiscovery
         end

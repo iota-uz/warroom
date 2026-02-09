@@ -24,7 +24,7 @@ stateDiagram-v2
     topic_input --> smoke_test : submit, no-discovery
 
     discovery --> ask_user : tool ask_user
-    discovery --> smoke_test : brief done / cap
+    discovery --> smoke_test : Opus calls update_topic or cap
     ask_user --> discovery : UserInput
 
     smoke_test --> round : SmokeTestResult OK
@@ -92,7 +92,7 @@ flowchart LR
 | `topic_input` | Text input "Enter your mission or topic..." |
 | `loading_topic` | "Loading topic from file..." |
 | `resume_loading` | "Loading session to resume..." |
-| `discovery` | "Opus thinking..." / "Opus finalizing brief..." |
+| `discovery` | "Opus thinking..." / "Opus finalizing brief..." (calls update_topic to lock) |
 | `ask_user` | AskModel (questions from discovery) |
 | `smoke_test` | One API call "Reply with exactly: OK" |
 | `round` | "Model X speaking..." (round 0..5) |

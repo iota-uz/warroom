@@ -12,8 +12,8 @@ What happens in one full run: timeline, rounds, models, and output layout.
      ▼
  ┌──────────────────────────────────────────────────────────────────┐
  │  1. BRIEFING (discovery)                                          │
- │     Opus interviews you (or --topic-file / --no-discovery)        │
- │     → topic locked, session dir created                           │
+ │     Opus interviews you; locks the brief by calling update_topic  │
+ │     (or --topic-file / --no-discovery). Session dir then created  │
  └──────────────────────────────────────────────────────────────────┘
      │
      ▼
