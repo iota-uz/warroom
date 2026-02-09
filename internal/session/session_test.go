@@ -6,9 +6,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/iota-uz/warroom2/internal/sim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func testDir(path string) Dir {
+	return Dir{Root: path, FS: sim.OSFS{}, Clock: sim.WallClock{}}
+}
 
 func TestVoteTally_JSON(t *testing.T) {
 	r5 := map[string]string{
@@ -60,7 +65,7 @@ func TestVoteTally_EmptyKey(t *testing.T) {
 
 func TestLoadState_Integration(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	require.NoError(t, d.WriteTopic("test topic"))
 	round0Results := map[string]string{
 		"gemini": "r0", "deepseek": "r0", "kimi": "r0", "gpt": "r0", "opus": "r0", "grok": "r0",
@@ -70,7 +75,7 @@ func TestLoadState_Integration(t *testing.T) {
 	require.NoError(t, os.WriteFile(d.Path("round_0.json"), jb, 0644))
 	require.NoError(t, os.WriteFile(d.Path("round_1_kimi.txt"), []byte("r1"), 0644))
 
-	topic, master, reverse, history, summaries, resumeRound, err := LoadState(dir)
+	topic, master, reverse, history, summaries, resumeRound, err := LoadState(dir, sim.OSFS{})
 	require.NoError(t, err)
 	assert.Equal(t, "test topic", topic)
 	assert.Equal(t, 1, resumeRound)
@@ -114,7 +119,7 @@ func TestVoteTally_Adversarial(t *testing.T) {
 
 func TestLoadState_TopicAndAnonymization(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	require.NoError(t, d.WriteTopic("my debate"))
 	anonPayload := map[string]interface{}{
 		"master_map":  map[string]string{"gpt": "Alpha"},
@@ -122,7 +127,7 @@ func TestLoadState_TopicAndAnonymization(t *testing.T) {
 	}
 	jb, _ := json.Marshal(anonPayload)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "anonymization_map.json"), jb, 0644))
-	topic, master, reverse, _, _, resumeRound, err := LoadState(dir)
+	topic, master, reverse, _, _, resumeRound, err := LoadState(dir, sim.OSFS{})
 	require.NoError(t, err)
 	assert.Equal(t, "my debate", topic)
 	assert.Equal(t, "Alpha", master["gpt"])
@@ -132,14 +137,14 @@ func TestLoadState_TopicAndAnonymization(t *testing.T) {
 
 func TestLoadState_Adversarial(t *testing.T) {
 	t.Run("missing directory", func(t *testing.T) {
-		_, _, _, _, _, _, err := LoadState("/nonexistent/path/12345")
+		_, _, _, _, _, _, err := LoadState("/nonexistent/path/12345", sim.OSFS{})
 		require.NoError(t, err)
 	})
 	t.Run("corrupt round JSON", func(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "topic.txt"), []byte("topic"), 0644))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "round_0.json"), []byte("not json"), 0644))
-		topic, _, _, history, _, resumeRound, err := LoadState(dir)
+		topic, _, _, history, _, resumeRound, err := LoadState(dir, sim.OSFS{})
 		require.NoError(t, err)
 		assert.Equal(t, "topic", topic)
 		assert.Len(t, history[0], 0)
@@ -149,7 +154,7 @@ func TestLoadState_Adversarial(t *testing.T) {
 
 func TestDir_WriteTopic(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	require.NoError(t, d.WriteTopic("my topic"))
 	b, err := os.ReadFile(d.Path("topic.txt"))
 	require.NoError(t, err)
@@ -158,7 +163,7 @@ func TestDir_WriteTopic(t *testing.T) {
 
 func TestDir_WriteRound(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	results := map[string]string{"gpt": "response A", "opus": "response B"}
 	require.NoError(t, d.WriteRound(1, "PITCH", "the topic", results))
 	md, err := os.ReadFile(d.Path("round_1.md"))
@@ -181,7 +186,7 @@ func TestDir_WriteRound(t *testing.T) {
 
 func TestDir_WriteRoundSummary(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	require.NoError(t, d.WriteRoundSummary(2, "Summary text here"))
 	b, err := os.ReadFile(d.Path("round_2_summary.md"))
 	require.NoError(t, err)
@@ -191,7 +196,7 @@ func TestDir_WriteRoundSummary(t *testing.T) {
 
 func TestDir_WriteAnonymization(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	master := map[string]string{"gpt": "Alpha"}
 	reverse := map[string]string{"Alpha": "gpt"}
 	require.NoError(t, d.WriteAnonymization(master, reverse, "# Mapping\nAlpha = GPT"))
@@ -205,7 +210,7 @@ func TestDir_WriteAnonymization(t *testing.T) {
 
 func TestDir_WriteVerdict(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	r4 := map[string]string{"gpt": "synthesis"}
 	r5 := map[string]string{"gpt": "vote"}
 	details := []string{"- **GPT**: YES @ 80/100"}
@@ -223,14 +228,22 @@ func TestDir_WriteVerdict(t *testing.T) {
 
 func TestDefaultLoader_Load(t *testing.T) {
 	dir := t.TempDir()
-	d := Dir(dir)
+	d := testDir(dir)
 	require.NoError(t, d.WriteTopic("resume topic"))
 	// Load by explicit dir name (base is cwd/sessions; we can't use that easily from test).
 	// So test with a loader that resolves to our temp dir: use filepath.Base(dir) and set WARROOM_DIR to parent.
 	base := filepath.Dir(dir)
 	name := filepath.Base(dir)
-	t.Setenv("WARROOM_DIR", base)
-	loader := DefaultLoader{}
+	loader := DefaultLoader{
+		FS:     sim.OSFS{},
+		Getenv: func(key string) string {
+			if key == "WARROOM_DIR" {
+				return base
+			}
+			return ""
+		},
+		Getwd: os.Getwd,
+	}
 	sessionDir, topic, master, reverse, history, summaries, resumeRound, err := loader.Load(name)
 	require.NoError(t, err)
 	assert.Equal(t, dir, sessionDir)

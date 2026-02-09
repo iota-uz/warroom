@@ -3,10 +3,8 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,6 +15,7 @@ import (
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/prompts"
 	"github.com/iota-uz/warroom2/internal/session"
+	"github.com/iota-uz/warroom2/internal/sim"
 	openai "github.com/sashabaranov/go-openai"
 )
 
@@ -56,13 +55,13 @@ type Model struct {
 	Anon       *debate.Anonymizer
 	Executor   *debate.Executor
 
+	Env           *sim.Env
 	API           openrouter.OpenRouterAPI
 	SessionLoader session.SessionLoader
 
 	// Optional overrides for tests (when non-nil, used instead of default behavior).
-	SystemPromptFunc   func(modelKey string, round int) string
-	RoundPromptFunc    func(modelKey string, round int) string
-	SessionDirProvider func() (string, error)
+	SystemPromptFunc func(modelKey string, round int) string
+	RoundPromptFunc  func(modelKey string, round int) string
 
 	NoDiscovery   bool
 	TopicFilePath string
@@ -74,15 +73,17 @@ type Model struct {
 	TopicInput *textinput.Model
 
 	// Discovery multi-turn state
-	DiscoveryMessages []openrouter.DiscoveryMessage // accumulated conversation
-	DiscoveryTurns    int                           // counter, cap at maxDiscoveryTurns
-	DiscoveryPending    []openai.ToolCall          // all tool calls from current step
-	DiscoveryResults    map[string]string         // tool call ID → result (collected incrementally)
-	DiscoveryAskToolID  string                    // tool call ID for the active ask_user (if any)
-	AskUser             *AskModel                 // active AskUserQuestion component
+	DiscoveryMessages  []openrouter.DiscoveryMessage // accumulated conversation
+	DiscoveryTurns     int                           // counter, cap at maxDiscoveryTurns
+	DiscoveryPending   []openai.ToolCall             // all tool calls from current step
+	DiscoveryResults   map[string]string             // tool call ID → result (collected incrementally)
+	DiscoveryAskToolID string                        // tool call ID for the active ask_user (if any)
+	AskUser            *AskModel                     // active AskUserQuestion component
 }
 
 func NewModel(opts ModelOpts) Model {
+	api := openrouter.NewLiveAPI()
+	env := sim.NewLiveEnv(api)
 	cost := &openrouter.CostTracker{}
 	costDetail := debate.NewCostTracker()
 	kb := debate.NewKnowledgeBase()
@@ -99,8 +100,9 @@ func NewModel(opts ModelOpts) Model {
 		KB:             kb,
 		Anon:           anon,
 		Executor:       exec,
-		API:            openrouter.NewLiveAPI(),
-		SessionLoader:  session.DefaultLoader{},
+		Env:            env,
+		API:            api,
+		SessionLoader:  session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd},
 		NoDiscovery:    opts.NoDiscovery,
 		TopicFilePath:  opts.TopicFile,
 		ResumeSession:  opts.ResumeSession,
@@ -131,7 +133,7 @@ func (m *Model) startPhase() tea.Cmd {
 		if m.TopicFilePath != "" {
 			m.Phase = "loading_topic"
 			m.StatusLine = "Loading topic from file..."
-			return loadTopicFileCmd(m.TopicFilePath)
+			return loadTopicFileCmd(m.TopicFilePath, m.Env.FS)
 		}
 		// No topic from file or resume: ask in TUI
 		ti := textinput.New()
@@ -148,6 +150,10 @@ func (m *Model) startPhase() tea.Cmd {
 	default:
 		return nil
 	}
+}
+
+func (m *Model) sessionDir() session.Dir {
+	return session.Dir{Root: m.SessionDir, FS: m.Env.FS, Clock: m.Env.Clock}
 }
 
 func (m *Model) log(s string) {
@@ -344,7 +350,7 @@ func (m *Model) runCurrentModelCmd() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case initMsg:
-		if config.APIKey() == "" {
+		if config.APIKey(m.Env.Getenv) == "" {
 			ti := textinput.New()
 			ti.Placeholder = "Paste your OpenRouter API key (stored in Keychain)"
 			ti.EchoMode = textinput.EchoPassword
@@ -355,7 +361,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.StatusLine = "OpenRouter API key not set. Enter key below (stored in macOS Keychain):"
 			return m, ti.Focus()
 		}
-		m.log("Key: " + maskKey(config.APIKey()))
+		m.log("Key: " + maskKey(config.APIKey(m.Env.Getenv)))
 		m.log("Models: " + strings.Join(modelKeys(), ", "))
 		m.log("Moderator: " + config.ModeratorModel)
 		return m, m.startPhase()
@@ -394,7 +400,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.APIKeyInput = nil
 				m.Phase = phaseInit
 				m.StatusLine = "Starting..."
-				m.log("Key: " + maskKey(config.APIKey()))
+				m.log("Key: " + maskKey(config.APIKey(m.Env.Getenv)))
 				m.log("Models: " + strings.Join(modelKeys(), ", "))
 				m.log("Moderator: " + config.ModeratorModel)
 				return m, m.startPhase()
@@ -474,14 +480,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.Topic = msg.Topic
 		m.log("Topic loaded from file: " + trunc(m.Topic, 80))
-		if err := m.ensureSessionDir(); err != nil {
-			m.Phase = phaseError
-			m.Err = err
-			return m, nil
+		if m.NoDiscovery {
+			if err := m.ensureSessionDir(); err != nil {
+				m.Phase = phaseError
+				m.Err = err
+				return m, nil
+			}
+			m.Phase = phaseSmokeTest
+			m.StatusLine = "Running smoke test..."
+			return m, m.smokeTestCmd()
 		}
-		m.Phase = phaseSmokeTest
-		m.StatusLine = "Running smoke test..."
-		return m, m.smokeTestCmd()
+		m.Phase = phaseDiscovery
+		m.StatusLine = "Opus interviewing..."
+		return m, m.discoveryStartCmd(m.Topic)
 
 	case DiscoveryStepResult:
 		if msg.Err != nil {
@@ -561,7 +572,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case phaseSmokeTest:
 			m.log("Smoke test OK.")
 			// Write topic and assign anonymizer
-			sd := session.Dir(m.SessionDir)
+			sd := m.sessionDir()
 			_ = sd.WriteTopic(m.Topic)
 			modelNames := []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
 			m.Anon.Assign(modelNames)
@@ -579,7 +590,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			modelKey := order[m.CurrentModelIx]
 			m.RoundResults[m.CurrentRound][modelKey] = msg.Content
 			// Write per-model output
-			sd := session.Dir(m.SessionDir)
+			sd := m.sessionDir()
 			_ = sd.WriteRoundModel(m.CurrentRound, modelKey, msg.Content, "")
 			m.CurrentModelIx++
 			if m.CurrentModelIx >= len(order) {
@@ -633,7 +644,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.log("Summary error: " + msg.Err.Error())
 		} else {
 			m.RoundSummaries[msg.Round] = msg.Summary
-			sd := session.Dir(m.SessionDir)
+			sd := m.sessionDir()
 			_ = sd.WriteRoundSummary(msg.Round, msg.Summary)
 			m.log(fmt.Sprintf("Round %d summary saved.", msg.Round))
 		}
@@ -783,31 +794,39 @@ func (m Model) roundPrompt(modelKey string, round int) string {
 }
 
 func (m *Model) ensureSessionDir() error {
-	if m.SessionDirProvider != nil {
-		dir, err := m.SessionDirProvider()
-		if err != nil {
-			m.log("Session dir (provider): " + err.Error())
-			return err
-		}
-		m.SessionDir = dir
-		m.log("Session: " + m.SessionDir)
+	if m.SessionDir != "" {
 		return nil
 	}
-	base := os.Getenv("WARROOM_DIR")
+	base := m.Env.Getenv("WARROOM_DIR")
 	if base == "" {
-		cwd, err := os.Getwd()
+		cwd, err := m.Env.Getwd()
 		if err != nil {
 			m.log("Session dir (getwd): " + err.Error())
 			return err
 		}
 		base = filepath.Join(cwd, "sessions")
 	}
-	id := time.Now().Format("20060102_150405")
+	id := m.Env.Clock.Now().Format("20060102_150405")
 	m.SessionDir = filepath.Join(base, id)
-	if err := os.MkdirAll(m.SessionDir, 0755); err != nil {
+	if err := m.Env.FS.MkdirAll(m.SessionDir, 0755); err != nil {
 		m.log("Session dir (mkdir): " + err.Error())
 		return err
 	}
 	m.log("Session: " + m.SessionDir)
 	return nil
+}
+
+// GetState returns the current observable state for simulation property checking.
+func (m Model) GetState() sim.ModelState {
+	return sim.ModelState{
+		Phase:          m.Phase,
+		CurrentRound:   m.CurrentRound,
+		CurrentModelIx: m.CurrentModelIx,
+		RoundResults:   m.RoundResults,
+		RoundSummaries: m.RoundSummaries,
+		DiscoveryTurns: m.DiscoveryTurns,
+		SessionDir:     m.SessionDir,
+		Topic:          m.Topic,
+		Err:            m.Err,
+	}
 }

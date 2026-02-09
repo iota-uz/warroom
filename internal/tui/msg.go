@@ -3,7 +3,6 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -11,6 +10,7 @@ import (
 	"github.com/iota-uz/warroom2/internal/debate"
 	"github.com/iota-uz/warroom2/internal/openrouter"
 	"github.com/iota-uz/warroom2/internal/session"
+	"github.com/iota-uz/warroom2/internal/sim"
 	openai "github.com/sashabaranov/go-openai"
 )
 
@@ -162,9 +162,9 @@ func CallWithToolsCmd(
 }
 
 // loadTopicFileCmd reads a topic from a file and sends TopicLoadedMsg.
-func loadTopicFileCmd(path string) tea.Cmd {
+func loadTopicFileCmd(path string, fs sim.FS) tea.Cmd {
 	return func() tea.Msg {
-		b, err := os.ReadFile(path)
+		b, err := fs.ReadFile(path)
 		if err != nil {
 			return TopicLoadedMsg{Err: err}
 		}
