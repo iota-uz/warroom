@@ -312,6 +312,28 @@ func AutoModCmd(api openrouter.OpenRouterAPI, round int, results map[string]stri
 	}
 }
 
+// RunSummaryFromMessagesCmd runs the summarizer with pre-built messages (used when driving from engine).
+func RunSummaryFromMessagesCmd(api openrouter.OpenRouterAPI, round int, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		summary, _, _, err := api.Call("summarizer", messages, maxTokens)
+		if err != nil {
+			return RoundSummaryDone{Round: round, Err: err}
+		}
+		return RoundSummaryDone{Round: round, Summary: summary}
+	}
+}
+
+// RunAutoModFromMessagesCmd runs the auto-moderator with pre-built messages (used when driving from engine).
+func RunAutoModFromMessagesCmd(api openrouter.OpenRouterAPI, round int, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		note, _, _, err := api.Call("moderator", messages, maxTokens)
+		if err != nil {
+			return AutoModDone{Round: round, Err: err}
+		}
+		return AutoModDone{Round: round, Note: strings.TrimSpace(note)}
+	}
+}
+
 // LoadResumeCmd loads session state via the given loader and sends SessionLoadedMsg.
 func LoadResumeCmd(sessionID string, loader session.SessionLoader) tea.Cmd {
 	return func() tea.Msg {

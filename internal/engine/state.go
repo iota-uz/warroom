@@ -19,7 +19,7 @@ const (
 	PhaseError        Phase = "error"
 )
 
-// String returns the phase as a string (matches legacy phase constants).
+// String returns the phase as a string.
 func (p Phase) String() string { return string(p) }
 
 // IsTerminal returns true if the phase is a final state (complete or error).

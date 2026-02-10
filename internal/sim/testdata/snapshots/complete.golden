@@ -1,40 +1,40 @@
-  WAR ROOM v6                                    Round 6/6 FINAL VOTE                                    $0.1507  2m 17s
+  WAR ROOM v6                                     Round 6/6 FINAL VOTE                                      $0.1507  35s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- ✓ gemini              │   grok (Gamma): 37 ch                                                  │ Tokens                
-   Beta $0.007         │     [grok round 3] Analysis and proposal.                              │  In:  725             
- ✓ deepseek            │   kimi (Zeta): 37 ch                                                   │  Out: 392             
-   Epsilon $0.000      │     [kimi round 3] Analysis and proposal.                              │                       
- ✓ kimi                │   gemini (Beta): 39 ch                                                 │ Cost                  
-   Zeta $0.002         │     [gemini round 3] Analysis and proposal.                            │  Total: $0.1507       
- ✓ gpt                 │   deepseek (Epsilon): 2 ch                                             │                       
-   Alpha $0.010        │     OK                                                                 │ Rounds                
- ✓ opus                │  Round 3 summary                                                       │  ✓ 0 RESEARCH         
-   Delta $0.021        │     Round summary: (simulated)                                         │  ✓ 1 PITCH            
+ ✓ gemini              │  Key: ***                                                              │ Tokens                
+   Beta $0.007         │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  685             
+ ✓ deepseek            │    summarizer                                                          │  Out: 352             
+   Epsilon $0.000      │  Moderator: google/gemini-3-flash-preview                              │                       
+ ✓ kimi                │                                                                        │ Cost                  
+   Zeta $0.002         │                                                                        │  Total: $0.1507       
+ ✓ gpt                 │                                                                        │                       
+   Alpha $0.010        │                                                                        │ Rounds                
+ ✓ opus                │                                                                        │  ✓ 0 RESEARCH         
+   Delta $0.021        │                                                                        │  ✓ 1 PITCH            
  ✓ grok                │                                                                        │  ✓ 2 CHALLENGE        
-   Gamma $0.009        │  R4 SYNTHESIS                                                          │  ✓ 3 CONVERGENCE      
-                       │  ───────────────────────                                               │  ✓ 4 SYNTHESIS        
-                       │   gpt (Alpha): 36 ch                                                   │  · 5 FINAL VOTE       
-                       │     [gpt round 4] Analysis and proposal.                               │                       
-                       │   opus (Delta): 37 ch                                                  │                       
-                       │     [opus round 4] Analysis and proposal.                              │                       
-                       │  Round 4 summary                                                       │                       
-                       │     Round summary: (simulated)                                         │                       
+   Gamma $0.009        │                                                                        │  ✓ 3 CONVERGENCE      
+                       │                                                                        │  ✓ 4 SYNTHESIS        
+                       │                                                                        │  · 5 FINAL VOTE       
                        │                                                                        │                       
-                       │  R5 FINAL VOTE                                                         │                       
-                       │  ───────────────────────                                               │                       
-                       │   gemini (Beta): 59 ch                                                 │                       
-                       │     {"confidence":87,"reasoning":"Simulated vote","vote":"YES"}        │                       
-                       │   grok (Gamma): 59 ch                                                  │                       
-                       │     {"confidence":70,"reasoning":"Simulated vote","vote":"YES"}        │                       
-                       │   kimi (Zeta): 58 ch                                                   │                       
-                       │     {"confidence":95,"reasoning":"Simulated vote","vote":"NO"}         │                       
-                       │   gpt (Alpha): 59 ch                                                   │                       
-                       │     {"confidence":96,"reasoning":"Simulated vote","vote":"YES"}        │                       
-                       │   opus (Delta): 59 ch                                                  │                       
-                       │     {"confidence":83,"reasoning":"Simulated vote","vote":"YES"}        │                       
-                       │   deepseek (Epsilon): 2 ch                                             │                       
-                       │     OK                                                                 │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
+                       │                                                                        │                       
                        │                                                                        │                       
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Debate complete. Press q or ctrl+c to exit.                                                                    ↑↓  q  

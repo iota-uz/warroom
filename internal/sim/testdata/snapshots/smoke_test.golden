@@ -1,15 +1,15 @@
-  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  4s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  5s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
  · gemini              │  Key: ***                                                              │ Tokens                
    gemini              │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  80              
  · deepseek            │    summarizer                                                          │  Out: 50              
    deepseek            │  Moderator: google/gemini-3-flash-preview                              │                       
- · kimi                │  Topic loaded from file: Should we adopt microservices or keep a       │ Cost                  
-   kimi                │    monolith?                                                           │  Total: $0.0016       
- · gpt                 │  Topic set (108 chars)                                                 │                       
-   gpt                 │  Brief locked. Starting debate.                                        │ Rounds                
- · opus                │  Session: /sim/sessions/20250101_000004                                │  · 0 RESEARCH         
+ · kimi                │                                                                        │ Cost                  
+   kimi                │                                                                        │  Total: $0.0016       
+ · gpt                 │                                                                        │                       
+   gpt                 │                                                                        │ Rounds                
+ · opus                │                                                                        │  · 0 RESEARCH         
    opus $0.002         │                                                                        │  · 1 PITCH            
  · grok                │                                                                        │  · 2 CHALLENGE        
    grok                │                                                                        │  · 3 CONVERGENCE      

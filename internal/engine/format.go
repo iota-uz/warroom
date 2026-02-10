@@ -34,13 +34,17 @@ type ModelRegistry interface {
 	SummarizerModelID() string
 }
 
-// Format composes DebateStructure and ModelRegistry into a single interface.
+// Format composes DebateStructure and ModelRegistry and provides verdict copy for WriteVerdict.
 // The Engine requires a full Format; components that only need round info
 // can accept DebateStructure, and those that only need model config
 // can accept ModelRegistry.
 type Format interface {
 	DebateStructure
 	ModelRegistry
+	// VerdictLabels returns the title and section labels for the verdict document.
+	VerdictTitle() string
+	VerdictSynthesisLabel() string
+	VerdictVoteLabel() string
 }
 
 // DefaultFormat implements Format using the standard 6-round debate protocol
@@ -97,6 +101,10 @@ func (DefaultFormat) SummarizerModelID() string {
 	return config.SummarizerModel
 }
 
+func (DefaultFormat) VerdictTitle() string          { return "WAR ROOM v6 — FINAL VERDICT" }
+func (DefaultFormat) VerdictSynthesisLabel() string { return "Synthesized Strategy" }
+func (DefaultFormat) VerdictVoteLabel() string      { return "Final Votes — Confidence Weighted" }
+
 // Compile-time checks.
 var (
 	_ Format = DefaultFormat{}
@@ -104,16 +112,39 @@ var (
 )
 
 // PresetFormat composes any DebateStructure (typically a Preset) with
-// the config-backed ModelRegistry. This bridges the preset system's
-// round-level configuration with the global model configuration.
+// the config-backed ModelRegistry and optional verdict labels.
 type PresetFormat struct {
-	DebateStructure // embedded: RoundCount, RoundName, SpeakingOrder, MaxTokens, UseTools
+	DebateStructure
+	VerdictTitleStr          string
+	VerdictSynthesisLabelStr string
+	VerdictVoteLabelStr      string
 }
 
 // NewPresetFormat creates a Format that delegates round configuration to the
 // given DebateStructure and model configuration to the config package.
+// Verdict labels default to strategy-style; use NewPresetFormatWithLabels for preset-specific copy.
 func NewPresetFormat(structure DebateStructure) PresetFormat {
-	return PresetFormat{DebateStructure: structure}
+	return PresetFormat{
+		DebateStructure:          structure,
+		VerdictTitleStr:          "WAR ROOM v6 — FINAL VERDICT",
+		VerdictSynthesisLabelStr: "Synthesized Strategy",
+		VerdictVoteLabelStr:      "Final Votes — Confidence Weighted",
+	}
+}
+
+// NewPresetFormatWithLabels returns a PresetFormat with the given verdict labels (e.g. from a preset).
+func NewPresetFormatWithLabels(structure DebateStructure, verdictTitle, synthLabel, voteLabel string) PresetFormat {
+	pf := NewPresetFormat(structure)
+	if verdictTitle != "" {
+		pf.VerdictTitleStr = verdictTitle
+	}
+	if synthLabel != "" {
+		pf.VerdictSynthesisLabelStr = synthLabel
+	}
+	if voteLabel != "" {
+		pf.VerdictVoteLabelStr = voteLabel
+	}
+	return pf
 }
 
 func (PresetFormat) DebaterKeys() []string {
@@ -138,3 +169,7 @@ func (PresetFormat) ModeratorModelID() string {
 func (PresetFormat) SummarizerModelID() string {
 	return config.SummarizerModel
 }
+
+func (p PresetFormat) VerdictTitle() string          { return p.VerdictTitleStr }
+func (p PresetFormat) VerdictSynthesisLabel() string { return p.VerdictSynthesisLabelStr }
+func (p PresetFormat) VerdictVoteLabel() string      { return p.VerdictVoteLabelStr }

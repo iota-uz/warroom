@@ -1,21 +1,21 @@
-  WAR ROOM v6                                      Round 1/6 RESEARCH                                       $0.0314  27s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0313  9s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- ✓ gemini              │  Smoke test OK                                                         │ Tokens                
-   Beta $0.002         │  R0 RESEARCH                                                           │  In:  185             
- ✓ deepseek            │  ───────────────────────                                               │  Out: 102             
-   Epsilon $0.000      │   gemini (Beta): 39 ch                                                 │                       
- ✓ kimi                │     [gemini round 0] Analysis and proposal.                            │ Cost                  
-   Zeta $0.000         │   deepseek (Epsilon): 59 ch                                            │  Total: $0.0314       
- ✓ gpt                 │     {"confidence":87,"reasoning":"Simulated vote","vote":"YES"}        │                       
-   Alpha $0.002        │   kimi (Zeta): 37 ch                                                   │ Rounds                
- ✓ opus                │     [kimi round 0] Analysis and proposal.                              │  ▶ 0 RESEARCH         
-   Delta $0.005        │   gpt (Alpha): 36 ch                                                   │  · 1 PITCH            
- ✓ grok                │     [gpt round 0] Analysis and proposal.                               │  · 2 CHALLENGE        
-   Gamma $0.002        │   opus (Delta): 37 ch                                                  │  · 3 CONVERGENCE      
-                       │     [opus round 0] Analysis and proposal.                              │  · 4 SYNTHESIS        
-                       │   grok (Gamma): 37 ch                                                  │  · 5 FINAL VOTE       
-                       │     [grok round 0] Analysis and proposal.                              │                       
+ ✓ gemini              │  Key: ***                                                              │ Tokens                
+   Beta $0.002         │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  85              
+ ✓ deepseek            │    summarizer                                                          │  Out: 52              
+   Epsilon $0.000      │  Moderator: google/gemini-3-flash-preview                              │                       
+ ✓ kimi                │                                                                        │ Cost                  
+   Zeta $0.000         │                                                                        │  Total: $0.0313       
+ ✓ gpt                 │                                                                        │                       
+   Alpha $0.002        │                                                                        │ Rounds                
+ ✓ opus                │                                                                        │  ▶ 0 RESEARCH         
+   Delta $0.005        │                                                                        │  · 1 PITCH            
+ ✓ grok                │                                                                        │  · 2 CHALLENGE        
+   Gamma $0.002        │                                                                        │  · 3 CONVERGENCE      
+                       │                                                                        │  · 4 SYNTHESIS        
+                       │                                                                        │  · 5 FINAL VOTE       
+                       │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       

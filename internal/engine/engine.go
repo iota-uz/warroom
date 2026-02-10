@@ -370,8 +370,8 @@ func (e *Engine) HandleSessionLoaded(sessionDir, topic string, masterMap, revers
 		e.log("Resume load: " + err.Error())
 		return e.setError(err)
 	}
-	if sw, ok := e.session.(*DefaultSessionWriter); ok {
-		sw.SetDir(sessionDir)
+	if rw, ok := e.session.(ResumableSessionWriter); ok {
+		rw.SetDir(sessionDir)
 	}
 	e.topic = topic
 	if len(masterMap) > 0 {
@@ -563,6 +563,16 @@ func (e *Engine) finishDebate() Action {
 	lastRound := e.format.RoundCount() - 1
 	r4 := e.roundResults[lastRound-1] // synthesis round
 	r5 := e.roundResults[lastRound]   // vote round
+	// Clean garbage synthesis outputs in R4 before writing verdict (same as TUI).
+	r4Clean := make(map[string]string, len(r4))
+	for name, resp := range r4 {
+		if debate.IsSynthesisGarbage(resp) {
+			e.log(fmt.Sprintf("SYNTHESIS GARBAGE: %s R4 output replaced with placeholder", name))
+			r4Clean[name] = fmt.Sprintf("[SYNTHESIS FAILED — %s produced malformed output. See debug logs for details.]", strings.ToUpper(name))
+		} else {
+			r4Clean[name] = resp
+		}
+	}
 	yes, no, details := session.VoteTally(r5)
 	voteLines := []string{
 		fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
@@ -574,7 +584,7 @@ func (e *Engine) finishDebate() Action {
 	voteLines = append(voteLines, details...)
 	totalCost := e.TotalCost()
 
-	if err := e.session.WriteVerdict(e.topic, e.anon.GetMappingText(), r4, r5, totalCost, voteLines, "WAR ROOM v6 — FINAL VERDICT", "Synthesized Strategy", "Final Votes — Confidence Weighted"); err != nil {
+	if err := e.session.WriteVerdict(e.topic, e.anon.GetMappingText(), r4Clean, r5, totalCost, voteLines, e.format.VerdictTitle(), e.format.VerdictSynthesisLabel(), e.format.VerdictVoteLabel()); err != nil {
 		e.log("Write verdict: " + err.Error())
 		return e.setError(err)
 	}

@@ -1,10 +1,10 @@
   WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  6s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- ⠋ gemini              │  Smoke test OK                                                         │ Tokens                
-   Beta                │  R0 RESEARCH                                                           │  In:  85              
- · deepseek            │  ───────────────────────                                               │  Out: 52              
-   Epsilon             │   gemini (Beta): ⠋ calling... (1/6)                                    │                       
+ ⠋ gemini              │  Key: ***                                                              │ Tokens                
+   Beta                │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  85              
+ · deepseek            │    summarizer                                                          │  Out: 52              
+   Epsilon             │  Moderator: google/gemini-3-flash-preview                              │                       
  · kimi                │                                                                        │ Cost                  
    Zeta                │                                                                        │  Total: $0.0016       
  · gpt                 │                                                                        │                       

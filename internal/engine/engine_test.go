@@ -34,6 +34,9 @@ func (f stubFormat) ModelID(key string) string          { return "model-" + key 
 func (f stubFormat) ModelColor(string) string           { return "" }
 func (f stubFormat) ModeratorModelID() string           { return "model-mod" }
 func (f stubFormat) SummarizerModelID() string          { return "model-sum" }
+func (f stubFormat) VerdictTitle() string               { return "Test Verdict" }
+func (f stubFormat) VerdictSynthesisLabel() string      { return "Synthesis" }
+func (f stubFormat) VerdictVoteLabel() string           { return "Votes" }
 
 // stubSession is a no-op SessionWriter that records calls.
 type stubSession struct {

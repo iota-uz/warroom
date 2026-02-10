@@ -46,6 +46,13 @@ type SessionWriter interface {
 // SessionLoader loads session state for resume. Re-exports from session package.
 type SessionLoader = session.SessionLoader
 
+// ResumableSessionWriter is a SessionWriter that can have its directory set for resume.
+// HandleSessionLoaded uses this when present; otherwise resume proceeds without updating the writer's path.
+type ResumableSessionWriter interface {
+	SessionWriter
+	SetDir(dir string)
+}
+
 // DefaultSessionWriter implements SessionWriter using session.Dir.
 type DefaultSessionWriter struct {
 	root  string
@@ -64,6 +71,8 @@ func NewDefaultSessionWriter(fs sim.FS, clock sim.Clock, basePath string) *Defau
 		basePath: basePath,
 	}
 }
+
+var _ ResumableSessionWriter = (*DefaultSessionWriter)(nil)
 
 func (w *DefaultSessionWriter) EnsureDir() (string, error) {
 	if w.root != "" {
