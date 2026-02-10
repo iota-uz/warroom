@@ -1,14 +1,20 @@
 package preset
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+
+	openai "github.com/sashabaranov/go-openai"
+)
 
 // PresetID identifies a debate preset.
 type PresetID string
 
 const (
-	Strategy  PresetID = "strategy"
-	Creative  PresetID = "creative"
-	Lifestyle PresetID = "lifestyle"
+	Strategy   PresetID = "strategy"
+	Creative   PresetID = "creative"
+	Lifestyle  PresetID = "lifestyle"
+	Polymarket PresetID = "polymarket"
 )
 
 // Persona describes a model's role within a preset.
@@ -62,6 +68,14 @@ type Preset struct {
 	VerdictTitle          string
 	VerdictSynthesisLabel string
 	VerdictVoteLabel      string
+
+	// Optional: preset-specific tools for debate rounds (appended to DebateTools).
+	ExtraDebateToolDefs    []openai.Tool
+	ExtraDebateToolHandler func(name string, args json.RawMessage) (string, error)
+
+	// Optional: preset-specific tools for discovery phase (appended to DiscoveryTools).
+	ExtraDiscoveryToolDefs    []openai.Tool
+	ExtraDiscoveryToolHandler func(name string, args json.RawMessage) (string, error)
 }
 
 // ─── Registry ────────────────────────────────────────────────
@@ -81,7 +95,7 @@ func Get(id PresetID) *Preset {
 
 // All returns every registered preset in canonical order.
 func All() []*Preset {
-	order := []PresetID{Strategy, Creative, Lifestyle}
+	order := []PresetID{Strategy, Creative, Lifestyle, Polymarket}
 	var out []*Preset
 	for _, id := range order {
 		if p, ok := registry[id]; ok {

@@ -129,6 +129,14 @@ func (p *progressExecutor) ExecuteTool(name string, args map[string]interface{},
 	return p.inner.ExecuteTool(name, args, sourceModel, round)
 }
 
+// ExtraTools forwards to the inner executor if it implements ExtraToolProvider.
+func (p *progressExecutor) ExtraTools() []openai.Tool {
+	if provider, ok := p.inner.(openrouter.ExtraToolProvider); ok {
+		return provider.ExtraTools()
+	}
+	return nil
+}
+
 // DiscoveryStepResult is sent when a single discovery step completes.
 type DiscoveryStepResult struct {
 	Content   string            // text response

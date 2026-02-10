@@ -139,6 +139,10 @@ func NewModel(opts ModelOpts) Model {
 	if p == nil {
 		p = preset.Get(preset.Strategy) // default
 	}
+	if p.ExtraDebateToolDefs != nil {
+		exec.ExtraToolDefs = p.ExtraDebateToolDefs
+		exec.ExtraToolHandler = p.ExtraDebateToolHandler
+	}
 	return Model{
 		Phase:          phaseInit,
 		RoundResults:   make(map[int]map[string]string),
@@ -466,6 +470,17 @@ func modelKeys() []string {
 	return keys
 }
 
+// discoveryTools returns the base discovery tools plus any preset-specific extras.
+func (m *Model) discoveryTools() []openai.Tool {
+	tools := openrouter.DiscoveryTools
+	if m.Preset != nil && m.Preset.ExtraDiscoveryToolDefs != nil {
+		combined := make([]openai.Tool, len(tools), len(tools)+len(m.Preset.ExtraDiscoveryToolDefs))
+		copy(combined, tools)
+		tools = append(combined, m.Preset.ExtraDiscoveryToolDefs...)
+	}
+	return tools
+}
+
 func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
 	userContent := "What's the mission? Tell me what you want to debate."
 	if seedTopic != "" {
@@ -475,7 +490,7 @@ func (m *Model) discoveryStartCmd(seedTopic string) tea.Cmd {
 	firstMsg := prompts.BuildDiscoveryFirstMessage(userContent)
 	m.DiscoveryMessages = openrouter.NewDiscoveryMessages(sys, firstMsg)
 	m.DiscoveryTurns = 0
-	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, m.discoveryTools(), 2000)
 }
 
 // finishDiscovery processes implicit termination (no tool calls).
@@ -521,7 +536,16 @@ func (m *Model) dispatchDiscoveryTools() tea.Cmd {
 		case "update_topic":
 			m.DiscoveryResults[tc.ID] = m.executeUpdateTopic(tc.Function.Arguments)
 		default:
-			m.DiscoveryResults[tc.ID] = "Tool not supported during discovery: " + tc.Function.Name
+			if m.Preset != nil && m.Preset.ExtraDiscoveryToolHandler != nil {
+				result, err := m.Preset.ExtraDiscoveryToolHandler(tc.Function.Name, json.RawMessage(tc.Function.Arguments))
+				if err != nil {
+					m.DiscoveryResults[tc.ID] = "Error: " + err.Error()
+				} else {
+					m.DiscoveryResults[tc.ID] = result
+				}
+			} else {
+				m.DiscoveryResults[tc.ID] = "Tool not supported during discovery: " + tc.Function.Name
+			}
 		}
 	}
 	return asyncCmd
@@ -590,7 +614,7 @@ func (m *Model) continueDiscoveryLoop() tea.Cmd {
 
 	m.Phase = phaseDiscovery
 	m.StatusLine = "Opus thinking..."
-	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, openrouter.DiscoveryTools, 2000)
+	return DiscoveryStepCmd(m.API, m.DiscoveryMessages, m.discoveryTools(), 2000)
 }
 
 func (m *Model) smokeTestCmd() tea.Cmd {

@@ -1,11 +1,14 @@
 package debate
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
 	"unicode"
+
+	openai "github.com/sashabaranov/go-openai"
 
 	"github.com/iota-uz/warroom/internal/openrouter"
 )
@@ -20,6 +23,10 @@ type Executor struct {
 	DebateHistory  map[int]map[string]string
 	CostTracker    *CostTracker
 	RoundForRecord int
+
+	// Optional preset-specific tools (set by preset if non-nil).
+	ExtraToolDefs    []openai.Tool
+	ExtraToolHandler func(name string, args json.RawMessage) (string, error)
 }
 
 func (e *Executor) ExecuteTool(name string, args map[string]interface{}, sourceModel string, round int) (string, error) {
@@ -31,8 +38,21 @@ func (e *Executor) ExecuteTool(name string, args map[string]interface{}, sourceM
 	case "warroom_recall":
 		return e.toolWarroomRecall(args, round)
 	default:
+		if e.ExtraToolHandler != nil {
+			return e.ExtraToolHandler(name, json.RawMessage(mustMarshal(args)))
+		}
 		return "", fmt.Errorf("unknown tool: %s", name)
 	}
+}
+
+// ExtraTools returns preset-specific tool definitions (implements ExtraToolProvider).
+func (e *Executor) ExtraTools() []openai.Tool {
+	return e.ExtraToolDefs
+}
+
+func mustMarshal(v interface{}) []byte {
+	b, _ := json.Marshal(v)
+	return b
 }
 
 func (e *Executor) toolWarroomSearch(args map[string]interface{}, sourceModel string, round int) (string, error) {

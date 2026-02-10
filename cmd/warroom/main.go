@@ -47,7 +47,7 @@ func init() {
 	rootCmd.Flags().StringVar(&replayPath, "replay", "", "Replay debate from cassette JSONL file (no API key needed)")
 	rootCmd.Flags().BoolVar(&headless, "headless", false, "Run headless replay (no TUI, prints view snapshots)")
 	rootCmd.Flags().StringVar(&snapshotDir, "snapshot-dir", "", "Save headless snapshots as files (with --headless)")
-	rootCmd.Flags().StringVar(&presetFlag, "preset", "", "Debate mode: strategy, creative, or lifestyle (default: strategy)")
+	rootCmd.Flags().StringVar(&presetFlag, "preset", "", "Debate mode: strategy, creative, lifestyle, or polymarket (default: strategy)")
 }
 
 func run(cmd *cobra.Command, args []string) error {
