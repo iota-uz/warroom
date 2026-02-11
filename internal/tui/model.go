@@ -78,8 +78,8 @@ type Model struct {
 	LiveTicks     bool      // true in production, false in sim (avoids infinite tick chains)
 	ModelCallStart time.Time // when the current model call started (for elapsed display)
 
-	// Tool progress channel (nil in sim mode)
-	progressCh chan ToolProgressMsg
+	// Streaming preview channel (nil in sim mode)
+	streamCh chan openrouter.StreamEvent
 
 }
 
@@ -339,24 +339,30 @@ func (m *Model) runAction(action engine.Action) tea.Cmd {
 	case engine.NoneAction:
 		return nil
 	case engine.CallAPIAction:
-		return APICallCmd(a.API, a.ModelKey, a.Messages, a.MaxTokens)
+		if m.LiveTicks && m.Phase == engine.PhaseRound {
+			m.ModelCallStart = m.Env.Clock.Now()
+		}
+		return m.batchWithSpinner(APICallCmd(a.API, a.ModelKey, a.Messages, a.MaxTokens))
 	case engine.CallWithToolsAction:
-		var progressCh chan ToolProgressMsg
+		if m.LiveTicks && m.Phase == engine.PhaseRound {
+			m.ModelCallStart = m.Env.Clock.Now()
+		}
 		if m.LiveTicks {
-			progressCh = make(chan ToolProgressMsg, 4)
-			m.progressCh = progressCh
+			streamCh := make(chan openrouter.StreamEvent, 8)
+			m.streamCh = streamCh
 			return tea.Batch(
-				listenForProgress(progressCh),
-				CallWithToolsCmd(a.API, a.ModelKey, a.Messages, a.MaxTokens, a.Round, m.Executor, a.CostTracker, m.Engine.State().RoundResults, progressCh),
+				spinnerTickCmd(),
+				listenForStream(streamCh),
+				CallWithToolsStreamingCmd(a.API, a.ModelKey, a.Messages, a.MaxTokens, a.Round, m.Executor, a.CostTracker, m.Engine.State().RoundResults, streamCh),
 			)
 		}
 		return CallWithToolsCmd(a.API, a.ModelKey, a.Messages, a.MaxTokens, a.Round, m.Executor, a.CostTracker, m.Engine.State().RoundResults, nil)
 	case engine.CallDiscoveryAction:
-		return DiscoveryStepCmd(a.API, a.Messages, a.Tools, a.MaxTokens)
+		return m.batchWithSpinner(DiscoveryStepCmd(a.API, a.Messages, a.Tools, a.MaxTokens))
 	case engine.SummarizeRoundAction:
-		return RunSummaryFromMessagesCmd(a.API, a.Round, a.Messages, a.MaxTokens)
+		return m.batchWithSpinner(RunSummaryFromMessagesCmd(a.API, a.Round, a.Messages, a.MaxTokens))
 	case engine.RunAutoModAction:
-		return RunAutoModFromMessagesCmd(a.API, a.Round, a.Messages, a.MaxTokens)
+		return m.batchWithSpinner(RunAutoModFromMessagesCmd(a.API, a.Round, a.Messages, a.MaxTokens))
 	case engine.LoadSessionAction:
 		return LoadResumeCmd(a.SessionID, a.Loader)
 	case engine.LoadTopicFileAction:
@@ -490,24 +496,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case SpinnerTickMsg:
 		m.SpinnerFrame++
 		m.syncViewport()
-		// Keep ticking only while a model is actively calling.
-		if m.Phase == engine.PhaseRound && m.LiveTicks {
+		// Keep ticking while any active phase is running.
+		if isActivePhase(m.Phase) && m.LiveTicks {
 			return m, spinnerTickCmd()
 		}
 		return m, nil
 
-	case ToolProgressMsg:
-		// Update the last "calling" activity entry to show the tool name.
+	case StreamPreviewMsg:
+		// Update the last "calling" activity entry with streaming preview.
 		if n := len(m.Activities); n > 0 {
 			last := &m.Activities[n-1]
 			if last.ModelKey == msg.ModelKey && last.Status == "calling" {
-				last.Excerpt = msg.ToolName
+				switch msg.Type {
+				case openrouter.StreamContentChunk:
+					last.Excerpt = truncatePreview(msg.Content)
+					last.HasPreview = true
+				case openrouter.StreamToolStart:
+					last.Excerpt = msg.Content
+					last.HasPreview = false
+				}
 				m.syncViewport()
 			}
 		}
-		// Keep listening for more progress.
-		if m.progressCh != nil {
-			return m, listenForProgress(m.progressCh)
+		// Keep listening for more stream events.
+		if m.streamCh != nil {
+			return m, listenForStream(m.streamCh)
 		}
 		return m, nil
 
@@ -649,6 +662,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.runAction(action)
 
 	case APICallResult:
+		m.ModelCallStart = time.Time{} // clear call timer
+		m.streamCh = nil               // done with stream channel
 		content := msg.Content
 		if m.Phase == engine.PhaseRound {
 			content = debate.SanitizeResponse(content)
@@ -685,6 +700,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // SetAPI replaces the model's API (used by cassette recording in main).
 func (m *Model) SetAPI(api openrouter.OpenRouterAPI) {
 	m.API = api
+}
+
+// isActivePhase returns true for phases where spinner should animate.
+func isActivePhase(phase engine.Phase) bool {
+	switch phase {
+	case engine.PhaseDiscovery, engine.PhaseSmokeTest, engine.PhaseRound,
+		engine.PhaseRoundSummary, engine.PhaseRoundAutoMod:
+		return true
+	}
+	return false
+}
+
+// batchWithSpinner batches a cmd with spinnerTickCmd when LiveTicks is enabled.
+func (m *Model) batchWithSpinner(cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	if m.LiveTicks {
+		return tea.Batch(spinnerTickCmd(), cmd)
+	}
+	return cmd
 }
 
 // GetState returns the current observable state for simulation property checking.

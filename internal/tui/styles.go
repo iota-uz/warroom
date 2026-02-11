@@ -57,9 +57,31 @@ var (
 			Foreground(lipgloss.Color(colorFgDim)).
 			Italic(true)
 
+	// Streaming preview text.
+	previewStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(colorFgDim)).
+			Italic(true)
+
 	// Cheap mode badge.
 	cheapModeStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("0")).
 			Background(lipgloss.Color("220")) // yellow/gold background
+
+	// Banner styles for starting screen.
+	bannerStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color(colorHeader)).
+			BorderStyle(lipgloss.DoubleBorder()).
+			BorderForeground(lipgloss.Color(colorAccent)).
+			Padding(1, 4).
+			Align(lipgloss.Center)
+
+	taglineStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color(colorFgDim)).
+			Italic(true)
+
+	sectionLabelStyle = lipgloss.NewStyle().
+				Bold(true).
+				Foreground(lipgloss.Color(colorFgDim))
 )
