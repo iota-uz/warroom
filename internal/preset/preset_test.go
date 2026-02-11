@@ -33,10 +33,11 @@ func TestGet_Unknown(t *testing.T) {
 
 func TestAll_ReturnsAllPresets(t *testing.T) {
 	all := All()
-	assert.Len(t, all, 3)
+	assert.Len(t, all, 4)
 	assert.Equal(t, Strategy, all[0].ID)
 	assert.Equal(t, Creative, all[1].ID)
 	assert.Equal(t, Lifestyle, all[2].ID)
+	assert.Equal(t, Polymarket, all[3].ID)
 }
 
 // DebateStructure interface tests — verify Preset satisfies the contract.

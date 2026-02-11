@@ -317,16 +317,16 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 			}
 			vote.Confidence = min(100, max(0, vote.Confidence))
 			w := float64(vote.Confidence)
-			v := strings.ToUpper(vote.Vote)
-			if v == "YES" || v == "BET" {
-				label := v
+			switch strings.ToUpper(vote.Vote) {
+			case "YES", "BET":
+				label := strings.ToUpper(vote.Vote)
 				weightedYes += w
 				details = append(details, fmt.Sprintf("- **%s**: %s @ %d/100 (weight: %d)", strings.ToUpper(name), label, vote.Confidence, vote.Confidence))
-			} else if v == "NO" || v == "PASS" {
-				label := v
+			case "NO", "PASS":
+				label := strings.ToUpper(vote.Vote)
 				weightedNo += w
 				details = append(details, fmt.Sprintf("- **%s**: %s @ %d/100 (weight: %d)", strings.ToUpper(name), label, vote.Confidence, vote.Confidence))
-			} else {
+			default:
 				details = append(details, fmt.Sprintf("- **%s**: UNCLEAR (confidence: %d/100)", strings.ToUpper(name), vote.Confidence))
 			}
 			continue
