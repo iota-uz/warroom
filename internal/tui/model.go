@@ -276,8 +276,12 @@ func (m *Model) finalizeRoundAndAdvance() tea.Cmd {
 		}
 		r5 := m.RoundResults[5]
 		yes, no, details := session.VoteTally(r5)
+		posLabel, negLabel := "YES", "NO"
+		if m.Preset.ID == preset.Polymarket {
+			posLabel, negLabel = "BET", "PASS"
+		}
 		voteLines := []string{
-			fmt.Sprintf("**YES weight: %.0f** | **NO weight: %.0f**", yes, no),
+			fmt.Sprintf("**%s weight: %.0f** | **%s weight: %.0f**", posLabel, yes, negLabel, no),
 		}
 		if yes+no > 0 {
 			voteLines = append(voteLines, fmt.Sprintf("**Approval: %.1f%%**", yes/(yes+no)*100))

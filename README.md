@@ -38,7 +38,7 @@ A full run is about 2 hours and typically costs $5–10 on OpenRouter.
 |-----------|-------------|
 | `--topic-file path` | Load the debate brief from a file. Skips the topic prompt and Opus interview. |
 | `--no-discovery` | Use the topic as-is and skip the Opus interview. |
-| `--preset MODE` | Debate mode: `strategy` (default), `creative`, or `lifestyle`. Each preset changes personas, round names, prompts, and vote format while the core engine stays the same. |
+| `--preset MODE` | Debate mode: `strategy` (default), `creative`, `lifestyle`, or `polymarket`. Each preset changes personas, round names, prompts, and vote format while the core engine stays the same. |
 | `--resume SESSION` | Resume a session. Use the session folder name (e.g. `20260208_214722`) or `latest`. Preset is restored automatically. |
 
 Topic is always entered in the TUI or loaded from a file; there is no topic argument.
@@ -49,6 +49,7 @@ Topic is always entered in the TUI or loaded from a file; there is no topic argu
 ./warroom                                    # Interactive: topic in TUI, then Opus brief
 ./warroom --preset creative                  # Creative mode (art, writing, ideas)
 ./warroom --preset lifestyle                 # Lifestyle mode (life choices, career, values)
+./warroom --preset polymarket                # Prediction market analysis with live Polymarket data
 ./warroom --topic-file briefs/eai.txt        # Pre-written brief, no interview
 ./warroom --no-discovery                     # Topic as-is, no interview
 ./warroom --resume latest                    # Resume last session
@@ -66,8 +67,8 @@ Round names shown below are for the default `strategy` preset. Other presets fol
 5. **R2: CHALLENGE** — Models challenge each other's proposals
 6. **R3: CONVERGENCE** — Merge strong ideas, drop weak ones
 7. **R4: SYNTHESIS** — GPT + Opus write the consolidated plan
-8. **R5: VOTE** — All six vote YES/NO with confidence (0–100)
-9. **VERDICT** — Confidence-weighted tally → `VERDICT.md` and action plan  
+8. **R5: VOTE** — All six vote YES/NO with confidence (0–100) — or BET/PASS in polymarket mode
+9. **VERDICT** — Confidence-weighted tally → `VERDICT.md` and action plan
 
 ## Models & personas
 
@@ -82,7 +83,7 @@ Round names shown below are for the default `strategy` preset. Other presets fol
 
 **Supporting:** Gemini Flash (moderator), Sonnet 4.5 (summarizer), Perplexity Sonar Pro (web search).
 
-**Features:** Anonymization (codenames Alpha–Zeta), hybrid search (native + Sonar), shared knowledge base, round summarization, tool calling (`warroom_search`, `calculate`, `warroom_recall`).
+**Features:** Anonymization (codenames Alpha–Zeta), hybrid search (native + Sonar), shared knowledge base, round summarization, tool calling (`warroom_search`, `calculate`, `warroom_recall`), live Polymarket data tools in polymarket preset.
 
 ## Presets
 
@@ -93,6 +94,11 @@ Presets change the debate's "skin" — personas, round names, prompts, and vote 
 | `strategy` (default) | Business, capital allocation, GTM | Research → Pitch → Challenge → Converge → Synthesize → Final Vote |
 | `creative` | Art, writing, ideas, design | Explore → Inspire → Critique → Fuse → Refine → Decide |
 | `lifestyle` | Life choices, career, values | Discover → Propose → Stress-Test → Harmonize → Crystallize → Commit |
+| `polymarket` | Prediction markets, portfolio construction | Market Scan → Thesis → Challenge → Convergence → Portfolio → Final Call |
+
+### Polymarket preset
+
+`--preset polymarket` connects to the [Polymarket](https://polymarket.com) Gamma API for live market data. Models get extra tools (`polymarket_fetch`, `polymarket_events`, `polymarket_search`, `polymarket_market`) to pull real-time prices, volumes, and event structures. The discovery phase interviews you on bankroll, risk tolerance, and markets of interest, then builds a brief with exact market slugs. Vote format uses BET/PASS instead of YES/NO.
 
 ## Output
 

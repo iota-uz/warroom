@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/iota-uz/warroom/internal/sim"
@@ -84,6 +85,43 @@ func TestLoadState_Integration(t *testing.T) {
 	_ = master
 	_ = reverse
 	_ = summaries
+}
+
+// BET/PASS tests for polymarket preset vote format.
+func TestVoteTally_BetPass_JSON(t *testing.T) {
+	r5 := map[string]string{
+		"gpt":    `{"vote":"BET","confidence":85,"reasoning":"x","top_concern":"","roi_range":"","message_to_operator":""}`,
+		"opus":   `{"vote":"PASS","confidence":70,"reasoning":"y","top_concern":"","roi_range":"","message_to_operator":""}`,
+		"gemini": `{"vote":"BET","confidence":60,"reasoning":"z","top_concern":"","roi_range":"","message_to_operator":""}`,
+	}
+	yes, no, details := VoteTally(r5)
+	assert.Equal(t, float64(85+60), yes)
+	assert.Equal(t, float64(70), no)
+	assert.Len(t, details, 3)
+	for _, d := range details {
+		assert.True(t, strings.Contains(d, "BET") || strings.Contains(d, "PASS"), "detail should contain BET or PASS: "+d)
+	}
+}
+
+func TestVoteTally_BetPass_Regex(t *testing.T) {
+	r5 := map[string]string{
+		"gpt":  "**Vote:** BET\nCONFIDENCE: 80",
+		"opus": "VOTE: PASS\nConfidence 65/100",
+	}
+	yes, no, details := VoteTally(r5)
+	assert.Equal(t, float64(80), yes)
+	assert.Equal(t, float64(65), no)
+	assert.Len(t, details, 2)
+}
+
+func TestVoteTally_Deploy_Regex(t *testing.T) {
+	r5 := map[string]string{
+		"gpt":  "**Verdict:** DEPLOY\nConfidence: 75/100\nSome analysis here",
+		"opus": "Verdict: PASS\nConfidence: 55/100",
+	}
+	yes, no, _ := VoteTally(r5)
+	assert.Equal(t, float64(75), yes)
+	assert.Equal(t, float64(55), no)
 }
 
 // Adversarial tests: VoteTally and LoadState edge cases.

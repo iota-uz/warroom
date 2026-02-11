@@ -300,6 +300,7 @@ func (d Dir) WriteVerdict(topic string, mappingText string, r4 map[string]string
 }
 
 // VoteTally computes weighted YES/NO from r5 responses.
+// Supports both YES/NO (strategy preset) and BET/PASS (polymarket preset).
 // Tries JSON first (from CallWithResponseFormat/VoteSchema), then falls back to regex/plain text.
 // Returns non-nil details slice so callers can safely range or len(details).
 func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details []string) {
@@ -316,12 +317,15 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 			}
 			vote.Confidence = min(100, max(0, vote.Confidence))
 			w := float64(vote.Confidence)
-			if strings.EqualFold(vote.Vote, "YES") {
+			v := strings.ToUpper(vote.Vote)
+			if v == "YES" || v == "BET" {
+				label := v
 				weightedYes += w
-				details = append(details, fmt.Sprintf("- **%s**: YES @ %d/100 (weight: %d)", strings.ToUpper(name), vote.Confidence, vote.Confidence))
-			} else if strings.EqualFold(vote.Vote, "NO") {
+				details = append(details, fmt.Sprintf("- **%s**: %s @ %d/100 (weight: %d)", strings.ToUpper(name), label, vote.Confidence, vote.Confidence))
+			} else if v == "NO" || v == "PASS" {
+				label := v
 				weightedNo += w
-				details = append(details, fmt.Sprintf("- **%s**: NO @ %d/100 (weight: %d)", strings.ToUpper(name), vote.Confidence, vote.Confidence))
+				details = append(details, fmt.Sprintf("- **%s**: %s @ %d/100 (weight: %d)", strings.ToUpper(name), label, vote.Confidence, vote.Confidence))
 			} else {
 				details = append(details, fmt.Sprintf("- **%s**: UNCLEAR (confidence: %d/100)", strings.ToUpper(name), vote.Confidence))
 			}
@@ -334,14 +338,32 @@ func VoteTally(r5 map[string]string) (weightedYes, weightedNo float64, details [
 			fmt.Sscanf(m[1], "%d", &conf) // nolint
 		}
 		conf = min(100, max(0, conf))
-		yes := strings.Contains(u, "VOTE: YES") || strings.Contains(u, "**YES**") || strings.Contains(u, "VOTE:YES")
-		no := strings.Contains(u, "VOTE: NO") || strings.Contains(u, "**NO**") || strings.Contains(u, "VOTE:NO")
-		if yes {
+		// Strip markdown bold markers for cleaner matching
+		clean := strings.ReplaceAll(u, "**", "")
+		// Match "VOTE: X", "VOTE:X", or standalone bold "X" (from stripped **X**)
+		yes := strings.Contains(clean, "VOTE: YES") || strings.Contains(clean, "VOTE:YES") || strings.Contains(u, "**YES**")
+		bet := strings.Contains(clean, "VOTE: BET") || strings.Contains(clean, "VOTE:BET") || strings.Contains(u, "**BET**")
+		no := strings.Contains(clean, "VOTE: NO") || strings.Contains(clean, "VOTE:NO") || strings.Contains(u, "**NO**")
+		pass := strings.Contains(clean, "VOTE: PASS") || strings.Contains(clean, "VOTE:PASS") || strings.Contains(u, "**PASS**")
+		// Also match "Verdict: DEPLOY" and "Verdict: PASS" patterns from polymarket
+		deploy := strings.Contains(clean, "VERDICT: DEPLOY") || strings.Contains(u, "**DEPLOY**")
+		verdictPass := strings.Contains(clean, "VERDICT: PASS") || strings.Contains(clean, "VERDICT: REDUCE")
+		if yes || bet || deploy {
+			label := "YES"
+			if bet {
+				label = "BET"
+			} else if deploy {
+				label = "DEPLOY"
+			}
 			weightedYes += float64(conf)
-			details = append(details, fmt.Sprintf("- **%s**: YES @ %d/100 (weight: %d)", strings.ToUpper(name), conf, conf))
-		} else if no {
+			details = append(details, fmt.Sprintf("- **%s**: %s @ %d/100 (weight: %d)", strings.ToUpper(name), label, conf, conf))
+		} else if no || pass || verdictPass {
+			label := "NO"
+			if pass || verdictPass {
+				label = "PASS"
+			}
 			weightedNo += float64(conf)
-			details = append(details, fmt.Sprintf("- **%s**: NO @ %d/100 (weight: %d)", strings.ToUpper(name), conf, conf))
+			details = append(details, fmt.Sprintf("- **%s**: %s @ %d/100 (weight: %d)", strings.ToUpper(name), label, conf, conf))
 		} else {
 			details = append(details, fmt.Sprintf("- **%s**: UNCLEAR (confidence: %d/100)", strings.ToUpper(name), conf))
 		}

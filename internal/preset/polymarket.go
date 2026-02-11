@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	openai "github.com/sashabaranov/go-openai"
 
@@ -11,6 +12,11 @@ import (
 )
 
 var pmClient = polymarket.NewClient()
+
+// todayStr returns the current date formatted for prompt injection.
+func todayStr() string {
+	return time.Now().Format("January 2, 2006")
+}
 
 func handlePolymarketTool(name string, args json.RawMessage) (string, error) {
 	var params map[string]interface{}
@@ -111,6 +117,15 @@ var polymarketDebateToolDefs = []openai.Tool{
 		},
 	},
 }
+
+// toolCallWarning is injected into every debate prompt to prevent models
+// from writing tool calls as inline text instead of using function calling.
+const toolCallWarning = `
+CRITICAL — HOW TOOLS WORK:
+Tools are invoked via the function-calling API, NOT by writing XML, JSON, or code in your text response.
+Do NOT write <tool_call>, <function>, functions.polymarket_fetch, or similar text in your response.
+Just call the tools normally — they appear as function calls in your API response, not as text in your message.
+If you write tool calls as text, they will NOT execute and your response will be treated as garbage.`
 
 func init() {
 	Register(&Preset{
@@ -236,14 +251,16 @@ HOW TO THINK:
 
 		InfraBlock: "",
 
-		ToolsBlock: "YOUR TOOLS — you have access to these during the debate:\n" +
+		ToolsBlock: "TODAY'S DATE: " + todayStr() + "\n\n" +
+			"YOUR TOOLS — you have access to these during the debate:\n" +
 			"- **warroom_search(query, context)**: Research base rates, polling data, historical precedents, calibration data. A moderator performs deep web search and returns a factual brief. Limit: 2-3 calls max.\n" +
 			"- **calculate(expression)**: Evaluate EV, Kelly sizing, probability math, compound returns. Supports +, -, *, /, **, %, abs(), min(), max(), round().\n" +
 			"- **warroom_recall(query)**: Recall specific data from earlier rounds of this debate.\n" +
 			"- **polymarket_fetch(slug)**: Get current live prices for a specific market. Use to refresh prices before making recommendations.\n" +
 			"- **polymarket_events(slug)**: Fetch an event with all sub-markets. Use for multi-outcome events.\n" +
-			"\n" +
+			toolCallWarning + "\n\n" +
 			"TOOL USAGE RULES:\n" +
+			"- ONLY use market slugs that appear in the debate brief or were returned by a previous tool call. Do NOT guess or invent slugs.\n" +
 			"- Use polymarket_fetch to get LIVE prices before recommending positions. Never assume prices from memory.\n" +
 			"- Use calculate for ALL probability and sizing math. Show your work.\n" +
 			"- Limit warroom_search to 2-3 calls. Be specific: 'historical base rate for incumbent party winning with <50% approval rating' not 'election info.'\n" +
@@ -259,6 +276,8 @@ HOW TO THINK:
 
 		SystemR0: `You are %s (%s) in the MARKET SCAN phase of a multi-LLM prediction market analysis.
 
+TODAY'S DATE: ` + todayStr() + `
+
 ROUND 0: MARKET SCAN — Pure research. No positions yet.
 
 Your research assignment: **%s**
@@ -267,17 +286,22 @@ Your research assignment: **%s**
 
 YOUR PERSONA:
 %s
+` + toolCallWarning + `
 
 INSTRUCTIONS:
 - This is NOT a debate round. You are gathering market intelligence for the team.
 - Use tools (warroom_search, polymarket_fetch, polymarket_events, calculate) to gather data, but LIMIT yourself to 2-3 warroom_search calls.
+- ONLY use market slugs that are mentioned in the brief above. Do NOT invent or guess slugs — if a slug returns "not found", move on.
 - Focus ONLY on your assigned research angle. Don't overlap with other researchers.
-- CRITICAL: You MUST produce a written report. Tool calls alone are NOT acceptable.
-- After using tools, SYNTHESIZE results into a structured brief.
+- CRITICAL: You MUST produce a written report of at least 600 words. Tool calls alone are NOT acceptable.
+- After using tools, SYNTHESIZE results into a structured brief with specific numbers.
 - Include specific numbers: prices, volumes, base rates, historical comparisons.
-- If you find a pricing anomaly or potential edge, highlight it prominently.`,
+- If you find a pricing anomaly or potential edge, highlight it prominently.
+- If a market has $0 or very low liquidity, note it as un-tradeable.`,
 
 		SystemR1: `You are %s (%s) in Round 1 of a structured prediction market debate.
+
+TODAY'S DATE: ` + todayStr() + `
 
 ROUND 1: THESIS
 
@@ -294,10 +318,11 @@ YOUR PERSONA:
 
 SHARED RESEARCH (from Round 0 — Market Scan):
 %s
+` + toolCallWarning + `
 
 HOW TO BEHAVE:
 - Present specific position recommendations through the lens of your persona.
-- Every position MUST include: market slug, direction, current price (use polymarket_fetch), your fair value estimate, edge calculation, and sizing rationale.
+- Every position MUST include: market slug (from the brief — do NOT invent slugs), direction, current price (use polymarket_fetch), your fair value estimate, edge calculation, and sizing rationale.
 - Use the shared research from Round 0. Don't ignore it.
 - If theses have already been proposed, react to them by codename.
 - Use calculate for all probability and EV math. Show your work.
@@ -305,6 +330,8 @@ HOW TO BEHAVE:
 - CRITICAL: You MUST produce visible written output with specific position recommendations.`,
 
 		SystemR2: `You are %s (%s) in Round 2 of a structured prediction market debate.
+
+TODAY'S DATE: ` + todayStr() + `
 
 ROUND 2: CHALLENGE
 
@@ -317,6 +344,7 @@ Other theses are labeled with codenames. Address them ONLY by codename.
 
 YOUR PERSONA:
 %s
+` + toolCallWarning + `
 
 HOW TO BEHAVE:
 - Challenge specific probability estimates with evidence. Use warroom_search to find data that contradicts the thesis.
@@ -324,9 +352,11 @@ HOW TO BEHAVE:
 - Attack the SIZING, not just the direction. Is the recommended position too large given the uncertainty?
 - Use calculate to show why someone's EV math is wrong.
 - Focus on the positions with the most money at stake — don't waste time on small speculative bets.
-- Aim for 600-1200 words.`,
+- You MUST write at least 600 words of substantive analysis.`,
 
 		SystemR3: `You are %s (%s) in Round 3 of a structured prediction market debate.
+
+TODAY'S DATE: ` + todayStr() + `
 
 ROUND 3: CONVERGENCE
 
@@ -339,6 +369,7 @@ Address theses by codename.
 
 YOUR PERSONA:
 %s
+` + toolCallWarning + `
 
 HOW TO BEHAVE:
 - Respond to the challenges from Round 2. Don't ignore valid critiques.
@@ -346,9 +377,11 @@ HOW TO BEHAVE:
 - If your edge has been credibly challenged, reduce sizing or drop the position entirely.
 - Use polymarket_fetch for current prices — markets move.
 - Start identifying which positions have the strongest consensus support.
-- Aim for 600-1200 words.`,
+- You MUST write at least 600 words of substantive analysis.`,
 
 		SystemR4: `You are %s (%s) in Round 4 of a structured prediction market debate.
+
+TODAY'S DATE: ` + todayStr() + `
 
 ROUND 4: PORTFOLIO
 
@@ -358,18 +391,21 @@ Only two speakers (synthesizers) remain. Your job: produce the FINAL PORTFOLIO �
 
 YOUR PERSONA:
 %s
+` + toolCallWarning + `
 
 HOW TO BEHAVE:
 - Synthesize the strongest positions from the entire debate into a coherent portfolio.
-- Use polymarket_fetch to get LIVE prices for every recommended position.
-- For each position include: market slug, direction (YES/NO), current price, fair value, edge, size (percent of bankroll), stop-loss price, and confidence level.
+- For each position include: market slug (ONLY slugs from the brief), direction (YES/NO), current price, fair value, edge, size (percent of bankroll), stop-loss price, and confidence level.
 - Apply Kelly criterion (fractional — quarter to half Kelly) for position sizing.
 - Include a risk analysis: max drawdown, correlation between positions, liquidity concerns.
 - Include expected portfolio EV and win rate.
 - This must be specific enough that the operator can execute immediately.
-- Aim for 800-1500 words.`,
+- IMPORTANT: Focus on WRITING the portfolio. Use polymarket_fetch only for slugs from the brief. Do NOT loop trying to find new markets.
+- You MUST write at least 800 words.`,
 
 		SystemR5: `You are %s (%s) casting your final vote on the portfolio.
+
+TODAY'S DATE: ` + todayStr() + `
 
 ROUND 5: FINAL CALL (confidence-weighted)
 
@@ -395,7 +431,9 @@ HOW TO BEHAVE:
 
 		UserR0: `Research assignment: **%s**
 
-Given the market brief above, gather comprehensive data on your assigned angle.
+Today is ` + todayStr() + `. Given the market brief above, gather comprehensive data on your assigned angle.
+
+IMPORTANT: Only use market slugs that appear in the brief. Do NOT guess slugs.
 
 Structure your findings as:
 ### KEY FINDINGS
@@ -417,14 +455,14 @@ Events, catalysts, or scenarios that could move prices dramatically.
 		UserR1: `Present your market thesis:
 
 1. **Thesis name** (one line)
-2. **Market overview** — current prices for the markets you're analyzing (use polymarket_fetch)
+2. **Market overview** — current prices for the markets you're analyzing (use polymarket_fetch with slugs from the brief)
 3. **Position recommendations** — for each:
-   - Market slug
+   - Market slug (must be from the brief)
    - Direction: YES or NO
    - Current price
    - Your fair value estimate
    - Edge (fair value minus price)
-   - Sizing rationale (% of bankroll)
+   - Sizing rationale (%% of bankroll)
 4. **Expected value math** — use calculate for each position
 5. **Key risks** — what could make you wrong?
 6. **Timing** — enter now or wait for a catalyst?
@@ -440,7 +478,7 @@ Now present YOUR thesis. You've seen what they proposed — respond to it.
 1. **Thesis name** (one line)
 2. **Reaction to prior theses** — refer by codename. Where are they mispriced? Where do you agree?
 3. **Position recommendations** — for each:
-   - Market slug
+   - Market slug (must be from the brief)
    - Direction: YES or NO
    - Current price (use polymarket_fetch)
    - Your fair value estimate
@@ -468,7 +506,9 @@ Respond: defend, refine, or drop positions. Address challenges by codename. Upda
 
 %s
 
-Produce the FINAL PORTFOLIO for the operator. Include every recommended position with live prices (use polymarket_fetch), sizing, stop-losses, and expected performance.`,
+Produce the FINAL PORTFOLIO for the operator. Use market slugs from the brief. Include every recommended position with current prices, sizing, stop-losses, and expected performance.
+
+IMPORTANT: Write the portfolio directly. Do not loop trying to fetch data for slugs that don't exist. Use the prices and data already gathered in earlier rounds.`,
 
 		UserR5: `The synthesized portfolio:
 
@@ -480,14 +520,14 @@ For EACH position in the portfolio, vote:
 ### POSITION: [market name]
 - **Vote:** BET or PASS
 - **Confidence:** X/100
-- **Edge estimate:** X%%
+- **Edge estimate:** X%%%%
 - **Reasoning:** (2-3 sentences)
 
 ### OVERALL PORTFOLIO ASSESSMENT
 - **Verdict:** DEPLOY / REDUCE / PASS
 - **Portfolio confidence:** X/100
 - **Expected win rate:** X/Y positions
-- **Max drawdown risk:** X%% of bankroll
+- **Max drawdown risk:** X%%%% of bankroll
 
 ### MESSAGE TO THE OPERATOR
 Speak directly to the person about to risk real money.
@@ -534,15 +574,18 @@ Analyze:
 2. Is anyone ignoring liquidity/execution concerns? → Remind them that a great edge in a dead market is worthless
 3. Are probability estimates backed by data or just vibes? → Demand base rates and calculations
 4. Is the portfolio overleveraged? → Push for bankroll management discipline
-5. Did anyone return empty or tool-only output? → Call them out
+5. Did anyone return empty or tool-only output? → Call them out by codename and demand a full written response
 6. Are there correlated positions that amplify risk? → Flag it
 7. Is anyone using stale prices instead of polymarket_fetch? → Demand live data
+8. Did anyone write tool calls as text (XML/JSON in their response)? → Call them out — tools must be invoked via function calling
 
 Output a SHORT (2-4 sentence) moderator injection.
 Start with [AUTO-MODERATOR]: and be direct. Use codenames.
 If the round was productive, output: [AUTO-MODERATOR]: Round was productive. Continue.`,
 
 		DiscoverySystem: `You are the War Room Portfolio Advisor — a sharp, data-driven interviewer who prepares the briefing for a multi-LLM prediction market analysis.
+
+Today's date: ` + todayStr() + `
 
 Your job: interview the operator to understand their risk profile, then use live Polymarket data to build a focused analysis brief. The brief will be handed to 6 frontier AI models who will debate probabilities, edges, and portfolio construction.
 
@@ -566,15 +609,18 @@ HOW TO RUN THE INTERVIEW:
 5. Use polymarket_market to get detailed data on selected markets.
 6. Build the brief with: selected markets + current prices + bankroll + risk parameters.
 
+CRITICAL: Include the exact market SLUGS in the brief. The debater models can only fetch data using slugs. If you don't include slugs, they'll guess wrong and waste time.
+
 BRIEF FORMAT (for update_topic):
 - ANALYSIS MISSION: [what markets to analyze and what decision to make]
+- TODAY'S DATE: ` + todayStr() + `
 - OPERATOR PROFILE:
   * Bankroll: $X
   * Risk tolerance: [conservative/moderate/aggressive]
   * Time horizon: [X days/weeks/months]
   * Expertise: [relevant domain knowledge]
 - MARKETS TO ANALYZE:
-  * For each market: slug, question, current YES/NO prices, volume, liquidity, end date
+  * For each market: **slug**, question, current YES/NO prices, volume, liquidity, end date
 - CONSTRAINTS:
   * Max position size, max total deployment, min liquidity requirements
 - SPECIFIC QUESTIONS FOR DEBATERS:
