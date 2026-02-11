@@ -27,9 +27,13 @@ func IsToolCallGarbage(content string) bool {
 			return true
 		}
 	}
-	// Contains tool call patterns with minimal prose
-	toolCallPat := regexp.MustCompile(`(?i)"name"\s*:\s*"(warroom_search|calculate|warroom_recall|web_search|check_url)"`)
+	// Contains JSON tool call patterns with minimal prose
+	toolCallPat := regexp.MustCompile(`(?i)"name"\s*:\s*"(warroom_search|calculate|warroom_recall|web_search|check_url|polymarket_fetch|polymarket_events|polymarket_search|polymarket_market)"`)
 	matches := toolCallPat.FindAllString(trimmed, -1)
+	// Also detect inline tool-call text (Kimi/DeepSeek failure mode: writing XML/function syntax as text)
+	inlineToolPat := regexp.MustCompile(`(?i)(<\|?tool_call|<function\s+name=|functions\.\w+:|<\|tool_calls_section)`)
+	inlineMatches := inlineToolPat.FindAllString(trimmed, -1)
+	matches = append(matches, inlineMatches...)
 	if len(matches) > 0 {
 		// Count non-JSON prose lines
 		proseLines := 0

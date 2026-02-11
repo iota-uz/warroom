@@ -115,6 +115,10 @@ func NewModel(opts ModelOpts) Model {
 	if p == nil {
 		p = preset.Get(preset.Strategy) // default
 	}
+	if p.ExtraDebateToolDefs != nil {
+		exec.ExtraToolDefs = p.ExtraDebateToolDefs
+		exec.ExtraToolHandler = p.ExtraDebateToolHandler
+	}
 	sessionLoader := session.SessionLoader(session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd})
 	if opts.SessionLoader != nil {
 		sessionLoader = opts.SessionLoader
@@ -199,6 +203,10 @@ func NewModelWithEnv(opts ModelOpts, env *sim.Env) Model {
 	p := preset.Get(opts.PresetID)
 	if p == nil {
 		p = preset.Get(preset.Strategy)
+	}
+	if p.ExtraDebateToolDefs != nil {
+		exec.ExtraToolDefs = p.ExtraDebateToolDefs
+		exec.ExtraToolHandler = p.ExtraDebateToolHandler
 	}
 	sessionLoader := session.SessionLoader(session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd})
 	if opts.SessionLoader != nil {

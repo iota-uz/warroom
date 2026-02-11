@@ -17,6 +17,11 @@ type ToolExecutor interface {
 	ExecuteTool(name string, args map[string]interface{}, sourceModel string, round int) (string, error)
 }
 
+// ExtraToolProvider is optionally implemented by executors with preset-specific tools.
+type ExtraToolProvider interface {
+	ExtraTools() []openai.Tool
+}
+
 // CallWithTools runs the model with optional tools; loops until no tool_calls or max iterations.
 func CallWithTools(
 	modelKey string,
@@ -49,6 +54,13 @@ func CallWithTools(
 	tools := DebateTools
 	if nativeSearch {
 		tools = DebateToolsNoSearch
+	}
+	if provider, ok := exec.(ExtraToolProvider); ok {
+		if extra := provider.ExtraTools(); len(extra) > 0 {
+			combined := make([]openai.Tool, len(tools), len(tools)+len(extra))
+			copy(combined, tools)
+			tools = append(combined, extra...)
+		}
 	}
 
 	for iter := 0; iter <= maxToolIterations; iter++ {
