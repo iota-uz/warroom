@@ -36,7 +36,8 @@ type DebateState struct {
 	LogLines   []string
 
 	// Discovery
-	DiscoveryTurns int
+	DiscoveryTurns    int
+	MaxDiscoveryTurns int
 }
 
 // Options configures an Engine.
@@ -166,9 +167,10 @@ func (e *Engine) State() DebateState {
 		CompletionTokens: e.CompletionTokens(),
 		RoundResults:     e.roundResults,
 		RoundSummaries:   e.roundSummaries,
-		Activities:       e.activities,
-		LogLines:         e.logLines,
-		DiscoveryTurns:   e.discoveryTurns,
+		Activities:        e.activities,
+		LogLines:          e.logLines,
+		DiscoveryTurns:    e.discoveryTurns,
+		MaxDiscoveryTurns: maxDiscoveryTurns,
 	}
 }
 
@@ -652,6 +654,7 @@ func (e *Engine) discoveryStart(seedTopic string) Action {
 	sys := e.prompter.DiscoverySystemPrompt()
 	e.discoveryMessages = openrouter.NewDiscoveryMessages(sys, firstMsg)
 	e.discoveryTurns = 0
+	e.addModelActivity(-1, "opus", "", "calling")
 	return CallDiscoveryAction{
 		Messages:  e.discoveryMessages,
 		Tools:     openrouter.DiscoveryTools,
@@ -669,6 +672,7 @@ func (e *Engine) HandleDiscoveryResult(content string, toolCalls []openai.ToolCa
 	if e.costDetail != nil {
 		e.costDetail.Record(0, "opus", promptTok, completeTok)
 	}
+	e.addModelActivity(-1, "opus", content, "done")
 	if len(toolCalls) > 0 {
 		e.discoveryPending = toolCalls
 		e.discoveryResults = make(map[string]string)
@@ -694,6 +698,7 @@ func (e *Engine) dispatchDiscoveryTools() Action {
 			e.phase = PhaseAskUser
 			e.statusLine = "Opus has questions for you..."
 			e.log(fmt.Sprintf("Opus asked %d question(s) (turn %d/%d)", qCount, e.discoveryTurns+1, maxDiscoveryTurns))
+			e.addSystemActivity(fmt.Sprintf("Opus asked %d question(s) — turn %d/%d", qCount, e.discoveryTurns+1, maxDiscoveryTurns))
 			askAction = &AskUserAction{
 				ToolCallID: tc.ID,
 				ArgsJSON:   tc.Function.Arguments,
@@ -748,6 +753,7 @@ func (e *Engine) executeUpdateTopic(argsJSON string) string {
 	if args.OldText == "" {
 		e.topic = args.NewText
 		e.log("Topic set (" + fmt.Sprintf("%d", len(args.NewText)) + " chars)")
+		e.addSystemActivity(fmt.Sprintf("Topic updated (%d chars)", len(args.NewText)))
 		return "Topic updated successfully."
 	}
 	if !strings.Contains(e.topic, args.OldText) {
@@ -755,6 +761,7 @@ func (e *Engine) executeUpdateTopic(argsJSON string) string {
 	}
 	e.topic = strings.Replace(e.topic, args.OldText, args.NewText, 1)
 	e.log("Topic edited (" + fmt.Sprintf("%d", len(e.topic)) + " chars)")
+	e.addSystemActivity(fmt.Sprintf("Topic updated (%d chars)", len(e.topic)))
 	return "Topic updated successfully."
 }
 
@@ -786,6 +793,7 @@ func (e *Engine) continueDiscoveryLoop() Action {
 		})
 		e.phase = PhaseDiscovery
 		e.statusLine = "Opus finalizing brief..."
+		e.addModelActivity(-1, "opus", "", "calling")
 		return CallDiscoveryAction{
 			Messages:  e.discoveryMessages,
 			Tools:     nil,
@@ -795,6 +803,7 @@ func (e *Engine) continueDiscoveryLoop() Action {
 	}
 	e.phase = PhaseDiscovery
 	e.statusLine = "Opus thinking..."
+	e.addModelActivity(-1, "opus", "", "calling")
 	return CallDiscoveryAction{
 		Messages:  e.discoveryMessages,
 		Tools:     openrouter.DiscoveryTools,
@@ -808,6 +817,7 @@ func (e *Engine) finishDiscovery(content string) Action {
 		e.topic = strings.TrimSpace(content)
 	}
 	e.log("Brief locked. Starting debate.")
+	e.addSystemActivity("Brief locked. Starting debate.")
 	return e.startSmokeTest()
 }
 

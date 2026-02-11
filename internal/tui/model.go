@@ -59,8 +59,9 @@ type Model struct {
 	TopicInput *textinput.Model
 
 	// Discovery multi-turn state
-	DiscoveryMessages  []openrouter.DiscoveryMessage // accumulated conversation
-	DiscoveryTurns     int                           // discovery turn counter
+	DiscoveryMessages    []openrouter.DiscoveryMessage // accumulated conversation
+	DiscoveryTurns       int                           // discovery turn counter
+	MaxDiscoveryTurns    int                           // max discovery turns (from engine)
 	DiscoveryPending   []openai.ToolCall             // all tool calls from current step
 	DiscoveryResults   map[string]string             // tool call ID → result (collected incrementally)
 	DiscoveryAskToolID string                        // tool call ID for the active ask_user (if any)
@@ -306,6 +307,8 @@ func (m *Model) syncStateFromEngine() {
 	m.LogLines = s.LogLines
 	m.RoundResults = s.RoundResults
 	m.RoundSummaries = s.RoundSummaries
+	m.DiscoveryTurns = s.DiscoveryTurns
+	m.MaxDiscoveryTurns = s.MaxDiscoveryTurns
 	m.Activities = make([]ActivityEntry, len(s.Activities))
 	for i, a := range s.Activities {
 		codename := a.ModelKey
@@ -358,7 +361,17 @@ func (m *Model) runAction(action engine.Action) tea.Cmd {
 		}
 		return CallWithToolsCmd(a.API, a.ModelKey, a.Messages, a.MaxTokens, a.Round, m.Executor, a.CostTracker, m.Engine.State().RoundResults, nil)
 	case engine.CallDiscoveryAction:
-		return m.batchWithSpinner(DiscoveryStepCmd(a.API, a.Messages, a.Tools, a.MaxTokens))
+		if m.LiveTicks {
+			m.ModelCallStart = m.Env.Clock.Now()
+			streamCh := make(chan openrouter.StreamEvent, 8)
+			m.streamCh = streamCh
+			return tea.Batch(
+				spinnerTickCmd(),
+				listenForStream(streamCh),
+				DiscoveryStepStreamingCmd(a.Messages, a.Tools, a.MaxTokens, streamCh),
+			)
+		}
+		return DiscoveryStepCmd(a.API, a.Messages, a.Tools, a.MaxTokens)
 	case engine.SummarizeRoundAction:
 		return m.batchWithSpinner(RunSummaryFromMessagesCmd(a.API, a.Round, a.Messages, a.MaxTokens))
 	case engine.RunAutoModAction:
@@ -637,6 +650,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.runAction(action)
 
 	case DiscoveryStepResult:
+		m.ModelCallStart = time.Time{} // clear call timer
+		m.streamCh = nil               // done with stream channel
 		action := m.Engine.HandleDiscoveryResult(msg.Content, msg.ToolCalls, msg.Prompt, msg.Complete, msg.Err)
 		m.syncStateFromEngine()
 		if ask, ok := action.(engine.AskUserAction); ok {

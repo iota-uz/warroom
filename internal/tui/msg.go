@@ -165,6 +165,22 @@ func DiscoveryStepCmd(api openrouter.OpenRouterAPI, messages []openrouter.Discov
 	}
 }
 
+// DiscoveryStepStreamingCmd makes one discovery API call with streaming and returns DiscoveryStepResult.
+// streamCh receives partial content events; the caller must NOT close it — this function closes it on completion.
+func DiscoveryStepStreamingCmd(messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int, streamCh chan openrouter.StreamEvent) tea.Cmd {
+	return func() tea.Msg {
+		defer close(streamCh)
+		content, toolCalls, pt, ct, err := openrouter.CallDiscoveryStepStreaming(messages, tools, maxTokens, streamCh)
+		return DiscoveryStepResult{
+			Content:   content,
+			ToolCalls: toolCalls,
+			Prompt:    pt,
+			Complete:  ct,
+			Err:       err,
+		}
+	}
+}
+
 // parseAskInput parses the raw JSON arguments from an ask_user tool call.
 func parseAskInput(argsJSON string) (AskInput, error) {
 	var input AskInput

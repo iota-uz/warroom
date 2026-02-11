@@ -144,7 +144,11 @@ func renderHeader(round int, roundName string, totalCost float64, elapsed time.D
 
 	center := ""
 	if roundName != "" {
-		center = headerStyle.Render(fmt.Sprintf("Round %d/6 %s", round+1, roundName))
+		if round < 0 {
+			center = headerStyle.Render(roundName)
+		} else {
+			center = headerStyle.Render(fmt.Sprintf("Round %d/6 %s", round+1, roundName))
+		}
 	}
 
 	elapsedStr := formatDuration(elapsed)

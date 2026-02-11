@@ -268,3 +268,49 @@ func streamOneCall(
 
 	return contentBuf, reasoningBuf, result, promptTokens, completionTokens, nil
 }
+
+// CallDiscoveryStepStreaming mirrors CallDiscoveryStep but streams partial content on eventCh.
+// The caller must close eventCh after this function returns.
+// Falls back to non-streaming CallDiscoveryStep on error.
+func CallDiscoveryStepStreaming(
+	messages []DiscoveryMessage,
+	tools []openai.Tool,
+	maxTokens int,
+	eventCh chan<- StreamEvent,
+) (content string, toolCalls []openai.ToolCall, promptTokens, completionTokens int, err error) {
+	client, clientErr := openRouterClient()
+	if clientErr != nil {
+		// Fallback to non-streaming.
+		return CallDiscoveryStep(messages, tools, maxTokens)
+	}
+
+	modelID := config.Models["opus"]
+	if modelID == "" {
+		modelID = config.ModeratorModel
+	}
+	if maxTokens <= 0 {
+		maxTokens = 2000
+	}
+
+	req := openai.ChatCompletionRequest{
+		Model:     modelID,
+		Messages:  messages,
+		MaxTokens: maxTokens,
+		Stream:    true,
+		StreamOptions: &openai.StreamOptions{
+			IncludeUsage: true,
+		},
+	}
+	if len(tools) > 0 {
+		req.Tools = tools
+		req.ToolChoice = "auto"
+	}
+
+	streamContent, _, tcs, pt, ct, streamErr := streamOneCall(client, req, "opus", eventCh)
+	if streamErr != nil {
+		// Fallback to non-streaming on stream error.
+		return CallDiscoveryStep(messages, tools, maxTokens)
+	}
+
+	return streamContent, tcs, pt, ct, nil
+}

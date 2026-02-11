@@ -194,16 +194,71 @@ func (m Model) renderErrorView() string {
 func (m Model) renderDiscoveryView() string {
 	ps := computeLayout(m.Width, m.Height)
 
-	// Header.
+	// Header with turn progress.
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
-	header := renderHeader(-1, "", totalCost, elapsed, ps.TotalW, m.CheapMode)
+	roundName := ""
+	if m.DiscoveryTurns > 0 && m.MaxDiscoveryTurns > 0 {
+		roundName = fmt.Sprintf("Discovery — Turn %d/%d", m.DiscoveryTurns, m.MaxDiscoveryTurns)
+	} else if m.Phase == engine.PhaseDiscovery || m.Phase == engine.PhaseAskUser {
+		roundName = "Discovery"
+	}
+	header := renderHeader(-1, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
 
-	// If in ask_user sub-phase, show the AskModel.
+	// If in ask_user sub-phase, show inline AskUser with feed above.
 	if m.Phase == engine.PhaseAskUser && m.AskUser != nil {
+		turnInfo := ""
+		if m.MaxDiscoveryTurns > 0 {
+			turnInfo = fmt.Sprintf(" — turn %d/%d", m.DiscoveryTurns+1, m.MaxDiscoveryTurns)
+		}
+		statusText := fmt.Sprintf("Answering Opus's questions%s", turnInfo)
+
+		// Narrow terminal fallback: full-screen AskUser.
+		if ps.BodyH < 15 {
+			askView := m.AskUser.View()
+			status := renderStatusBar(statusText, ps.TotalW)
+			return header + "\n" + askView + "\n" + status
+		}
+
+		// Split layout: feed on top, separator, AskUser below.
+		feedH := ps.BodyH * 2 / 5
+		if feedH < 3 {
+			feedH = 3
+		}
+		askH := ps.BodyH - feedH - 1 // 1 for separator
+		if askH < 5 {
+			askH = 5
+			feedH = ps.BodyH - askH - 1
+		}
+
+		// Render feed section (truncated to feedH).
+		feedContent := m.renderFeedContent(ps.TotalW)
+		feedLines := strings.Split(feedContent, "\n")
+		// Show last feedH lines (most recent activity).
+		if len(feedLines) > feedH {
+			feedLines = feedLines[len(feedLines)-feedH:]
+		}
+		for len(feedLines) < feedH {
+			feedLines = append(feedLines, "")
+		}
+		feedSection := strings.Join(feedLines, "\n")
+
+		// Separator.
+		sep := " " + ruleStyle.Render(strings.Repeat("─", ps.TotalW-2))
+
+		// AskUser section.
 		askView := m.AskUser.View()
-		status := renderStatusBar("Answering Opus's questions", ps.TotalW)
-		return header + "\n" + askView + "\n" + status
+		askLines := strings.Split(askView, "\n")
+		if len(askLines) > askH {
+			askLines = askLines[:askH]
+		}
+		for len(askLines) < askH {
+			askLines = append(askLines, "")
+		}
+		askSection := strings.Join(askLines, "\n")
+
+		status := renderStatusBar(statusText, ps.TotalW)
+		return header + "\n" + feedSection + "\n" + sep + "\n" + askSection + "\n" + status
 	}
 
 	// Discovery uses 2 columns max (no roster).
@@ -321,7 +376,7 @@ func (m Model) renderFeedContent(maxW int) string {
 	}
 
 	var b strings.Builder
-	currentRound := -1
+	currentRound := -2 // sentinel: no round emitted yet
 
 	for _, entry := range m.Activities {
 		if entry.IsSystem {
@@ -340,7 +395,14 @@ func (m Model) renderFeedContent(maxW int) string {
 				b.WriteString("\n")
 			}
 			currentRound = entry.Round
-			b.WriteString(roundHeaderStyle.Render(fmt.Sprintf(" R%d %s", entry.Round, entry.RoundName)))
+
+			var headerText string
+			if entry.Round < 0 {
+				headerText = " DISCOVERY"
+			} else {
+				headerText = fmt.Sprintf(" R%d %s", entry.Round, entry.RoundName)
+			}
+			b.WriteString(roundHeaderStyle.Render(headerText))
 			b.WriteString("\n")
 			// Thin rule under round header for visual grouping.
 			ruleW := maxW / 3
@@ -360,7 +422,7 @@ func (m Model) renderFeedContent(maxW int) string {
 		}
 
 		codePart := ""
-		if entry.Codename != "" {
+		if entry.Codename != "" && entry.Round >= 0 {
 			codePart = dimStyle.Render(" (" + entry.Codename + ")")
 		}
 
@@ -383,9 +445,14 @@ func (m Model) renderFeedContent(maxW int) string {
 		case "calling":
 			frame := spinnerFrames[m.SpinnerFrame%len(spinnerFrames)]
 			spinner := lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(frame)
-			// Show position in round and elapsed time.
-			order := m.Preset.SpeakingOrder(m.CurrentRound)
-			pos := fmt.Sprintf("(%d/%d)", m.CurrentModelIx+1, len(order))
+			// Position and elapsed.
+			pos := ""
+			if entry.Round >= 0 {
+				order := m.Preset.SpeakingOrder(m.CurrentRound)
+				pos = fmt.Sprintf("(%d/%d)", m.CurrentModelIx+1, len(order))
+			} else if m.MaxDiscoveryTurns > 0 {
+				pos = fmt.Sprintf("(turn %d/%d)", m.DiscoveryTurns+1, m.MaxDiscoveryTurns)
+			}
 			elapsed := ""
 			if !m.ModelCallStart.IsZero() && m.Env != nil && m.Env.Clock != nil {
 				d := m.Env.Clock.Now().Sub(m.ModelCallStart)
