@@ -9,14 +9,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/iota-uz/warroom/internal/engine"
+	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/preset"
+	promptpkg "github.com/iota-uz/warroom/internal/prompt"
 )
 
 // Runner executes eval questions with controlled parallelism.
 type Runner struct {
-	API         openrouter.OpenRouterAPI
-	Format      engine.Format
+	Provider    debate.Provider
+	PresetID    preset.PresetID
 	Benchmark   string
 	Parallelism int
 	MaxCost     float64
@@ -68,23 +70,41 @@ func (r *Runner) RunAll(ctx context.Context, questions []DatasetQuestion) []Ques
 	return results
 }
 
-// runOne executes a single question through the debate engine.
+// runOne executes a single question through the debate pipeline.
 func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
 	start := time.Now()
 
-	// Format the question as a debate topic
 	topic := formatTopic(q, r.Benchmark)
 
-	sess := &nullSession{}
-	eng := engine.New(engine.Options{
-		API:          r.API,
-		Format:       r.Format,
-		Session:      sess,
-		NoDiscovery:  true,
-		InitialTopic: topic,
+	p := preset.Get(r.PresetID)
+	if p == nil {
+		p = preset.Get(preset.Strategy)
+	}
+
+	// Build tool schemas from existing tool definitions.
+	toolSchemas := openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools)
+
+	// Build pipeline using the prompt package's factory.
+	pipeline := promptpkg.BuildPipeline(promptpkg.PipelineOpts{
+		Preset:      p,
+		NoDiscovery: true,
+		ToolSchemas: toolSchemas,
 	})
 
-	result, err := eng.Run(ctx)
+	agents := promptpkg.BuildAgentSet(p)
+	state := debate.NewState()
+	state.Topic = topic
+
+	cfg := debate.RunConfig{
+		Provider: r.Provider,
+		Agents:   agents,
+		Session:  debate.NullSession{},
+		State:    state,
+	}
+
+	result, err := debate.Run(ctx, pipeline, cfg, func(phase debate.Phase, status string) {
+		log.Printf("  [Q%d] %s", q.ID, status)
+	})
 	duration := time.Since(start).Seconds()
 
 	qr := QuestionResult{
@@ -104,7 +124,7 @@ func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
 		return qr
 	}
 
-	qr.PredictedAnswer = ExtractAnswer(result.Verdict, r.Benchmark)
+	qr.PredictedAnswer = ExtractAnswer(q.Question, result.RoundResults, r.Benchmark)
 	return qr
 }
 
@@ -132,23 +152,3 @@ func formatTopic(q DatasetQuestion, benchmark string) string {
 		return q.Question + "\n\nFINAL_ANSWER: <answer>"
 	}
 }
-
-// nullSession is a no-op SessionWriter for eval runs.
-type nullSession struct{}
-
-func (nullSession) EnsureDir() (string, error)   { return "/dev/null", nil }
-func (nullSession) Dir() string                  { return "/dev/null" }
-func (nullSession) WriteTopic(string) error       { return nil }
-func (nullSession) WriteRound(int, string, string, map[string]string, [][]string) error {
-	return nil
-}
-func (nullSession) WriteRoundModel(int, string, string, string) error { return nil }
-func (nullSession) WriteRoundSummary(int, string) error               { return nil }
-func (nullSession) WriteAnonymization(map[string]string, map[string]string, string) error {
-	return nil
-}
-func (nullSession) WriteVerdict(string, string, map[string]string, map[string]string, float64, []string, string, string, string) error {
-	return nil
-}
-func (nullSession) WriteCostReport(string) error    { return nil }
-func (nullSession) WriteKnowledgeBase([]byte) error { return nil }

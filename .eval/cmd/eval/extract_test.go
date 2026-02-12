@@ -6,10 +6,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestExtractAnswer_FinalAnswerTag(t *testing.T) {
+func TestExtractRegex_FinalAnswerTag(t *testing.T) {
 	tests := []struct {
 		name      string
-		verdict   string
+		text      string
 		benchmark string
 		expected  string
 	}{
@@ -20,16 +20,16 @@ func TestExtractAnswer_FinalAnswerTag(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ExtractAnswer(tt.verdict, tt.benchmark)
+			got := extractRegex(tt.text, tt.benchmark)
 			assert.Equal(t, tt.expected, got)
 		})
 	}
 }
 
-func TestExtractAnswer_Boxed(t *testing.T) {
+func TestExtractRegex_Boxed(t *testing.T) {
 	tests := []struct {
 		name     string
-		verdict  string
+		text     string
 		expected string
 	}{
 		{"simple", `The answer is \boxed{42}.`, "42"},
@@ -39,7 +39,7 @@ func TestExtractAnswer_Boxed(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ExtractAnswer(tt.verdict, "math")
+			got := extractRegex(tt.text, "math")
 			assert.Equal(t, tt.expected, got)
 		})
 	}
@@ -66,10 +66,10 @@ func TestExtractBoxed(t *testing.T) {
 	}
 }
 
-func TestExtractAnswer_GPQA(t *testing.T) {
+func TestExtractRegex_GPQA(t *testing.T) {
 	tests := []struct {
 		name     string
-		verdict  string
+		text     string
 		expected string
 	}{
 		{"letter at end", "The correct choice is B", "B"},
@@ -77,16 +77,16 @@ func TestExtractAnswer_GPQA(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ExtractAnswer(tt.verdict, "gpqa")
+			got := extractRegex(tt.text, "gpqa")
 			assert.Equal(t, tt.expected, got)
 		})
 	}
 }
 
-func TestExtractAnswer_Numeric(t *testing.T) {
+func TestExtractRegex_Numeric(t *testing.T) {
 	tests := []struct {
 		name     string
-		verdict  string
+		text     string
 		expected string
 	}{
 		{"integer", "The result is 42", "42"},
@@ -96,15 +96,15 @@ func TestExtractAnswer_Numeric(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ExtractAnswer(tt.verdict, "gsm8k")
+			got := extractRegex(tt.text, "gsm8k")
 			assert.Equal(t, tt.expected, got)
 		})
 	}
 }
 
-func TestExtractAnswer_AnswerIs(t *testing.T) {
-	verdict := "After careful analysis, the answer is 256.\nSome more text follows."
-	got := ExtractAnswer(verdict, "gsm8k")
+func TestExtractRegex_AnswerIs(t *testing.T) {
+	text := "After careful analysis, the answer is 256.\nSome more text follows."
+	got := extractRegex(text, "gsm8k")
 	assert.Equal(t, "256", got)
 }
 
@@ -123,4 +123,49 @@ func TestCleanAnswer(t *testing.T) {
 			assert.Equal(t, tt.expected, cleanAnswer(tt.input))
 		})
 	}
+}
+
+func TestBuildAnalysisText(t *testing.T) {
+	results := map[int]map[string]string{
+		0: {
+			"gpt":    "GPT says 125",
+			"gemini": "Gemini says 125",
+		},
+		1: {
+			"gpt": "Pitch content (should be ignored)",
+		},
+	}
+	text := buildAnalysisText(results)
+	// Should contain Round 0 responses only, sorted by key.
+	assert.Contains(t, text, "--- gemini ---")
+	assert.Contains(t, text, "--- gpt ---")
+	assert.Contains(t, text, "Gemini says 125")
+	assert.Contains(t, text, "GPT says 125")
+	assert.NotContains(t, text, "Pitch content")
+	// gemini should come before gpt (sorted).
+	assert.Less(t,
+		len(text[:findIndex(text, "gemini")]),
+		len(text[:findIndex(text, "gpt")]),
+	)
+}
+
+func TestBuildAnalysisText_Empty(t *testing.T) {
+	assert.Empty(t, buildAnalysisText(nil))
+	assert.Empty(t, buildAnalysisText(map[int]map[string]string{}))
+	assert.Empty(t, buildAnalysisText(map[int]map[string]string{1: {"gpt": "only round 1"}}))
+}
+
+func TestExtractAnswer_EmptyRoundResults(t *testing.T) {
+	got := ExtractAnswer("What is 5*25?", nil, "gsm8k")
+	assert.Empty(t, got)
+}
+
+// findIndex returns the byte index of substr in s, or len(s) if not found.
+func findIndex(s, substr string) int {
+	for i := 0; i+len(substr) <= len(s); i++ {
+		if s[i:i+len(substr)] == substr {
+			return i
+		}
+	}
+	return len(s)
 }
