@@ -1,76 +1,94 @@
 #!/usr/bin/env python3
 """Curate 50 GPQA Diamond questions for War Room eval.
 
-Downloads from HuggingFace (may require HF_TOKEN for gated dataset),
+Downloads from HuggingFace (public mirror with MC format),
 extracts multiple-choice options and correct answer letter,
 and writes .eval/datasets/gpqa_diamond_50.json.
 
 Usage: python .eval/scripts/curate_gpqa.py
-       HF_TOKEN=hf_xxx python .eval/scripts/curate_gpqa.py  # if gated
-
-Note: GPQA Diamond is a gated dataset. You may need to:
-1. Accept the terms at https://huggingface.co/datasets/Idavidrein/gpqa
-2. Set HF_TOKEN environment variable with your token
 """
 
 import json
 import os
 import random
+import re
 
 from datasets import load_dataset
+
+
+def extract_choices(problem: str) -> tuple[str, dict[str, str]]:
+    """Extract question text and choices from the MC problem format.
+
+    The problem format embeds choices like:
+        (A) first option
+        (B) second option
+        ...
+    """
+    # Split at the first choice marker
+    match = re.search(r"\n\s*\(A\)\s", problem)
+    if not match:
+        return problem.strip(), {}
+
+    question_text = problem[: match.start()].strip()
+    choices_text = problem[match.start() :].strip()
+
+    # Remove trailing instruction line (e.g. "Please write your final answer...")
+    choices_text = re.sub(
+        r"\n\s*Please write your final answer.*$", "", choices_text, flags=re.DOTALL
+    ).strip()
+
+    choices = {}
+    for m in re.finditer(
+        r"\(([A-D])\)\s*(.*?)(?=\n\s*\([A-D]\)|$)", choices_text, re.DOTALL
+    ):
+        letter = m.group(1)
+        text = m.group(2).strip()
+        choices[letter] = text
+
+    return question_text, choices
+
+
+def extract_answer_letter(solution: str) -> str:
+    """Extract the letter from \\boxed{X} format."""
+    match = re.search(r"\\boxed\{([A-D])\}", solution)
+    if match:
+        return match.group(1)
+    # Fallback: just look for a single capital letter
+    match = re.search(r"[A-D]", solution)
+    return match.group(0) if match else ""
 
 
 def main():
     random.seed(42)
 
-    token = os.environ.get("HF_TOKEN")
-
-    print("Loading GPQA Diamond from HuggingFace...")
-    try:
-        ds = load_dataset("Idavidrein/gpqa", "gpqa_diamond", split="train", token=token)
-    except Exception as e:
-        print(f"Error loading GPQA: {e}")
-        print("GPQA Diamond may require authentication. Set HF_TOKEN env var.")
-        print("See: https://huggingface.co/datasets/Idavidrein/gpqa")
-        return
+    print("Loading GPQA Diamond (MC) from HuggingFace...")
+    ds = load_dataset("hendrydong/gpqa_diamond_mc", split="test")
+    print(f"Loaded {len(ds)} examples")
 
     # Sample 50 questions
     indices = list(range(len(ds)))
     random.shuffle(indices)
-    selected = sorted(indices[:min(50, len(indices))])
+    selected = sorted(indices[: min(50, len(indices))])
 
     questions = []
     for i, idx in enumerate(selected):
         item = ds[idx]
 
-        # GPQA has columns: Question, Correct Answer, Incorrect Answer 1/2/3
-        choices = {
-            "A": item.get("Correct Answer", ""),
-            "B": item.get("Incorrect Answer 1", ""),
-            "C": item.get("Incorrect Answer 2", ""),
-            "D": item.get("Incorrect Answer 3", ""),
-        }
+        question_text, choices = extract_choices(item["problem"])
+        ground_truth = extract_answer_letter(item["solution"])
 
-        # Shuffle choices so correct answer isn't always A
-        letters = list(choices.keys())
-        values = list(choices.values())
-        combined = list(zip(letters, values))
-        random.shuffle(combined)
+        if not choices or not ground_truth:
+            print(f"  Warning: skipping item {idx} — couldn't parse choices/answer")
+            continue
 
-        shuffled_choices = {}
-        correct_letter = "A"
-        for j, (_, val) in enumerate(combined):
-            letter = chr(65 + j)  # A, B, C, D
-            shuffled_choices[letter] = val
-            if val == item.get("Correct Answer", ""):
-                correct_letter = letter
-
-        questions.append({
-            "id": i,
-            "question": item["Question"],
-            "choices": shuffled_choices,
-            "ground_truth": correct_letter,
-        })
+        questions.append(
+            {
+                "id": i,
+                "question": question_text,
+                "choices": choices,
+                "ground_truth": ground_truth,
+            }
+        )
 
     # Write output
     out_dir = os.path.join(os.path.dirname(__file__), "..", "datasets")
@@ -82,7 +100,9 @@ def main():
 
     print(f"Wrote {len(questions)} questions to {out_path}")
     for q in questions[:3]:
-        print(f"  [{q['id']}] {q['question'][:80]}... → {q['ground_truth']}")
+        print(
+            f"  [{q['id']}] {q['question'][:80]}... → {q['ground_truth']}"
+        )
 
 
 if __name__ == "__main__":

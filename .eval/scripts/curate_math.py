@@ -38,8 +38,16 @@ def extract_boxed(text: str) -> str:
 def main():
     random.seed(42)
 
-    print("Loading MATH dataset from HuggingFace...")
-    ds = load_dataset("hendrycks/competition_math", split="test")
+    print("Loading MATH dataset from HuggingFace (EleutherAI mirror)...")
+    subsets = [
+        "algebra", "counting_and_probability", "geometry",
+        "intermediate_algebra", "number_theory", "prealgebra", "precalculus",
+    ]
+    all_ds = []
+    for s in subsets:
+        all_ds.append(load_dataset("EleutherAI/hendrycks_math", s, split="test"))
+    from datasets import concatenate_datasets
+    ds = concatenate_datasets(all_ds)
 
     # Filter to Level 5 only
     level5 = [i for i in range(len(ds)) if ds[i].get("level") == "Level 5"]

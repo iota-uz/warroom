@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/engine"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/spf13/cobra"
@@ -72,6 +73,10 @@ type evalConfig struct {
 }
 
 func runEval(ctx context.Context, cfg evalConfig) error {
+	// Always use cheap models for benchmarks
+	config.ApplyCheapMode()
+	log.Println("Using cheap mode (nano/haiku/flash models)")
+
 	benchmarks := []string{cfg.Benchmark}
 	if cfg.Benchmark == "all" {
 		benchmarks = []string{"gsm8k", "gpqa", "math"}
@@ -110,7 +115,7 @@ func runBenchmark(ctx context.Context, benchmark string, cfg evalConfig) error {
 		return err
 	}
 
-	// Create runner
+	// Create runner with full debate format (cheap models applied above)
 	runner := &Runner{
 		API:         api,
 		Format:      engine.DefaultFormat{},
