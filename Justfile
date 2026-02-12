@@ -86,6 +86,24 @@ replay path *args='':
 replay-headless path *args='':
   go run ./cmd/warroom --replay {{ path }} --headless {{ args }}
 
+# Run eval benchmark (e.g., just eval gsm8k, just eval --question-ids 0,1)
+eval *args='--benchmark gsm8k':
+  go run ./.eval/cmd/eval {{ args }}
+
+# Run eval with caching disabled
+eval-nocache *args='--benchmark gsm8k':
+  go run ./.eval/cmd/eval --cache-dir="" {{ args }}
+
+# Score eval results (e.g., just score .eval/results/gsm8k_20240101_120000.json)
+score path:
+  uv run --with-requirements .eval/scoring/requirements.txt python .eval/scoring/score.py {{ path }}
+
+# Curate eval datasets (run once, commit output)
+eval-curate:
+  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_gsm8k.py
+  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_gpqa.py
+  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_math.py
+
 # Remove build artifacts
 clean:
   rm -f warroom
