@@ -17,20 +17,19 @@ Three benchmarks, ~140 questions total, ~$7 per full uncached run.
 
 | Benchmark | Source | Questions | Scoring | Purpose |
 |-----------|--------|-----------|---------|---------|
-| **GSM8K** | `gsm8k` test split | 50 | Numeric exact match | Sanity baseline — debate shouldn't hurt on grade-school math |
+| **MMLU-Pro (Hard)** | `TIGER-Lab/MMLU-Pro`, hard categories only | 50 | Multiple-choice exact match (A-J) | 10-option MC where cheap models score 35-55% — debate should help |
 | **GPQA Diamond** | `Idavidrein/gpqa`, `Subset == "diamond"` | 50 | Multiple-choice exact match (A/B/C/D) | Hard graduate-level science — where debate should help |
 | **MATH Level 5** | `hendrycks/math` test split, `level == 5` | 40 | Symbolic equivalence (sympy) + numeric fallback | Competition-hard math — debate value signal |
 
 ### Why these three
 
-- **GSM8K** is an easy floor — if the multi-model debate format *hurts* accuracy on grade-school problems, something is fundamentally broken.
+- **MMLU-Pro (Hard)** is a 10-option multiple-choice benchmark where cheap models score 35-55%. We filter to the hardest categories (engineering, physics, math, chemistry, law) where reasoning-heavy debate provides the most signal. Unlike GSM8K (which is saturated — even cheap models solve near 100%), MMLU-Pro has room for debate to demonstrate measurable lift.
 - **GPQA Diamond** is PhD-level science (physics/chem/bio). Multiple-choice with clear ground truth. Hard enough that aggregating reasoning from multiple models should provide measurable lift.
 - **MATH Level 5** is competition-level math requiring multi-step reasoning. Clear correct answers. Debate adds value on reasoning-heavy tasks.
 
 ### What we deferred
 
 - **Coding benchmarks** (HumanEval, LiveCodeBench): Need code execution sandboxing, debate format maps less naturally to "write this function." Add later if needed.
-- **MMLU-Pro**: Overlaps with GPQA in testing knowledge. Can add specific hard subsets later.
 - **BigBench-Hard**: Overlaps with MATH/GPQA in what it tests.
 
 ## Architecture
@@ -76,7 +75,7 @@ internal/openrouter/    ← OpenRouter client + API-level cache
 
 **Python scoring** (`.eval/scoring/`)
 - MATH scoring uses sympy for symbolic equivalence
-- GSM8K and GPQA use simple exact match (implementable in Go, but Python script handles all three for consistency)
+- MMLU-Pro and GPQA use simple letter exact match (implementable in Go, but Python script handles all three for consistency)
 - Called from Go orchestrator via subprocess
 
 **Static HTML viewer** (`.eval/viewer/`)
@@ -88,10 +87,10 @@ internal/openrouter/    ← OpenRouter client + API-level cache
 
 One-time curation from HuggingFace, exported to static JSON, committed to repo. No runtime HF dependency.
 
-### GSM8K (50 samples)
-- Source: `gsm8k` main config, test split
-- Curation: Random sample with seed=42 for reproducibility
-- Fields: `id`, `question`, `ground_truth` (final numeric answer)
+### MMLU-Pro Hard (50 questions)
+- Source: `TIGER-Lab/MMLU-Pro`, test split
+- Curation: Filter to hard categories (engineering, physics, math, chemistry, law), random sample 50 with seed=42
+- Fields: `id`, `question`, `choices` (A-J with text), `ground_truth` (correct letter), `category`
 
 ### GPQA Diamond (50 questions)
 - Source: `Idavidrein/gpqa`, filter `Subset == "diamond"`
@@ -108,18 +107,19 @@ One-time curation from HuggingFace, exported to static JSON, committed to repo. 
 from datasets import load_dataset
 import json, random
 
-ds = load_dataset("gsm8k", "main", split="test")
-samples = list(ds.shuffle(seed=42))[:50]
-json_data = [{"id": i, "question": s["question"], "ground_truth": extract_answer(s["answer"])} for i, s in enumerate(samples)]
-with open(".eval/datasets/gsm8k_50.json", "w") as f:
-    json.dump(json_data, f, indent=2)
+ds = load_dataset("TIGER-Lab/MMLU-Pro", split="test")
+hard = [ex for ex in ds if ex["category"] in {"engineering", "physics", "math", "chemistry", "law"}]
+random.seed(42)
+random.shuffle(hard)
+samples = hard[:50]
+# ... build choices dict, write to .eval/datasets/mmlu_pro_50.json
 ```
 
 ## Scoring
 
-### GSM8K
-- Extract numeric answer from debate verdict (regex for final number)
-- Compare: `float(pred) == float(gt)` with small tolerance
+### MMLU-Pro
+- Extract letter answer (A-J) from debate verdict
+- Compare: exact string match (case-insensitive)
 
 ### GPQA Diamond
 - Extract letter answer (A/B/C/D) from debate verdict
@@ -170,22 +170,22 @@ Each eval run produces a JSON file:
   },
   "change_tags": ["baseline", "6_rounds", "all_tools"],
   "benchmarks": {
-    "gsm8k": {
+    "mmlu_pro": {
       "total": 50,
-      "correct": 45,
-      "accuracy": 0.90,
+      "correct": 30,
+      "accuracy": 0.60,
       "cost_usd": 2.50,
       "duration_seconds": 120,
       "results": [
         {
           "id": 0,
           "question": "...",
-          "ground_truth": "42",
-          "prediction": "42",
+          "ground_truth": "E",
+          "prediction": "E",
           "correct": true,
           "cost_usd": 0.05,
           "duration_seconds": 2.4,
-          "transcript_file": "results/20260212_001/gsm8k/q_0_transcript.json"
+          "transcript_file": "results/20260212_001/mmlu_pro/q_0_transcript.json"
         }
       ]
     },

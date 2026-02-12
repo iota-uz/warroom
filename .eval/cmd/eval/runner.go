@@ -131,7 +131,7 @@ func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
 // formatTopic converts a dataset question into a debate topic string.
 func formatTopic(q DatasetQuestion, benchmark string) string {
 	switch benchmark {
-	case "gpqa":
+	case "gpqa", "mmlu_pro":
 		topic := q.Question + "\n\nChoices:\n"
 		letters := make([]string, 0, len(q.Choices))
 		for letter := range q.Choices {
@@ -141,11 +141,10 @@ func formatTopic(q DatasetQuestion, benchmark string) string {
 		for _, letter := range letters {
 			topic += fmt.Sprintf("(%s) %s\n", letter, q.Choices[letter])
 		}
-		topic += "\nProvide your final answer as a single letter (A, B, C, or D)."
+		last := letters[len(letters)-1]
+		topic += fmt.Sprintf("\nProvide your final answer as a single letter (A, B, ..., or %s).", last)
 		topic += "\nFINAL_ANSWER: <letter>"
 		return topic
-	case "gsm8k":
-		return q.Question + "\n\nProvide your final numeric answer.\nFINAL_ANSWER: <number>"
 	case "math":
 		return q.Question + "\n\nProvide your final answer.\nFINAL_ANSWER: <answer>"
 	default:

@@ -24,6 +24,7 @@ type KnowledgeBase struct {
 	cache  map[string]string // normalized query -> summary
 }
 
+// NewKnowledgeBase creates a new empty KnowledgeBase.
 func NewKnowledgeBase() *KnowledgeBase {
 	return &KnowledgeBase{cache: make(map[string]string)}
 }
@@ -32,12 +33,14 @@ func normalizeQuery(q string) string {
 	return strings.TrimSpace(strings.ToLower(strings.Join(strings.Fields(q), " ")))
 }
 
+// Lookup returns a cached summary for the given query, or "" if not found.
 func (kb *KnowledgeBase) Lookup(query string) string {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()
 	return kb.cache[normalizeQuery(query)]
 }
 
+// Store adds a research brief to the knowledge base.
 func (kb *KnowledgeBase) Store(b ResearchBrief) {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()
@@ -45,6 +48,7 @@ func (kb *KnowledgeBase) Store(b ResearchBrief) {
 	kb.cache[normalizeQuery(b.Query)] = b.Summary
 }
 
+// ToJSON serializes the knowledge base to JSON.
 func (kb *KnowledgeBase) ToJSON() ([]byte, error) {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()
@@ -63,6 +67,7 @@ func (kb *KnowledgeBase) ToJSON() ([]byte, error) {
 	return json.MarshalIndent(map[string]interface{}{"briefs": list, "cache": kb.cache}, "", "  ")
 }
 
+// GetAllSummaries returns all cached summaries as a formatted string.
 func (kb *KnowledgeBase) GetAllSummaries() string {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()

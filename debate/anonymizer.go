@@ -12,13 +12,14 @@ var codenames = []string{
 }
 
 // Anonymizer maps model names to codenames for the session.
-// Rand is optional; when non-nil it is used for deterministic shuffling in Assign (e.g. in tests).
+// Rand is optional; when non-nil it is used for deterministic shuffling (e.g. in tests).
 type Anonymizer struct {
 	Rand       *rand.Rand
 	MasterMap  map[string]string
 	ReverseMap map[string]string
 }
 
+// NewAnonymizer creates a new Anonymizer with empty maps.
 func NewAnonymizer() *Anonymizer {
 	return &Anonymizer{
 		MasterMap:  make(map[string]string),
@@ -26,6 +27,7 @@ func NewAnonymizer() *Anonymizer {
 	}
 }
 
+// Assign assigns codenames to the given model names.
 func (a *Anonymizer) Assign(modelNames []string) {
 	n := len(modelNames)
 	names := make([]string, n)
@@ -33,7 +35,6 @@ func (a *Anonymizer) Assign(modelNames []string) {
 		names[i] = codenames[i%len(codenames)]
 	}
 	if n > len(codenames) {
-		// Disambiguate when we cycle: second cycle gets " (2)", etc.
 		seen := make(map[string]int)
 		for i, c := range names {
 			seen[c]++
@@ -57,6 +58,7 @@ func (a *Anonymizer) Assign(modelNames []string) {
 	}
 }
 
+// GetCodename returns the codename for a real model name.
 func (a *Anonymizer) GetCodename(realName string) string {
 	if c, ok := a.MasterMap[realName]; ok {
 		return c
@@ -64,6 +66,7 @@ func (a *Anonymizer) GetCodename(realName string) string {
 	return realName
 }
 
+// DeanonymizeText replaces codenames with real model names in text.
 func (a *Anonymizer) DeanonymizeText(text string) string {
 	for code, real := range a.ReverseMap {
 		text = strings.ReplaceAll(text, "Proposal "+code, strings.ToUpper(real))
@@ -87,6 +90,7 @@ func (a *Anonymizer) FormatAnonymous(results map[string]string, excludeSelf stri
 	return strings.Join(parts, "\n")
 }
 
+// GetMappingText returns a human-readable mapping of codenames to real names.
 func (a *Anonymizer) GetMappingText() string {
 	var lines []string
 	lines = append(lines, "# Anonymization Mapping")

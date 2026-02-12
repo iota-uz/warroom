@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
 )
 
@@ -31,12 +32,13 @@ type FS interface {
 // Env aggregates all injectable I/O dependencies.
 // Every field must be non-nil for the application to function.
 type Env struct {
-	API    openrouter.OpenRouterAPI
-	FS     FS
-	Clock  Clock
-	Getenv func(string) string
-	Getwd  func() (string, error)
-	Rand   *rand.Rand
+	API      openrouter.OpenRouterAPI
+	Provider debate.Provider
+	FS       FS
+	Clock    Clock
+	Getenv   func(string) string
+	Getwd    func() (string, error)
+	Rand     *rand.Rand
 }
 
 // --- Live (production) implementations ---
@@ -83,13 +85,14 @@ func (OSFS) AppendFile(path string, data []byte, perm os.FileMode) error {
 }
 
 // NewLiveEnv returns an Env wired to real I/O for production use.
-func NewLiveEnv(api openrouter.OpenRouterAPI) *Env {
+func NewLiveEnv(api openrouter.OpenRouterAPI, provider debate.Provider) *Env {
 	return &Env{
-		API:    api,
-		FS:     OSFS{},
-		Clock:  WallClock{},
-		Getenv: os.Getenv,
-		Getwd:  os.Getwd,
-		Rand:   nil, // nil → use global rand in Anonymizer
+		API:      api,
+		Provider: provider,
+		FS:       OSFS{},
+		Clock:    WallClock{},
+		Getenv:   os.Getenv,
+		Getwd:    os.Getwd,
+		Rand:     nil, // nil → use global rand in Anonymizer
 	}
 }

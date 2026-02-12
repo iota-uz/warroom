@@ -22,12 +22,7 @@ func newSimModel(env *sim.Env) sim.SimModel {
 
 	m := tui.NewModelWithEnv(tui.ModelOpts{
 		TopicFile: topicPath,
-		API:       env.API,
 	}, env)
-	// Optional: wire sim RNG into anonymizer for deterministic codenames
-	if env.Rand != nil && m.Anon != nil {
-		m.Anon.Rand = env.Rand
-	}
 	return &m
 }
 
@@ -96,9 +91,14 @@ func TestSimulation_LivenessMode_CoreQuorumCompletes(t *testing.T) {
 
 func TestSimulation_NoDiscovery_Completes(t *testing.T) {
 	result := sim.RunSimulation(42, sim.NoFaults(), sim.NoView(), func(env *sim.Env) sim.SimModel {
-		m := newSimModel(env).(*tui.Model)
-		m.NoDiscovery = true
-		return m
+		topicPath := "/sim/topic.txt"
+		_ = env.FS.MkdirAll("/sim", 0755)
+		_ = env.FS.WriteFile(topicPath, []byte("Should we adopt microservices or keep a monolith?"), 0644)
+		m := tui.NewModelWithEnv(tui.ModelOpts{
+			TopicFile:   topicPath,
+			NoDiscovery: true,
+		}, env)
+		return &m
 	})
 
 	t.Logf("Steps: %d, Phase: %s", result.Steps, result.FinalPhase)

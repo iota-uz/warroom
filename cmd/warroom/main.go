@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/iota-uz/warroom/internal/cassette"
+	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/iota-uz/warroom/internal/tui"
@@ -125,17 +126,15 @@ func run(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("create cassette dir: %w", err)
 		}
 
-		// Create the model first to get the live API, then wrap it.
-		model := tui.NewModel(opts)
+		// Create the recording API wrapping the live API, then pass it to the model.
 		clock := sim.WallClock{}
-		recorder, err := cassette.NewRecordingAPI(model.API, fs, absPath, model.Topic, cheapMode, clock)
+		recorder, err := cassette.NewRecordingAPI(openrouter.NewLiveAPI(), fs, absPath, "", cheapMode, clock)
 		if err != nil {
 			return fmt.Errorf("init cassette recorder: %w", err)
 		}
+		opts.API = recorder
 
-		// Replace the model's API with the recording wrapper.
-		model.SetAPI(recorder)
-
+		model := tui.NewModel(opts)
 		p := tea.NewProgram(model, tea.WithAltScreen())
 		finalModel, err := p.Run()
 		if err != nil {
@@ -144,7 +143,7 @@ func run(cmd *cobra.Command, args []string) error {
 
 		// Write trailer with the final topic.
 		if m, ok := finalModel.(tui.Model); ok {
-			_ = recorder.WriteTrailer(m.Topic)
+			_ = recorder.WriteTrailer(m.Runner.State().Topic)
 		}
 		return nil
 	}

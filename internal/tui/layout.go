@@ -7,7 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom/internal/engine"
+	"github.com/iota-uz/warroom/debate"
+	"github.com/iota-uz/warroom/internal/config"
 )
 
 const (
@@ -229,11 +230,11 @@ func modelStatusIndicator(status string, spinnerFrame int) string {
 }
 
 // roundStatusIndicator returns a styled indicator for a round's status.
-func roundStatusIndicator(roundIdx, currentRound int, phase engine.Phase) string {
+func roundStatusIndicator(roundIdx, currentRound int, phase debate.Phase) string {
 	switch {
 	case roundIdx < currentRound:
 		return successStyle.Render("✓")
-	case roundIdx == currentRound && (phase == engine.PhaseRound || phase == engine.PhaseRoundSummary || phase == engine.PhaseRoundAutoMod):
+	case roundIdx == currentRound && (phase == debate.PhaseRound || phase == debate.PhaseRoundSummary || phase == debate.PhaseRoundAutoMod):
 		return lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("▶")
 	default:
 		return dimStyle.Render("·")
@@ -303,7 +304,7 @@ func wordWrap(s string, maxW int) []string {
 
 // modelColor returns the lipgloss color for a model key.
 func modelColor(modelKey string) lipgloss.Color {
-	if c := (engine.DefaultFormat{}).ModelColor(modelKey); c != "" {
+	if c, ok := config.ModelColors[modelKey]; ok && c != "" {
 		return lipgloss.Color(c)
 	}
 	return lipgloss.Color(colorFg)

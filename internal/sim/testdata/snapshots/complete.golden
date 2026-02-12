@@ -1,18 +1,18 @@
-  WAR ROOM v6                                     Round 6/6 FINAL VOTE                                      $0.1507  35s
+  WAR ROOM v6                                     Round 6/6 FINAL VOTE                                      $0.0430  34s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- ✓ gemini              │  Key: ***                                                              │ Tokens                
-   Beta $0.007         │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  685             
- ✓ deepseek            │    summarizer                                                          │  Out: 352             
-   Epsilon $0.000      │  Moderator: google/gemini-3-flash-preview                              │                       
+ ✓ gemini              │                                                                        │ Tokens                
+   Zeta $0.006         │                                                                        │  In:  6,150           
+ ✓ deepseek            │                                                                        │  Out: 3,075           
+   Epsilon $0.006      │                                                                        │                       
  ✓ kimi                │                                                                        │ Cost                  
-   Zeta $0.002         │                                                                        │  Total: $0.1507       
+   Beta $0.006         │                                                                        │  Total: $0.0430       
  ✓ gpt                 │                                                                        │                       
-   Alpha $0.010        │                                                                        │ Rounds                
+   Alpha $0.008        │                                                                        │ Rounds                
  ✓ opus                │                                                                        │  ✓ 0 RESEARCH         
-   Delta $0.021        │                                                                        │  ✓ 1 PITCH            
+   Gamma $0.008        │                                                                        │  ✓ 1 PITCH            
  ✓ grok                │                                                                        │  ✓ 2 CHALLENGE        
-   Gamma $0.009        │                                                                        │  ✓ 3 CONVERGENCE      
+   Delta $0.006        │                                                                        │  ✓ 3 CONVERGENCE      
                        │                                                                        │  ✓ 4 SYNTHESIS        
                        │                                                                        │  · 5 FINAL VOTE       
                        │                                                                        │                       

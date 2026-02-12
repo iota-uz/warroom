@@ -1,0 +1,856 @@
+[
+  {
+    "id": 0,
+    "question": "Determine the equilibrium constant for the dissociation of sodium at $298 \\mathrm{~K}: \\mathrm{Na}_2(g) \\rightleftharpoons 2 \\mathrm{Na}(g)$. For $\\mathrm{Na}_2$, $B=0.155 \\mathrm{~cm}^{-1}, \\widetilde{\\nu}=159 \\mathrm{~cm}^{-1}$, the dissociation energy is $70.4 \\mathrm{~kJ} / \\mathrm{mol}$, and the ground-state electronic degeneracy for $\\mathrm{Na}$ is 2 .",
+    "choices": {
+      "A": "2.25 $10^{-9}$",
+      "B": "1.98 $10^{-9}$",
+      "C": "5.00 $10^{-8}$",
+      "D": "4.50 $10^{-9}$",
+      "E": "3.15 $10^{-9}$",
+      "F": "1.75 $10^{-9}$",
+      "G": "7.80 $10^{-9}$",
+      "H": "2.75 $10^{-9}$",
+      "I": "3.00 $10^{-9}$",
+      "J": "1.10 $10^{-10}$"
+    },
+    "ground_truth": "A",
+    "category": "physics"
+  },
+  {
+    "id": 1,
+    "question": "Find the inverse Laplace transform f(t) = L^-1 {log [(s + 1) / (s - 1)]}, s > 1.",
+    "choices": {
+      "A": "(1 - e^(-2t)) / t",
+      "B": "(2 sinh t) / t^2",
+      "C": "(2 tanh t) / t",
+      "D": "(2 sinh t) / t",
+      "E": "(2 tanh t) * t",
+      "F": "(2 cosh t) / t",
+      "G": "(2 sinh t) * t",
+      "H": "(2 e^t) / t",
+      "I": "(2 / (e^t - e^(-t)))",
+      "J": "(2 cosh t) * t"
+    },
+    "ground_truth": "D",
+    "category": "engineering"
+  },
+  {
+    "id": 2,
+    "question": "A mass weighing $2 \\mathrm{lb}$ stretches a spring 6 in. If the mass is pulled down an additional 3 in. and then released, and if there is no damping, determine the position $u$ of the mass at any time $t$. Find the frequency of the motion.",
+    "choices": {
+      "A": "$\\pi/5$ s",
+      "B": "$\\pi$ s",
+      "C": "$5\\pi/6$ s",
+      "D": "$\\pi/4$ s",
+      "E": "$\\pi/2$ s",
+      "F": "$\\pi/8$ s",
+      "G": "$2\\pi/3$ s",
+      "H": "$\\pi/3$ s",
+      "I": "$\\pi/6$ s",
+      "J": "$3\\pi/4$ s"
+    },
+    "ground_truth": "D",
+    "category": "math"
+  },
+  {
+    "id": 3,
+    "question": "An investor deposits $1000 in an account paying interest at a rate of 8% compounded monthly, and also makes additional deposits of \\$25 per month. Find the balance in the account after 3 years.",
+    "choices": {
+      "A": "$3200.67",
+      "B": "$2050.89",
+      "C": "$2100.45",
+      "D": "$1950.32",
+      "E": "$3000.59",
+      "F": "$2500.00",
+      "G": "2283.63 $",
+      "H": "$2750.48",
+      "I": "$2600.25",
+      "J": "$1800.75"
+    },
+    "ground_truth": "G",
+    "category": "math"
+  },
+  {
+    "id": 4,
+    "question": "Find the value of the expression 14 + (\u221271).",
+    "choices": {
+      "A": "-71",
+      "B": "28",
+      "C": "57",
+      "D": "-43",
+      "E": "71",
+      "F": "\u221257",
+      "G": "\u221285",
+      "H": "-28",
+      "I": "85",
+      "J": "43"
+    },
+    "ground_truth": "F",
+    "category": "math"
+  },
+  {
+    "id": 5,
+    "question": "The difference of potential V_1 between the terminals of a resistor is 120 volts when there is a current I_1 of 8.00 amp in the resistor. What current will be maintained in the re-sistor if the difference of potential is increased to 180 volts?",
+    "choices": {
+      "A": "6.0 amp",
+      "B": "8.0 amp",
+      "C": "12.0 amp",
+      "D": "14.0 amp",
+      "E": "15.0 amp",
+      "F": "10.0 amp",
+      "G": "11.0 amp",
+      "H": "16.0 amp",
+      "I": "13.5 amp",
+      "J": "9.0 amp"
+    },
+    "ground_truth": "C",
+    "category": "physics"
+  },
+  {
+    "id": 6,
+    "question": "A state education agency, following all statutory requirements, obtained a parcel of land through eminent domain. The landowner accepted the award of fair market value and did not appeal. For the next 15 years, the agency held the property but did not implement an educational use for it. In year 16, the agency abandoned the intended education use and sold it at a properly advertised auction under state law. The original landowner appealed, arguing that the agency only took a fee simple determinable and when it ceased its intended educational use, superior fee simple title reverted back to the original owner. Will the appellate court likely rule that the landowner can assert rights to stop the attempted transfer?",
+    "choices": {
+      "A": "Yes, eminent domain is restricted to taking property that is urgently needed for a public use and the failure to use it for that purpose defeated fee simple ownership in the agency.",
+      "B": "Yes, because every eminent domain taking implies a fee simple determinable aspect to the governmental acquisition.",
+      "C": "No, because the landowner accepted the fair market value and did not object to the transfer within the statutory period.",
+      "D": "Yes, because the state agency did not fulfill its statutory obligations by failing to use the land for educational purposes.",
+      "E": "Yes, because the landowner can always assert rights to land taken through eminent domain if the purpose is not fulfilled.",
+      "F": "Yes, because the agency did not use the land for the purpose stated in the eminent domain proceedings within a reasonable time frame.",
+      "G": "No, because the original transfer was legally conducted and the landowner received fair market value, thereby allowing a presumption of fee simple title in the agency.",
+      "H": "No, because the original landowner forfeited all rights to the property once it was sold at the auction.",
+      "I": "No, because the state also acquired fee simple title by adverse possession after 11 continuous, uninterrupted years of possession."
+    },
+    "ground_truth": "G",
+    "category": "law"
+  },
+  {
+    "id": 7,
+    "question": "Compute the mean translational kinetic energy of a mole of ideal gas in J, both at room temperature 293 K.",
+    "choices": {
+      "A": "7500.0",
+      "B": "2900.0",
+      "C": "5600.0",
+      "D": "4800.0",
+      "E": "2300.0",
+      "F": "3200.0",
+      "G": "4100.0",
+      "H": "6000.0",
+      "I": "3650.0",
+      "J": "4500.0"
+    },
+    "ground_truth": "I",
+    "category": "physics"
+  },
+  {
+    "id": 8,
+    "question": "12 gal/min of a liquid with a specific gravity of 1.3 is to be lifted with an air pump. If air can be obtained at 55 psig, and the liquid is to be raised 75 ft., determine the power needed using isentropic air compression. The pump has an efficiency of 30%.",
+    "choices": {
+      "A": "2.0 hp",
+      "B": "0.8 hp",
+      "C": "1.8 hp",
+      "D": "0.5 hp",
+      "E": "1.2 hp",
+      "F": "2.5 hp",
+      "G": "3.0 hp",
+      "H": "1.5 hp",
+      "I": "0.6 hp",
+      "J": "1.0 hp"
+    },
+    "ground_truth": "E",
+    "category": "engineering"
+  },
+  {
+    "id": 9,
+    "question": "An owner of an apartment building in a rundown section of town knew that one of his tenants was dealing drugs from his apartment. He also knew that the tenant's actions had led to some violent confrontations in the past, including one where a gun was discharged in the hallway outside the tenant's apartment. Because the tenant regularly paid his rent on time, the owner didn't take any action to try to evict the tenant. One day, a rival drug dealer drove by the tenant's apartment and fired his gun at the tenant's front window. One of the bullets passed through the tenant's living room and went through the wall into the apartment next door. The bullet struck and injured a neighbor who occupied the adjoining apartment. If the neighbor asserts a claim against the owner to recover damages for his injury, he should ",
+    "choices": {
+      "A": "not recover, because the neighbor is outside the zone of foreseeable danger.",
+      "B": "not recover, because the owner can't be held responsible for the actions of his tenants.",
+      "C": "recover, because the owner was aware that such danger existed because of the tenant's drug-dealing activities.",
+      "D": "recover, because the owner knew that the tenant was dealing drugs from his apartment.",
+      "E": "not recover, because the owner is not liable for the criminal acts of third persons.",
+      "F": "not recover, because the owner cannot predict the actions of a rival drug dealer.",
+      "G": "not recover, because the owner is not directly involved in the tenant's illegal activities."
+    },
+    "ground_truth": "C",
+    "category": "law"
+  },
+  {
+    "id": 10,
+    "question": "An elderly woman underwent major surgery and spent two weeks in the hospital. The woman continued to take powerful pain medication for several weeks after she returned home. During her recovery, she offered to sell her car for $450 to her neighbor, who owned a house-cleaning service. The neighbor said, \"That's great! I need a car to transport all the people who work for me to their job sites.\" In fact, the woman's car was worth $3,000, and the neighbor knew this. He was also aware that the woman had undergone surgery and noted that she seemed \"out of it\" because of the medication she was taking. Several days later, the woman's son found out about the deal and contacted the neighbor, telling him that the woman would sell him the car, but for $3,450. The next day, when the neighbor tendered $450 and demanded that the woman give him the car, she refused. If the neighbor sues the woman for breach of contract, will he be likely to prevail?",
+    "choices": {
+      "A": "No, because the contract was voidable due to the woman's apparent incapacity.",
+      "B": "No, because the woman was under the influence of medication at the time of the agreement.",
+      "C": "Yes, because the neighbor's reliance on the otherwise voidable contract made it enforceable.",
+      "D": "Yes, because the son has no authority to change the terms of the agreement.",
+      "E": "Yes, because the woman's offer and the neighbor's acceptance created an enforceable contract.",
+      "F": "Yes, because the woman had the mental capacity to make a decision.",
+      "G": "No, because the woman put nothing in writing.",
+      "H": "No, because the neighbor took advantage of the woman's condition.",
+      "I": "No, because there was no legal documentation of the agreement.",
+      "J": "Yes, because the neighbor had already agreed to the initial price."
+    },
+    "ground_truth": "A",
+    "category": "law"
+  },
+  {
+    "id": 11,
+    "question": "A cylinder which contains 3 pounds of saturated liquid water at a constant pressure of 30 psia is heated until the quality of the mixture is 70 per cent. Calculate: a) the initial temperature, b) the final pressure and temperature, and c) the volume change of the mixture.",
+    "choices": {
+      "A": "a) 255\u00b0F, b) 35 psia and 255\u00b0F, c) 35 ft\u00b3",
+      "B": "a) 265\u00b0F, b) 34 psia and 265\u00b0F, c) 33 ft\u00b3",
+      "C": "a) 248\u00b0F, b) 40 psia and 248\u00b0F, c) 38 ft\u00b3",
+      "D": "a) 260\u00b0F, b) 32 psia and 260\u00b0F, c) 30 ft\u00b3",
+      "E": "a) 270\u00b0F, b) 30 psia and 290\u00b0F, c) 40 ft\u00b3",
+      "F": "a) 260.5\u00b0F, b) 30 psia and 260.5\u00b0F, c) 31 ft\u00b3",
+      "G": "a) 240\u00b0F, b) 28 psia and 240\u00b0F, c) 27 ft\u00b3",
+      "H": "a) 245\u00b0F, b) 30 psia and 275\u00b0F, c) 25 ft\u00b3",
+      "I": "a) 250\u00b0F, b) 25 psia and 280\u00b0F, c) 22 ft\u00b3",
+      "J": "a) 250.34\u00b0F, b) 30 psia and 250.34\u00b0F, c) 28.8 ft\u00b3"
+    },
+    "ground_truth": "J",
+    "category": "engineering"
+  },
+  {
+    "id": 12,
+    "question": "One of the major atmospheric pollutants emitted by fuel combustion power stations is a sulfur oxide mixture general-ly designated as S0_x. It consists mainly of SO_2 but may contain anywhere from 1 to 10% SO_3 computed as percent by weight of the total mass. What would be the approximate range to assign to x?",
+    "choices": {
+      "A": "x = 2.01",
+      "B": "x = 3.14/1.56",
+      "C": "x = 1.56/3.14",
+      "D": "x = 1.25 \u00d7 10^-2"
+    },
+    "ground_truth": "B",
+    "category": "chemistry"
+  },
+  {
+    "id": 13,
+    "question": "Let F be a constant unit force that is parallel to the vector (-1, 0, 1) in xyz-space. What is the work done by F on a particle that moves along the path given by (t, t^2, t^3) between time t=0 and time t=1?",
+    "choices": {
+      "A": "-sqrt(3)",
+      "B": "sqrt(3)",
+      "C": "1/(4sqrt(2))",
+      "D": "1/2",
+      "E": "-sqrt(2)",
+      "F": "-1/2",
+      "G": "-1/(4sqrt(2))",
+      "H": "-1/4",
+      "I": "0",
+      "J": "sqrt(2)"
+    },
+    "ground_truth": "I",
+    "category": "math"
+  },
+  {
+    "id": 14,
+    "question": "A penny is to be tossed 3 times. What is the probability there will be 2 heads and 1 tail?",
+    "choices": {
+      "A": "3/4",
+      "B": "1/4",
+      "C": "1/3",
+      "D": "1/8",
+      "E": "1/16",
+      "F": "1/2",
+      "G": "7/8",
+      "H": "3/8",
+      "I": "2/3",
+      "J": "5/8"
+    },
+    "ground_truth": "H",
+    "category": "engineering"
+  },
+  {
+    "id": 15,
+    "question": "(a) How much heat energy Is produced by a 5-kg rock that falls a vertical distance of 10 m before it strikes the surface of the earth? Assume that the rock was initially at rest. (b) How much would the temperature of 1 kg of water be raised by the rock striking the earth's surface? (4.19 \u00d7 10^3 J of heat energy is required to raise the temperature of 1 kg of water 1\u00b0K.)",
+    "choices": {
+      "A": "5.0 \u00d7 10^2J, 1.2 \u00d7 10^-1 \u00b0K",
+      "B": "4.6 \u00d7 10^2J, 1.1 \u00d7 10^-1 \u00b0K",
+      "C": "3.5 \u00d7 10^2J, 0.9 \u00d7 10^-1 \u00b0K",
+      "D": "7.2 \u00d7 10^2J, 1.7 \u00d7 10^-1 \u00b0K",
+      "E": "6.0 \u00d7 10^2J, 1.4 \u00d7 10^-1 \u00b0K",
+      "F": "3.0 \u00d7 10^2J, 0.7 \u00d7 10^-1 \u00b0K",
+      "G": "5.5 \u00d7 10^2J, 1.3 \u00d7 10^-1 \u00b0K",
+      "H": "5.2 \u00d7 10^2J, 1.3 \u00d7 10^-1 \u00b0K",
+      "I": "4.9 \u00d7 10^2J, 1.2 \u00d7 10^-1 \u00b0K",
+      "J": "4.0 \u00d7 10^2J, 1.0 \u00d7 10^-1 \u00b0K"
+    },
+    "ground_truth": "I",
+    "category": "physics"
+  },
+  {
+    "id": 16,
+    "question": "A doctor who was licensed to practice medicine in a particular state was convicted in state court of improperly distributing specified drugs by writing prescriptions for fictitious persons. Under state law, such an abuse of the prescription-writing privilege requires revocation of a doctor's license. After it received an official notification of the doctor's conviction, the state medical board revoked the doctor's license without affording the doctor any opportunity for a hearing. The doctor has sued the board in state court to set aside the revocation, alleging deprivation of property without due process of law because the board did not provide an opportunity for a trial-type hearing before revoking the license. The doctor does not deny the conviction or the factual basis for it. Which of the following is the strongest argument in support of the state medical board?",
+    "choices": {
+      "A": "The doctor's conviction in state court is enough evidence of his guilt, and a hearing before the board would be redundant and unnecessary.",
+      "B": "The adjudicative facts necessary to revoke the doctor's license were determined in the criminal trial, and therefore due process does not require any further trial-type hearing.",
+      "C": "The board's decision to revoke the doctor's license without a hearing is justified because of the severe nature of the doctor's crime.",
+      "D": "The licensing board was required to summarily revoke the doctor's license because Article IV, Section 1, of the Constitution requires the licensing board to give full faith and credit to the doctor's criminal conviction.",
+      "E": "The medical board was merely following state law, which requires revocation of a doctor's license in such cases.",
+      "F": "Due process requires a balancing of interests, and the state's interest in preventing drug abuse outweighs the doctor's interest in the particular procedure followed in the disciplinary proceeding.",
+      "G": "The medical board has an obligation to protect the public from doctors who abuse their prescription-writing privileges, and a hearing would delay necessary action.",
+      "H": "The doctor's admission of the conviction and its factual basis eliminates the need for a hearing before the board.",
+      "I": "A doctor's license to practice is a privilege, not a right, and therefore is not property within the meaning of the due process clause of the Fourteenth Amendment."
+    },
+    "ground_truth": "B",
+    "category": "law"
+  },
+  {
+    "id": 17,
+    "question": "In Osman v UK (1998), the European Court laid down a test, which can be used to apply a general positive obligation on a state. Which of the following statements is not part of the Osman test?",
+    "choices": {
+      "A": "The risk must emanate from a state agent",
+      "B": "If a real and imminent risk (of death/harm)",
+      "C": "A state should take reasonable steps to prevent death/harm occurring",
+      "D": "A state knows or ought to have known"
+    },
+    "ground_truth": "A",
+    "category": "law"
+  },
+  {
+    "id": 18,
+    "question": "Osgood is the record owner of Desertacre, a 100- acre tract of farmland in California's Coachella Valley. Osgood inherited the property from his father and farmed the land until 2006, when he reached the age of 70. He then decided to retire and move to Scottsdale, Arizona. At that time, Osgood conveyed Desertacre to Cutler \"for his use during his natural life. \"After taking possession of the property, Cutler executed a mortgage on Desertacre in the amount of $100,000. In 2009, Osgood died and in his will, the testator devised Desertacre to his son, Desmond, with remainder to Deirdre. The will provided that Desmond and Deirdre took Desertacre \"subject to Cutler's mortgage. \"At the time of Osgood's death, Desertacre had a market value of $300,000. When Desmond learned of the devise, he was hesitant about taking title to Desertacre because he did not want to incur any indebtedness. Assume that Culter is still alive and in possession of the tract. With respect to the mortgage, Desmond will be",
+    "choices": {
+      "A": "liable, as he will inherit the property along with any attached liabilities.",
+      "B": "liable for the mortgage, because the will did not explicitly exempt him from the debt.",
+      "C": "not liable, because the mortgage is Cutler's responsibility as the life tenant.",
+      "D": "liable for the mortgage, because he is the devisee under the terms of Osgood's will.",
+      "E": "not liable, since the mortgage was not part of Osgood's original inheritance.",
+      "F": "not liable, because there was no assumption of the mortgage.",
+      "G": "not liable, because the mortgage was taken out after Osgood's conveyance to Cutler.",
+      "H": "liable for the mortgage, because the property was devised subject to the mortgage.",
+      "I": "not liable, because he did not personally grant the mortgage.",
+      "J": "liable, because he is the direct descendant of the original property owner."
+    },
+    "ground_truth": "F",
+    "category": "law"
+  },
+  {
+    "id": 19,
+    "question": "Find the solutions to the second order boundary-value problem. y''-2y'+2y=0, y(0)=0, y(\\pi/2) = 1. What is y(\\pi/4)?",
+    "choices": {
+      "A": "0.707",
+      "B": "0.875",
+      "C": "0.550",
+      "D": "0.789",
+      "E": "0.123",
+      "F": "0.628",
+      "G": "0.275",
+      "H": "0.322",
+      "I": "0.456",
+      "J": "0.981"
+    },
+    "ground_truth": "H",
+    "category": "math"
+  },
+  {
+    "id": 20,
+    "question": "A resistor in a circuit dissipates energy at a rate of 1 W. If the voltage across the resistor is doubled, what will be the new rate of energy dissipation?",
+    "choices": {
+      "A": "2 W",
+      "B": "2.5 W",
+      "C": "1 W",
+      "D": "0.5 W",
+      "E": "0.75 W",
+      "F": "3 W",
+      "G": "4 W",
+      "H": "1.5 W",
+      "I": "0.25 W"
+    },
+    "ground_truth": "G",
+    "category": "physics"
+  },
+  {
+    "id": 21,
+    "question": "The nebular theory of the formation of the solar system successfully predicts all but one of the following. Which one does the theory not predict?",
+    "choices": {
+      "A": "The presence of moons around several planets",
+      "B": "Planets orbit around the Sun in nearly circular orbits in a flattened disk.",
+      "C": "the equal number of terrestrial and jovian planets",
+      "D": "The existence of the Sun's magnetic field",
+      "E": "The different chemical compositions of the planets",
+      "F": "The presence of water on Earth",
+      "G": "The distribution of meteorites across the solar system",
+      "H": "The rotation of the planets on their axes",
+      "I": "the craters on the Moon",
+      "J": "asteroids Kuiper-belt comets and the Oort cloud"
+    },
+    "ground_truth": "C",
+    "category": "physics"
+  },
+  {
+    "id": 22,
+    "question": "Air is estimated to be 20 mole percent O_2 and 80 mole percent N_2 and the total external surface area of an average human being is 2.0m^2. Estimate the number of collisions of air molecules per second with the surface of an average human being at 25\u00b0C and 1 atm.",
+    "choices": {
+      "A": "3.14 \u00d7 10^25 collisions sec^-1",
+      "B": "6.023 \u00d7 10^23 molecules mole^-1",
+      "C": "1.23 \u00d7 10^22 collisions cm^-2 sec^-1",
+      "D": "2 \u00d7 8.314 \u00d7 10^7 \u00d7 298",
+      "E": "2.885 \u00d7 10^23 collisions cm^-2 sec^-1",
+      "F": "1.66 \u00d7 10^21 molecules mole^-1",
+      "G": "4.52 \u00d7 10^23 collisions cm^-2 sec^-1",
+      "H": "9.86 \u00d7 10^24 collisions sec^-1",
+      "I": "5.77 \u00d7 10^27 collisions sec^-1",
+      "J": "7.89 \u00d7 10^26 collisions sec^-1"
+    },
+    "ground_truth": "I",
+    "category": "chemistry"
+  },
+  {
+    "id": 23,
+    "question": "Findcurlaat the point (1, - 2, 1) fora= x^2y^2i+ 2xyzj+ z^2k(1)",
+    "choices": {
+      "A": "(4, 4, 0)",
+      "B": "(-2, 0, 0)",
+      "C": "(0, 0, 4)",
+      "D": "(4, 0, 0)",
+      "E": "(2, 0, 0)",
+      "F": "(6, 0, 0)",
+      "G": "(0, -4, 0)",
+      "H": "(0, 2, 0)",
+      "I": "(2, 4, 2)",
+      "J": "(0, 4, 0)"
+    },
+    "ground_truth": "D",
+    "category": "engineering"
+  },
+  {
+    "id": 24,
+    "question": "Which list of numbers is ordered from least to greatest?",
+    "choices": {
+      "A": "167,213, 161,455, 17,400, 116,633",
+      "B": "120,209, 120,902, 125,466, 125,464",
+      "C": "160,233, 171,141, 116,645, 167,703",
+      "D": "160,233, 171,141, 11,645, 16,703",
+      "E": "167,213, 161,455, 17,400, 11,633",
+      "F": "10,354, 10,600, 104,321, 106,213",
+      "G": "12,209, 12,902, 125,466, 125,464",
+      "H": "18,209, 18,902, 185,466, 185,464"
+    },
+    "ground_truth": "F",
+    "category": "math"
+  },
+  {
+    "id": 25,
+    "question": "A company contracted with a builder to construct a new corporate headquarters for a fixed price of $100 million. At the time of the contract, structural steel was widely available and was included in the contract as a $6 million item. Before work began on the project, tornado damage shut down the production facility of the biggest structural steel supplier in the country, and the price of structural steel increased by 20% as a result. The builder informed the company of the steel price increase, and the parties then orally agreed to increase the project price to $101 million. The builder proceeded with construction and delivered the project on time. The company paid the builder $100 million but refused to pay the additional $1 million. If the builder sues the company for $1 million, is the builder likely to prevail?",
+    "choices": {
+      "A": "No, because the price change of structural steel was not significant enough to warrant a contract modification.",
+      "B": "No, because there was no consideration for the modification of the contract.",
+      "C": "No, because the modification was never reduced to a writing signed by the party to be charged.",
+      "D": "No, because the company did not sign a new contract reflecting the price change.",
+      "E": "Yes, because the modification was fair and equitable in view of the unanticipated increase in the price of structural steel.",
+      "F": "Yes, because the builder completed the project on time despite the unforeseen circumstances.",
+      "G": "Yes, because the builder had no control over the price increase of structural steel.",
+      "H": "Yes, because the company\u00d5s promise was supported by consideration.",
+      "I": "Yes, because the company was aware of the price increase and verbally agreed to it.",
+      "J": "No, because the builder should have anticipated potential price fluctuations in materials."
+    },
+    "ground_truth": "E",
+    "category": "law"
+  },
+  {
+    "id": 26,
+    "question": "A 1000-gram mass slides down an inclined plane 81 centi-meters long in 0.60 seconds, starting from rest. What is the force acting on the 1000 grams?",
+    "choices": {
+      "A": "600,000 dynes",
+      "B": "700,000 dynes",
+      "C": "750,000 dynes",
+      "D": "400,000 dynes",
+      "E": "350,000 dynes",
+      "F": "550,000 dynes",
+      "G": "450,000 dynes",
+      "H": "500,000 dynes",
+      "I": "300,000 dynes",
+      "J": "650,000 dynes"
+    },
+    "ground_truth": "G",
+    "category": "physics"
+  },
+  {
+    "id": 27,
+    "question": "A defendant was charged with attempting to possess and distribute narcotics. The defendant was arrested after allegedly trying to purchase several kilos of heroin from an undercover government agent. At trial, the undercover agent testified about the defendant's efforts to arrange the drug transaction. The defendant's defense, on the other hand, consisted entirely in attacking the undercover agent's credibility. During his summation, the prosecuting attorney, over defendant's objections, stated that he had produced the only witness who was willing to take the stand and testify to what occurred at the meeting when the undercover agent arrested the defendant. Based on the undercover agent's uncontradicted testimony, the prosecuting attorney urged the jury to convict the defendant. The defendant was convicted and, on appeal, argued that the judge erred in permitting the prosecutor's statement. The defendant's conviction should be",
+    "choices": {
+      "A": "reversed, because the prosecutor's remarks constituted an unfair personal attack on the defendant.",
+      "B": "reversed, because the prosecutor's remarks constituted improper comment about the defendant's right to testify.",
+      "C": "affirmed, because it is immaterial; the probative value of the defendant's failure to testify is outweighed by the danger of unfair prejudice.",
+      "D": "affirmed, because the defendant had the opportunity to refute the undercover agent's testimony but did not.",
+      "E": "reversed, because the prosecutor's remarks violated the defendant's right to a fair trial.",
+      "F": "reversed, because the prosecutor's remarks were not proper rebuttal to defense attacks on the undercover agent's credibility.",
+      "G": "reversed, because the prosecutor's remarks unfairly influenced the jury's decision.",
+      "H": "affirmed, because the prosecutor's remarks were a fair response to the defense's attacks on the undercover agent's credibility.",
+      "I": "affirmed, because the prosecutor was merely summarizing the evidence presented in court.",
+      "J": "affirmed, because the prosecutor had the right to express the strength of the evidence he had pursued."
+    },
+    "ground_truth": "B",
+    "category": "law"
+  },
+  {
+    "id": 28,
+    "question": "A surgeon performed an appendectomy on a patient in an operating room at the local hospital. The surgeon was assisted by a nurse who was assigned to the operation by the hospital. During the patient's early convalescence, he complained of pain not explicable as an ordinary post-operative symptom. On investigation, it turned out that the surgeon, who had bandaged him following the operation, had done so in such a manner as to constrict certain blood vessels. The faulty bandaging had caused acute pain and retarded the patient's recovery. After the patient's eventual recovery, he sued the surgeon for malpractice, claiming $25,000 in damages. In his case-in-chief, the patient called the nurse to testifS' that shortly after the surgery, she saw the surgeon destroy the postoperative x-rays of the patient's abdomen. Upon objection by the surgeon's attorney, the trial judge should rule the nurse's testimony",
+    "choices": {
+      "A": "admissible, but only if the surgeon is given an opportunity to refute the nurse's testimony.",
+      "B": "inadmissible, because the probative value is substantially outweighed by the danger of unfair prejudice.",
+      "C": "inadmissible, because it is extrinsic evidence of a collateral matter.",
+      "D": "admissible, if the patient can demonstrate that the destroyed x-rays would have supported his claim.",
+      "E": "admissible, but leave the weight of the nurse's testimony to be determined by the jury.",
+      "F": "inadmissible, as the x-rays were destroyed post-operation and do not pertain to the surgeon's performance during the surgery.",
+      "G": "inadmissible, unless other evidence can corroborate the nurse's testimony.",
+      "H": "admissible, only if the nurse can prove that the surgeon intentionally destroyed the x-rays.",
+      "I": "inadmissible, because the nurse's testimony is hearsay."
+    },
+    "ground_truth": "E",
+    "category": "law"
+  },
+  {
+    "id": 29,
+    "question": "The 99Ru chemical shift of [Ru(H2O)6]2+ is 16,050 ppm relative to [Ru(CN)6]2- at 0 ppm. The electronic excitation energies of [Ru(H2O)6]2+, [Ru(CN)6]2- and [Ru(NH3)6]2+ are 18,900, 40,000 and 25,600 cm-1 respectively. Assuming that the chemical shift differences are dominated by paramagnetic currents, determine the chemical shift of [Ru(NH3)6]2+.",
+    "choices": {
+      "A": "17,030 ppm",
+      "B": "7,530 ppm",
+      "C": "12,760 ppm",
+      "D": "11,070 ppm",
+      "E": "8,090 ppm",
+      "F": "15,920 ppm",
+      "G": "9,200 ppm",
+      "H": "13,870 ppm",
+      "I": "14,840 ppm",
+      "J": "10,500 ppm"
+    },
+    "ground_truth": "E",
+    "category": "chemistry"
+  },
+  {
+    "id": 30,
+    "question": "A uniformly charged conducting sphere of $1.2 \\mathrm{~m}$ diameter has surface charge density $8.1 \\mu \\mathrm{C} / \\mathrm{m}^2$. Find the net charge on the sphere.",
+    "choices": {
+      "A": "$97 \\mu \\mathrm{C}$",
+      "B": "$37$$\\mu \\mathrm{C}$ ",
+      "C": "$77 \\mu \\mathrm{C}$",
+      "D": "$87 \\mu \\mathrm{C}$",
+      "E": "$17 \\mu \\mathrm{C}$",
+      "F": "$57 \\mu \\mathrm{C}$",
+      "G": "$47 \\mu \\mathrm{C}$",
+      "H": "$67 \\mu \\mathrm{C}$",
+      "I": "$107 \\mu \\mathrm{C}$",
+      "J": "$27 \\mu \\mathrm{C}$"
+    },
+    "ground_truth": "B",
+    "category": "physics"
+  },
+  {
+    "id": 31,
+    "question": "What is the greatest common factor of 42 and 84?",
+    "choices": {
+      "A": "14",
+      "B": "21",
+      "C": "84",
+      "D": "100",
+      "E": "70",
+      "F": "56",
+      "G": "42",
+      "H": "7",
+      "I": "63",
+      "J": "28"
+    },
+    "ground_truth": "G",
+    "category": "math"
+  },
+  {
+    "id": 32,
+    "question": "What is 60% of 30?",
+    "choices": {
+      "A": "80",
+      "B": "0.18",
+      "C": "180",
+      "D": "1800",
+      "E": "8",
+      "F": "800",
+      "G": "3",
+      "H": "18000",
+      "I": "18",
+      "J": "1.8"
+    },
+    "ground_truth": "I",
+    "category": "math"
+  },
+  {
+    "id": 33,
+    "question": "Compute $\\dbinom{85}{82}$.",
+    "choices": {
+      "A": "102560",
+      "B": "252",
+      "C": "101170",
+      "D": "100890",
+      "E": "88440",
+      "F": "78960",
+      "G": "98770",
+      "H": "110870",
+      "I": "4680",
+      "J": "1254"
+    },
+    "ground_truth": "G",
+    "category": "math"
+  },
+  {
+    "id": 34,
+    "question": "A 15-year-old boy was killed during a gang fight. Two days after his funeral, the boy's mother saw a television program about gang violence and was shocked to see video of herself weeping over the boy's body. The video had been shot by the television reporting team while the boy's body was still lying on a public street. The mother suffered severe emotional distress as a result of seeing the video. If the mother sues the television station for invasion of her privacy and that of her son, will the mother be likely to prevail?",
+    "choices": {
+      "A": "No, because the television station has the right to broadcast any footage shot in public.",
+      "B": "No, because the street was open to the public and the subject was newsworthy.",
+      "C": "No, because the broadcast of the video falls under freedom of the press.",
+      "D": "Yes, because the video footage was used without any prior notice to the mother.",
+      "E": "No, because a person has no right to privacy after his or her death.",
+      "F": "Yes, because the television station capitalized on the mother's grief for their program.",
+      "G": "Yes, because the video footage intruded on the mother's private grief.",
+      "H": "Yes, because the mother did not give permission to have the video used in the program.",
+      "I": "Yes, because the mother suffered severe emotional distress as a result of viewing the video."
+    },
+    "ground_truth": "B",
+    "category": "law"
+  },
+  {
+    "id": 35,
+    "question": "A gas at $250 \\mathrm{~K}$ and $15 \\mathrm{~atm}$ has a molar volume 12 per cent smaller than that calculated from the perfect gas law. Calculate the molar volume of the gas.",
+    "choices": {
+      "A": "1.2$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$ ",
+      "B": "1.35$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "C": "2.0$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "D": "0.8$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "E": "1.8$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "F": "1.0$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "G": "0.6$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "H": "1.5$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "I": "1.1$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$",
+      "J": "2.2$\\mathrm{dm}^3 \\mathrm{~mol}^{-1}$"
+    },
+    "ground_truth": "A",
+    "category": "chemistry"
+  },
+  {
+    "id": 36,
+    "question": "The image produced by a concave mirror is at -16.2m, and the magnification is 1.79. What is the object distance in terms of meter?",
+    "choices": {
+      "A": "6.34",
+      "B": "9.05",
+      "C": "14.7",
+      "D": "8.46",
+      "E": "11.2",
+      "F": "12.3",
+      "G": "10.6",
+      "H": "7.89",
+      "I": "5.21",
+      "J": "13.8"
+    },
+    "ground_truth": "B",
+    "category": "physics"
+  },
+  {
+    "id": 37,
+    "question": "Find the Laplace transform of f(t) = t^2.",
+    "choices": {
+      "A": "(2 / s^4)",
+      "B": "(1 / s^3)",
+      "C": "(t^2 / s)",
+      "D": "(t^2 / s^3)",
+      "E": "(2 / s^3)",
+      "F": "(4 / s^3)",
+      "G": "(3 / s^4)",
+      "H": "(2 / s^2)",
+      "I": "(3 / s^3)",
+      "J": "(1 / s^2)"
+    },
+    "ground_truth": "E",
+    "category": "engineering"
+  },
+  {
+    "id": 38,
+    "question": "For the cell Pt/Ag(s)/Ag Br(s)/Br^-(a = .34)/Br_2(1atm)/Pt solve for the value of E\u00b0 and determine the spontaneity of the reaction. It is given that the half-cell elec-trode potentials are 0.071 forAgBr/Ag and 1.065 for B_2/Br^-",
+    "choices": {
+      "A": "0.071, spontaneous",
+      "B": "-0.994, spontaneous",
+      "C": "-0.994, non-spontaneous",
+      "D": "1.136, spontaneous",
+      "E": "1.065, non-spontaneous",
+      "F": "0.994, non-spontaneous",
+      "G": "-1.136, non-spontaneous",
+      "H": "-0.071, spontaneous",
+      "I": "0.071, non-spontaneous",
+      "J": "0.994, spontaneous"
+    },
+    "ground_truth": "J",
+    "category": "chemistry"
+  },
+  {
+    "id": 39,
+    "question": "The pressure in an automobile tire is measured by a tire gauge in winter at 0\u00b0C as 30 pounds per square inch (psi). The gauge measures the difference between the actual tire pressure and atmospheric pressure (15 psi). Assume that the tire does not leak air and does not change its volume. What will be the new gauge pressure if the same tire is measured during the summer at 50\u00b0C?",
+    "choices": {
+      "A": "34 psi",
+      "B": "32 psi",
+      "C": "40 psi",
+      "D": "35 psi",
+      "E": "44 psi",
+      "F": "36 psi",
+      "G": "45 psi",
+      "H": "38 psi",
+      "I": "48 psi",
+      "J": "42 psi"
+    },
+    "ground_truth": "H",
+    "category": "chemistry"
+  },
+  {
+    "id": 40,
+    "question": "When the wavelength of the incident light exceeds 6500 \\AA, the emission of photoelectrons from a surface ceases. The surface is irradiated with light of wave-length 3900 \\AA. What will be the maximum energy, in electron volts, of the electrons emitted from the surface?",
+    "choices": {
+      "A": "1.27eV",
+      "B": "1.40eV",
+      "C": "1.20eV",
+      "D": "1.45eV",
+      "E": "1.50eV",
+      "F": "1.10eV",
+      "G": "1.35eV",
+      "H": "1.30eV",
+      "I": "1.25eV",
+      "J": "1.15eV"
+    },
+    "ground_truth": "A",
+    "category": "physics"
+  },
+  {
+    "id": 41,
+    "question": "For the equation x^4 + 2*x^3 + x = 10, there are four roots. What is the sum of the roots using newton-raphson method.",
+    "choices": {
+      "A": "2.0",
+      "B": "0.5",
+      "C": "-4.0",
+      "D": "-1.0",
+      "E": "-2.0",
+      "F": "4.0",
+      "G": "1.0",
+      "H": "0.0",
+      "I": "-3.0",
+      "J": "3.0"
+    },
+    "ground_truth": "E",
+    "category": "math"
+  },
+  {
+    "id": 42,
+    "question": "The compressions and rarefactions in sound normally travel",
+    "choices": {
+      "A": "in a random direction",
+      "B": "in a zig-zag pattern",
+      "C": "in the same direction",
+      "D": "in a wave-like pattern but not in the same direction",
+      "E": "at right angles to each other",
+      "F": "in opposite directions",
+      "G": "from the source to the listener only",
+      "H": "None of these",
+      "I": "in a circular pattern",
+      "J": "in a straight line but not in the same direction"
+    },
+    "ground_truth": "C",
+    "category": "physics"
+  },
+  {
+    "id": 43,
+    "question": "A 3.5m \u00d7 2m vertical plate is subjected to a constant heat flux of 800 W/m^2. The back of the plate is insulated and the ambient air temperature is 30\u00b0C. Determine the average surface temperature of the plate, assuming that all the incident radiation is lost by free convection to the surrounding air. Physical Properties of Air at Atmopheric Pressure (SI Units) T (\u00b0C) T (K) \\rho (kg/m^3) C_p (kJ/kg\\bulletK) \\mu \u00d7 105 (Pa\\bullets,or kg/m\\bullets) k (W/m\\bulletk) Pr \\beta\u00d710^3 (1/K) g\\beta\\rho^2/\\mu^2 (1/K\\bulletm^3) - 17.8 255.4 1.379 1.0048 1.62 0.02250 0.720 3.92 2.79 \u00d7 10^8 0 273.2 1.293 1.0048 1.72 0.02423 0.715 3.65 2.04 \u00d7 10^8 10.0 283.2 1.246 1.0048 1.78 0.02492 0.713 3.53 1.72 \u00d7 10^8 37.8 311.0 1.137 1.0048 1.90 0.02700 0.705 3.22 1.12 \u00d7 108 65.6 338.8 1.043 1.0090 2.03 0.02925 0.702 2.95 0.775 \u00d7 10^8 93.3 366.5 0.964 1.0090 2.15 0.03115 0.694 2.74 0.534 \u00d7 10^8 121.1 394.3 0.895 1.0132 2.27 0.03323 0.692 2.54 0.386 \u00d7 10^8 148.9 422.1 0.838 1.0174 2.37 0.03531 0.689 2.38 0.289 \u00d7 10^8 176.7 449.9 0.785 1.0216 2.50 0.03721 0.687 2.21 0.214 \u00d7 10^8 204.4 477.6 0.740 1.0258 2.60 0.03894 0.686 2.09 0.168 \u00d7 10^8 232.2 505.4 0.700 1.0300 2.71 0.04084 0.684 1.98 0.130 \u00d7 10^8 260.0 533.2 0.662 1.0341 2.80 0.04258 0.680 1.87 1.104 \u00d7 10^8",
+    "choices": {
+      "A": "185\u00b0C",
+      "B": "80\u00b0C",
+      "C": "104\u00b0C",
+      "D": "70\u00b0C"
+    },
+    "ground_truth": "A",
+    "category": "engineering"
+  },
+  {
+    "id": 44,
+    "question": "What is the 'equitable result' in the law and practice of maritime delimitation?",
+    "choices": {
+      "A": "It is the only method of delimitation that international courts and tribunals follow",
+      "B": "An equitable result is what a judge or the arbitrator would decide ex aequo et bono, i.e. upon their discretion and in light of what they consider as fair and equitable in a delimitation case",
+      "C": "It is the end result that all delimitations of areas of continental shelf and EEZ should achieve, after, however, drawing a provisional 'equidistance line' and adjusting the zone in the light of the relevant circumstances and the proportionality test.",
+      "D": "Achieving an equitable result is an old method of delimitation which is currently not applicable"
+    },
+    "ground_truth": "C",
+    "category": "law"
+  },
+  {
+    "id": 45,
+    "question": "What dimension did the Kadi judgment introduce with respect to the incorporation of UN Security Council resolutions?",
+    "choices": {
+      "A": "The Kadi judgment demanded that UNSC resolutions are construed in accordance with human rights",
+      "B": "The Kadi judgment demanded that all UNSC resolutions be incorporated without any further implementing legislation",
+      "C": "The Kadi judgment required that important UNSC resolutions be transformed and not merely incorporated",
+      "D": "The Kadi judgment claimed that UNSC resolutions are not binding if they violate human rights"
+    },
+    "ground_truth": "A",
+    "category": "law"
+  },
+  {
+    "id": 46,
+    "question": "A zincmineral slurry consists of ore particles and water in thevolumetric ratio of 1 : 3. The volumetric ratio of zinc mineral(sp. gr. = 3.8) to ore particles (sp. gr. = 2.6) is 0.2. The mineral particles are 0.007 in. in diameter. If the particlesof zinc mineral are settling under gravity, determine theterminal velocity of the particles. Take viscosity of water as\\mu = 8.1 \u00d7 10^-4 lb/ft-s.",
+    "choices": {
+      "A": "0.030 ft/s",
+      "B": "0.060 ft/s",
+      "C": "0.045 ft/s",
+      "D": "0.050 ft/s",
+      "E": "0.035 ft/s",
+      "F": "0.065 ft/s",
+      "G": "0.055 ft/s",
+      "H": "0.020 ft/s",
+      "I": "0.039 ft/s",
+      "J": "0.025 ft/s"
+    },
+    "ground_truth": "I",
+    "category": "engineering"
+  },
+  {
+    "id": 47,
+    "question": "A $360-\\mathrm{lb}$ gorilla climbs a tree to a height of $20 \\mathrm{~ft}$. Find the work done if the gorilla reaches that height in 5 seconds.",
+    "choices": {
+      "A": "6000 $\\mathrm{ft-lb}$",
+      "B": "3600 $\\mathrm{ft-lb}$",
+      "C": "14400 $\\mathrm{ft-lb}$",
+      "D": "10800 $\\mathrm{ft-lb}$",
+      "E": "4500 $\\mathrm{ft-lb}$",
+      "F": "7200 $\\mathrm{ft-lb}$",
+      "G": "9000 $\\mathrm{ft-lb}$",
+      "H": "3000 $\\mathrm{ft-lb}$",
+      "I": "1800 $\\mathrm{ft-lb}$",
+      "J": "21600 $\\mathrm{ft-lb}$"
+    },
+    "ground_truth": "F",
+    "category": "math"
+  },
+  {
+    "id": 48,
+    "question": "How many milliliters of 0.250 M KOH does it take to neutralize completely 50.0 mL of 0.150 M H3PO4?",
+    "choices": {
+      "A": "75.0 mL",
+      "B": "90.0 mL",
+      "C": "60.0 mL",
+      "D": "120 mL",
+      "E": "30.0 mL",
+      "F": "180 mL",
+      "G": "270 mL",
+      "H": "100 mL",
+      "I": "27 mL",
+      "J": "150 mL"
+    },
+    "ground_truth": "B",
+    "category": "chemistry"
+  },
+  {
+    "id": 49,
+    "question": "For a\\geq 0, we define $S_a={x | dist(x, S) \\leq a}$, where $dist(x,S)=inf_{y\\in S}||x-y||$. Suppose S is convex. Is S_a convex? Return 1 for yes and 0 for no.",
+    "choices": {
+      "A": "Undefined",
+      "B": "0.0",
+      "C": "None of the above",
+      "D": "1.0"
+    },
+    "ground_truth": "D",
+    "category": "math"
+  }
+]

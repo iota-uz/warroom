@@ -239,7 +239,10 @@ func DefaultDebateResponses(rng *rand.Rand) *ScriptedAPI {
 		})
 	}
 
-	// Round 0-4: use CallWithTools for each model
+	// Round 0-4: responses for each model.
+	// Populate both CallResponses and CallWithToolsResponses since the pipeline
+	// may emit either CallLLMAction or CallLLMWithToolsAction depending on
+	// whether tool schemas are provided.
 	roundModels := [][]string{
 		{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
 		{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
@@ -249,11 +252,13 @@ func DefaultDebateResponses(rng *rand.Rand) *ScriptedAPI {
 	}
 	for r, models := range roundModels {
 		for _, m := range models {
-			api.CallWithToolsResponses[m] = append(api.CallWithToolsResponses[m], ScriptedResponse{
+			resp := ScriptedResponse{
 				Content:  fmt.Sprintf("[%s round %d] Analysis and proposal.", m, r),
 				Prompt:   200,
 				Complete: 100,
-			})
+			}
+			api.CallResponses[m] = append(api.CallResponses[m], resp)
+			api.CallWithToolsResponses[m] = append(api.CallWithToolsResponses[m], resp)
 		}
 	}
 

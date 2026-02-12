@@ -91,9 +91,10 @@ func BuildSimEnv(seed int64, faultCfg FaultConfig) *Env {
 	}
 
 	return &Env{
-		API:   finalAPI,
-		FS:    finalFS,
-		Clock: NewFixedClock(),
+		API:      finalAPI,
+		Provider: openrouter.NewAPIBridge(finalAPI),
+		FS:       finalFS,
+		Clock:    NewFixedClock(),
 		Getenv: func(key string) string {
 			if key == "OPENROUTER_API_KEY" {
 				return "sim-test-key"

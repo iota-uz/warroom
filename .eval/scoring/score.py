@@ -7,7 +7,7 @@ updates the JSON with `correct` field and aggregate accuracy.
 Usage: python .eval/scoring/score.py .eval/results/<run>.json
 
 Scoring rules:
-  - GSM8K: numeric match with 1e-6 tolerance
+  - MMLU-Pro: letter exact match (case-insensitive)
   - GPQA: letter exact match (case-insensitive)
   - MATH: sympy.simplify comparison with numeric/string fallback
 """
@@ -18,14 +18,9 @@ import sys
 from pathlib import Path
 
 
-def score_gsm8k(predicted: str, ground_truth: str) -> bool:
-    """Numeric match with tolerance."""
-    try:
-        pred = float(predicted.replace(",", ""))
-        gt = float(ground_truth.replace(",", ""))
-        return abs(pred - gt) < 1e-6
-    except (ValueError, TypeError):
-        return predicted.strip() == ground_truth.strip()
+def score_mmlu_pro(predicted: str, ground_truth: str) -> bool:
+    """Letter exact match (case-insensitive)."""
+    return predicted.strip().upper() == ground_truth.strip().upper()
 
 
 def score_gpqa(predicted: str, ground_truth: str) -> bool:
@@ -88,7 +83,7 @@ def clean_latex(s: str) -> str:
 
 
 SCORERS = {
-    "gsm8k": score_gsm8k,
+    "mmlu_pro": score_mmlu_pro,
     "gpqa": score_gpqa,
     "math": score_math,
 }

@@ -133,14 +133,23 @@ func CheckLivenessProperties(state ModelState, totalSteps int, maxSteps int, fau
 			fmt.Sprintf("liveness mode ended in %q: %v", state.Phase, state.Err))
 	}
 
-	// 4. If complete → all 6 rounds have expected speaker count
+	// 4. If complete → all 6 rounds have expected speaker count.
+	// In liveness mode, permanently crashed models are skipped, so check for a quorum.
 	if state.Phase == "complete" {
 		speakingOrderLengths := map[int]int{0: 6, 1: 6, 2: 6, 3: 6, 4: 2, 5: 6}
 		for r, expected := range speakingOrderLengths {
 			results := state.RoundResults[r]
-			check("all_speakers",
-				len(results) == expected,
-				fmt.Sprintf("round %d: expected %d results, got %d", r, expected, len(results)))
+			if faultCfg.Mode == FaultModeLiveness {
+				// Quorum: at least half (rounded up) of expected speakers.
+				minQuorum := (expected + 1) / 2
+				check("all_speakers",
+					len(results) >= minQuorum,
+					fmt.Sprintf("round %d: expected >= %d results (quorum), got %d", r, minQuorum, len(results)))
+			} else {
+				check("all_speakers",
+					len(results) == expected,
+					fmt.Sprintf("round %d: expected %d results, got %d", r, expected, len(results)))
+			}
 		}
 	}
 

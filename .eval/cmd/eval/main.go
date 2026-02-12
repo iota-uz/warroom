@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/iota-uz/warroom/internal/config"
-	"github.com/iota-uz/warroom/internal/engine"
 	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +32,7 @@ func main() {
 	rootCmd := &cobra.Command{
 		Use:   "eval",
 		Short: "Run War Room eval benchmarks",
-		Long:  "Benchmarks the debate harness against datasets with known answers (GSM8K, GPQA, MATH).",
+		Long:  "Benchmarks the debate harness against datasets with known answers (MMLU-Pro, GPQA, MATH).",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runEval(cmd.Context(), evalConfig{
 				Benchmark:   benchmark,
@@ -46,7 +46,7 @@ func main() {
 		},
 	}
 
-	rootCmd.Flags().StringVar(&benchmark, "benchmark", "gsm8k", "Benchmark to run: gsm8k, gpqa, math, or all")
+	rootCmd.Flags().StringVar(&benchmark, "benchmark", "mmlu_pro", "Benchmark to run: mmlu_pro, gpqa, math, or all")
 	rootCmd.Flags().IntVar(&parallelism, "parallelism", 1, "Number of parallel question executions")
 	rootCmd.Flags().StringVar(&cacheDir, "cache-dir", ".eval/cache", "API cache directory")
 	rootCmd.Flags().StringVar(&outputPath, "output", "", "Output JSON path (default: .eval/results/<benchmark>_<timestamp>.json)")
@@ -79,7 +79,7 @@ func runEval(ctx context.Context, cfg evalConfig) error {
 
 	benchmarks := []string{cfg.Benchmark}
 	if cfg.Benchmark == "all" {
-		benchmarks = []string{"gsm8k", "gpqa", "math"}
+		benchmarks = []string{"mmlu_pro", "gpqa", "math"}
 	}
 
 	for _, bench := range benchmarks {
@@ -115,10 +115,10 @@ func runBenchmark(ctx context.Context, benchmark string, cfg evalConfig) error {
 		return err
 	}
 
-	// Create runner with full debate format (cheap models applied above)
+	// Create runner with full debate pipeline (cheap models applied above)
 	runner := &Runner{
-		API:         api,
-		Format:      engine.DefaultFormat{},
+		Provider:    openrouter.NewAPIBridge(api),
+		PresetID:    preset.Strategy,
 		Benchmark:   benchmark,
 		Parallelism: cfg.Parallelism,
 		MaxCost:     cfg.MaxCost,
@@ -193,8 +193,8 @@ func setupAPI(cacheDir string) (openrouter.OpenRouterAPI, *openrouter.CachingAPI
 
 func datasetFilename(benchmark string) string {
 	switch benchmark {
-	case "gsm8k":
-		return "gsm8k_50.json"
+	case "mmlu_pro":
+		return "mmlu_pro_50.json"
 	case "gpqa":
 		return "gpqa_diamond_50.json"
 	case "math":
