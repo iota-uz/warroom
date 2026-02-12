@@ -1,20 +1,20 @@
   WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  6s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- · deepseek            │  Smoke test OK                                                         │ Tokens                
-   Epsilon             │  R0 RESEARCH                                                           │  In:  85              
- · kimi                │  ───────────────────────                                               │  Out: 52              
-   Zeta                │   gemini (Beta): ⠋ calling... (1/6)                                    │                       
- · gpt                 │                                                                        │ Cost                  
-   Alpha               │                                                                        │  Total: $0.0016       
- · opus                │                                                                        │                       
-   Delta $0.002        │                                                                        │ Rounds                
- ⠋ gemini              │                                                                        │  ▶ 0 RES              
-   Beta                │                                                                        │  · 1 PIT              
- · grok                │                                                                        │  · 2 CHA              
-   Gamma               │                                                                        │  · 3 CON              
-                       │                                                                        │  · 4 SYN              
-                       │                                                                        │  · 5 FIN              
+ ⠋ gemini              │  Key: ***                                                              │ Tokens                
+   Beta                │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  85              
+ · deepseek            │    summarizer                                                          │  Out: 52              
+   Epsilon             │  Moderator: google/gemini-3-flash-preview                              │                       
+ · kimi                │                                                                        │ Cost                  
+   Zeta                │                                                                        │  Total: $0.0016       
+ · gpt                 │                                                                        │                       
+   Alpha               │                                                                        │ Rounds                
+ · opus                │                                                                        │  ▶ 0 RESEARCH         
+   Delta $0.002        │                                                                        │  · 1 PITCH            
+ · grok                │                                                                        │  · 2 CHALLENGE        
+   Gamma               │                                                                        │  · 3 CONVERGENCE      
+                       │                                                                        │  · 4 SYNTHESIS        
+                       │                                                                        │  · 5 FINAL VOTE       
                        │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       

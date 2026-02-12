@@ -105,6 +105,43 @@ func All() []*Preset {
 	return out
 }
 
+// ─── DebateStructure interface ────────────────────────────────
+// Preset implements engine.DebateStructure so it can be used directly
+// as the Format's round-level configuration.
+
+// RoundCount returns the total number of rounds in this preset.
+func (p *Preset) RoundCount() int { return len(p.SpeakingOrderByRound) }
+
+// RoundName returns the display name for a round.
+func (p *Preset) RoundName(round int) string {
+	if n, ok := p.RoundNames[round]; ok {
+		return n
+	}
+	return "UNKNOWN"
+}
+
+// SpeakingOrder returns the ordered list of model keys for a round.
+func (p *Preset) SpeakingOrder(round int) []string {
+	if round >= 0 && round < len(p.SpeakingOrderByRound) {
+		return p.SpeakingOrderByRound[round]
+	}
+	return nil
+}
+
+// MaxTokens returns the max tokens for a model call in the given round.
+func (p *Preset) MaxTokens(round int) int {
+	if round == p.RoundCount()-1 {
+		return 4000 // final vote round
+	}
+	return 16000
+}
+
+// UseTools returns whether tools should be enabled for the given round.
+func (p *Preset) UseTools(round int) bool {
+	// Tools enabled for all rounds except the final vote.
+	return round >= 0 && round < p.RoundCount()-1
+}
+
 // ─── Preset helpers ──────────────────────────────────────────
 
 // GetPersonaBlock builds the persona block for a model from the preset.

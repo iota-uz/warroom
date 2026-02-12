@@ -31,6 +31,16 @@ var CheapModels = map[string]string{
 	"summarizer": "google/gemini-3-flash-preview",       // flash instead of sonnet
 }
 
+// CheapDisplayLabels maps model keys to short display labels for models that
+// differ in cheap mode. Keys not present here are unchanged (already cheap).
+var CheapDisplayLabels = map[string]string{
+	"gpt":        "gpt-5-nano",
+	"opus":       "haiku-4.5",
+	"gemini":     "flash",
+	"grok":       "grok-fast",
+	"summarizer": "flash",
+}
+
 // ApplyCheapMode replaces Models values with their cheap alternatives.
 func ApplyCheapMode() {
 	for k, v := range CheapModels {

@@ -99,21 +99,26 @@ func spinnerTickCmd() tea.Cmd {
 	})
 }
 
+// StreamPreviewMsg carries a streaming event from the model call to the TUI.
+type StreamPreviewMsg struct {
+	openrouter.StreamEvent
+}
+
 // ToolProgressMsg is sent when a tool call starts within a model's agentic loop.
 type ToolProgressMsg struct {
 	ModelKey string
 	ToolName string
 }
 
-// listenForProgress returns a Cmd that waits for the next ToolProgressMsg from a channel.
-// Returns nil when the channel is closed (API call finished).
-func listenForProgress(ch <-chan ToolProgressMsg) tea.Cmd {
+// listenForStream returns a Cmd that waits for the next StreamEvent from a channel.
+// Returns nil when the channel is closed.
+func listenForStream(ch <-chan openrouter.StreamEvent) tea.Cmd {
 	return func() tea.Msg {
-		msg, ok := <-ch
+		ev, ok := <-ch
 		if !ok {
 			return nil
 		}
-		return msg
+		return StreamPreviewMsg{ev}
 	}
 }
 
@@ -160,6 +165,22 @@ func DiscoveryStepCmd(api openrouter.OpenRouterAPI, messages []openrouter.Discov
 	}
 }
 
+// DiscoveryStepStreamingCmd makes one discovery API call with streaming and returns DiscoveryStepResult.
+// streamCh receives partial content events; the caller must NOT close it — this function closes it on completion.
+func DiscoveryStepStreamingCmd(messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int, streamCh chan openrouter.StreamEvent) tea.Cmd {
+	return func() tea.Msg {
+		defer close(streamCh)
+		content, toolCalls, pt, ct, err := openrouter.CallDiscoveryStepStreaming(messages, tools, maxTokens, streamCh)
+		return DiscoveryStepResult{
+			Content:   content,
+			ToolCalls: toolCalls,
+			Prompt:    pt,
+			Complete:  ct,
+			Err:       err,
+		}
+	}
+}
+
 // parseAskInput parses the raw JSON arguments from an ask_user tool call.
 func parseAskInput(argsJSON string) (AskInput, error) {
 	var input AskInput
@@ -180,6 +201,37 @@ func APICallCmd(api openrouter.OpenRouterAPI, modelKey string, messages []openro
 			Complete: ct,
 			Err:      err,
 		}
+	}
+}
+
+// CallWithToolsStreamingCmd runs OpenRouter with streaming and tools, sending preview events on streamCh.
+// streamCh is closed when the call completes.
+func CallWithToolsStreamingCmd(
+	api openrouter.OpenRouterAPI,
+	modelKey string,
+	messages []openrouter.Message,
+	maxTokens int,
+	roundN int,
+	exec *debate.Executor,
+	costDetail *debate.CostTracker,
+	roundResults map[int]map[string]string,
+	streamCh chan openrouter.StreamEvent,
+) tea.Cmd {
+	return func() tea.Msg {
+		defer close(streamCh)
+		exec.DebateHistory = roundResults
+		exec.RoundForRecord = roundN
+		var recordUsage func(int, string, int, int)
+		if costDetail != nil {
+			recordUsage = func(rn int, mk string, pt, ct int) { costDetail.Record(rn, mk, pt, ct) }
+		}
+		content, reasoning, err := openrouter.CallWithToolsStreaming(
+			api, modelKey, messages, maxTokens, roundN, exec, true, nil, recordUsage, streamCh,
+		)
+		if err != nil {
+			return APICallResult{ModelKey: modelKey, Err: err}
+		}
+		return APICallResult{ModelKey: modelKey, Content: content, Reasoning: reasoning}
 	}
 }
 
@@ -313,6 +365,28 @@ func AutoModCmd(api openrouter.OpenRouterAPI, round int, results map[string]stri
 			{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 		}
 		note, _, _, err := api.Call("moderator", msgs, 500)
+		if err != nil {
+			return AutoModDone{Round: round, Err: err}
+		}
+		return AutoModDone{Round: round, Note: strings.TrimSpace(note)}
+	}
+}
+
+// RunSummaryFromMessagesCmd runs the summarizer with pre-built messages (used when driving from engine).
+func RunSummaryFromMessagesCmd(api openrouter.OpenRouterAPI, round int, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		summary, _, _, err := api.Call("summarizer", messages, maxTokens)
+		if err != nil {
+			return RoundSummaryDone{Round: round, Err: err}
+		}
+		return RoundSummaryDone{Round: round, Summary: summary}
+	}
+}
+
+// RunAutoModFromMessagesCmd runs the auto-moderator with pre-built messages (used when driving from engine).
+func RunAutoModFromMessagesCmd(api openrouter.OpenRouterAPI, round int, messages []openrouter.Message, maxTokens int) tea.Cmd {
+	return func() tea.Msg {
+		note, _, _, err := api.Call("moderator", messages, maxTokens)
 		if err != nil {
 			return AutoModDone{Round: round, Err: err}
 		}

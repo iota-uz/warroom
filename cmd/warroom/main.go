@@ -134,7 +134,7 @@ func run(cmd *cobra.Command, args []string) error {
 		}
 
 		// Replace the model's API with the recording wrapper.
-		model.API = recorder
+		model.SetAPI(recorder)
 
 		p := tea.NewProgram(model, tea.WithAltScreen())
 		finalModel, err := p.Run()

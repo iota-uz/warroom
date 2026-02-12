@@ -6,10 +6,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/iota-uz/warroom/internal/debate"
-	"github.com/iota-uz/warroom/internal/openrouter"
-	"github.com/iota-uz/warroom/internal/preset"
-	"github.com/iota-uz/warroom/internal/session"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/iota-uz/warroom/internal/tui"
 	"github.com/stretchr/testify/assert"
@@ -20,51 +16,19 @@ import (
 // It writes a topic file to the simulated FS so the model bypasses
 // interactive text input (which can't be driven by the simulator).
 func newSimModel(env *sim.Env) sim.SimModel {
-	// Write topic file to MemFS for the model to load
 	topicPath := "/sim/topic.txt"
 	_ = env.FS.MkdirAll("/sim", 0755)
 	_ = env.FS.WriteFile(topicPath, []byte("Should we adopt microservices or keep a monolith?"), 0644)
 
-	cost := &openrouter.CostTracker{}
-	costDetail := debate.NewCostTracker()
-	kb := debate.NewKnowledgeBase()
-	anon := debate.NewAnonymizer()
-	if env.Rand != nil {
-		anon.Rand = env.Rand
-	}
-	exec := &debate.Executor{
-		Caller:      &simCaller{api: env.API},
-		KB:          kb,
-		CostTracker: costDetail,
-	}
-	m := tui.Model{
-		Phase:          "init",
-		RoundResults:   make(map[int]map[string]string),
-		RoundSummaries: make(map[int]string),
-		StatusLine:     "Starting...",
-		Cost:           cost,
-		CostDetail:     costDetail,
-		KB:             kb,
-		Anon:           anon,
-		Executor:       exec,
-		Env:            env,
-		API:            env.API,
-		SessionLoader:  session.DefaultLoader{FS: env.FS, Getenv: env.Getenv, Getwd: env.Getwd},
-		NoDiscovery:    false,
-		TopicFilePath:  topicPath,
-		ResumeSession:  "",
-		Preset:         preset.Get(preset.Strategy),
+	m := tui.NewModelWithEnv(tui.ModelOpts{
+		TopicFile: topicPath,
+		API:       env.API,
+	}, env)
+	// Optional: wire sim RNG into anonymizer for deterministic codenames
+	if env.Rand != nil && m.Anon != nil {
+		m.Anon.Rand = env.Rand
 	}
 	return &m
-}
-
-// simCaller adapts the OpenRouterAPI to the ChatCaller interface.
-type simCaller struct {
-	api openrouter.OpenRouterAPI
-}
-
-func (c *simCaller) Call(modelKey string, messages []openrouter.Message, maxTokens int) (string, int, int, error) {
-	return c.api.Call(modelKey, messages, maxTokens)
 }
 
 // --- Tests ---

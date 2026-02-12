@@ -1,20 +1,20 @@
-  WAR ROOM v6                                                                                                $0.0000  2s
+  WAR ROOM v6                                           Discovery                                            $0.0000  3s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  DISCOVERY                                                                                      │  STATS                
  Key: ***                                                                                       │ Tokens                
  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,                             │  In:  0               
    summarizer                                                                                   │  Out: 0               
  Moderator: google/gemini-3-flash-preview                                                       │                       
- Topic loaded from file: Should we adopt microservices or keep a                                │ Cost                  
-   monolith?                                                                                    │  Total: $0.0000       
+                                                                                                │ Cost                  
+                                                                                                │  Total: $0.0000       
                                                                                                 │                       
                                                                                                 │ Rounds                
-                                                                                                │  · 0 RES              
-                                                                                                │  · 1 PIT              
-                                                                                                │  · 2 CHA              
-                                                                                                │  · 3 CON              
-                                                                                                │  · 4 SYN              
-                                                                                                │  · 5 FIN              
+                                                                                                │  · 0 RESEARCH         
+                                                                                                │  · 1 PITCH            
+                                                                                                │  · 2 CHALLENGE        
+                                                                                                │  · 3 CONVERGENCE      
+                                                                                                │  · 4 SYNTHESIS        
+                                                                                                │  · 5 FINAL VOTE       
                                                                                                 │                       
                                                                                                 │                       
                                                                                                 │                       

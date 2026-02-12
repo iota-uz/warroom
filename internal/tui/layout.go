@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom/internal/config"
+	"github.com/iota-uz/warroom/internal/engine"
 )
 
 const (
@@ -144,7 +144,11 @@ func renderHeader(round int, roundName string, totalCost float64, elapsed time.D
 
 	center := ""
 	if roundName != "" {
-		center = headerStyle.Render(fmt.Sprintf("Round %d/6 %s", round+1, roundName))
+		if round < 0 {
+			center = headerStyle.Render(roundName)
+		} else {
+			center = headerStyle.Render(fmt.Sprintf("Round %d/6 %s", round+1, roundName))
+		}
 	}
 
 	elapsedStr := formatDuration(elapsed)
@@ -225,11 +229,11 @@ func modelStatusIndicator(status string, spinnerFrame int) string {
 }
 
 // roundStatusIndicator returns a styled indicator for a round's status.
-func roundStatusIndicator(roundIdx, currentRound int, phase string) string {
+func roundStatusIndicator(roundIdx, currentRound int, phase engine.Phase) string {
 	switch {
 	case roundIdx < currentRound:
 		return successStyle.Render("✓")
-	case roundIdx == currentRound && (phase == phaseRound || phase == phaseRoundSummary || phase == phaseRoundAutoMod):
+	case roundIdx == currentRound && (phase == engine.PhaseRound || phase == engine.PhaseRoundSummary || phase == engine.PhaseRoundAutoMod):
 		return lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("▶")
 	default:
 		return dimStyle.Render("·")
@@ -299,25 +303,11 @@ func wordWrap(s string, maxW int) []string {
 
 // modelColor returns the lipgloss color for a model key.
 func modelColor(modelKey string) lipgloss.Color {
-	if c, ok := config.ModelColors[modelKey]; ok {
+	if c := (engine.DefaultFormat{}).ModelColor(modelKey); c != "" {
 		return lipgloss.Color(c)
 	}
 	return lipgloss.Color(colorFg)
 }
 
-// roundLabel returns an abbreviated label (first 3 chars) of the round name from the preset.
-func roundLabel(round int, roundNames map[int]string) string {
-	if name, ok := roundNames[round]; ok && len(name) >= 3 {
-		return name[:3]
-	}
-	if name, ok := roundNames[round]; ok {
-		return name
-	}
-	return "???"
-}
 
-// debaterKeys returns the 6 debater model keys (excluding sonar, moderator, summarizer).
-// Source of truth: config.Models; keep this list in sync if debater models are added or removed.
-func debaterKeys() []string {
-	return []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
-}
+

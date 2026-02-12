@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -33,7 +34,7 @@ type AskInput struct {
 // AskAnswer is the user's answer to one question.
 type AskAnswer struct {
 	Selected []int   // Indices of selected options
-	Custom   *string // Non-nil if "Type something" was used
+	Custom   *string // Non-nil if custom text was entered
 }
 
 // AskOutput is the result of the AskModel component.
@@ -50,24 +51,29 @@ type AskUserDoneMsg struct {
 // ─── Per-question state ──────────────────────────────────────────────────────
 
 type questionState struct {
-	cursor      int              // highlighted option index (including "Type something")
-	selected    map[int]bool     // set of selected option indices
-	otherActive bool             // is "Type something" textinput open
-	otherInput  textinput.Model  // textinput for custom text
+	cursor        int             // highlighted option index (including "Other" row)
+	selected      map[int]bool    // set of selected predefined option indices
+	otherSelected bool            // explicit checkbox state for "Other" in multi-select
+	otherInput    textinput.Model // always-visible textinput for custom text
 }
 
 func (q *questionState) answered() bool {
 	if len(q.selected) > 0 {
 		return true
 	}
-	if q.otherActive {
-		return strings.TrimSpace(q.otherInput.Value()) != ""
+	if q.otherSelected || q.hasCustomText() {
+		return true
 	}
 	return false
 }
 
 func (q *questionState) hasCustomText() bool {
 	return strings.TrimSpace(q.otherInput.Value()) != ""
+}
+
+// isOnOther returns true if the cursor is on the "Other" row.
+func (q *questionState) isOnOther(optionCount int) bool {
+	return q.cursor == optionCount
 }
 
 // ─── AskModel ────────────────────────────────────────────────────────────────
@@ -84,15 +90,13 @@ type AskModel struct {
 // NewAskModel creates a new AskModel from the given input.
 func NewAskModel(input AskInput) AskModel {
 	states := make([]questionState, len(input.Questions))
-	for i, q := range input.Questions {
+	for i := range input.Questions {
 		ti := textinput.New()
 		ti.Placeholder = "Type your answer..."
-		ti.Width = 80
-		// "Type something" option is appended at index len(q.Options)
-		_ = q
+		ti.Width = 60
 		states[i] = questionState{
-			cursor:   0,
-			selected: make(map[int]bool),
+			cursor:     0,
+			selected:   make(map[int]bool),
 			otherInput: ti,
 		}
 	}
@@ -143,9 +147,14 @@ func (m AskModel) allAnswered() bool {
 	return true
 }
 
-// optionCount returns the number of options including "Type something".
+// optionCount returns the number of predefined options (not including "Other").
 func (m AskModel) optionCount(qi int) int {
-	return len(m.input.Questions[qi].Options) + 1 // +1 for "Type something"
+	return len(m.input.Questions[qi].Options)
+}
+
+// totalOptionCount returns predefined options + 1 for the "Other" row.
+func (m AskModel) totalOptionCount(qi int) int {
+	return len(m.input.Questions[qi].Options) + 1
 }
 
 // ─── Update ──────────────────────────────────────────────────────────────────
@@ -157,12 +166,15 @@ func (m AskModel) Update(msg tea.Msg) (AskModel, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
-		// If a textinput is active, handle it specially
-		if !m.isSubmitTab() {
-			qs := &m.states[m.activeTab]
-			if qs.otherActive {
-				return m.updateTextInput(msg)
-			}
+		if m.isSubmitTab() {
+			return m.updateSubmitTab(msg)
+		}
+		qs := &m.states[m.activeTab]
+		onOther := qs.isOnOther(m.optionCount(m.activeTab))
+
+		// When cursor is on "Other" row, text input gets focus for printable keys.
+		if onOther && qs.otherInput.Focused() {
+			return m.updateOtherInput(msg)
 		}
 
 		switch msg.String() {
@@ -172,36 +184,34 @@ func (m AskModel) Update(msg tea.Msg) (AskModel, tea.Cmd) {
 			return m, func() tea.Msg { return AskUserDoneMsg{Output: m.output} }
 
 		case "up", "k":
-			if !m.isSubmitTab() {
-				qs := &m.states[m.activeTab]
-				if qs.cursor > 0 {
-					qs.cursor--
-				}
+			if qs.cursor > 0 {
+				qs.cursor--
+				qs.otherInput.Blur()
 			}
 
 		case "down", "j":
-			if !m.isSubmitTab() {
-				qs := &m.states[m.activeTab]
-				max := m.optionCount(m.activeTab) - 1
-				if qs.cursor < max {
-					qs.cursor++
-				}
+			max := m.totalOptionCount(m.activeTab) - 1
+			if qs.cursor < max {
+				qs.cursor++
+			}
+			// Auto-focus text input when landing on "Other" row.
+			if qs.isOnOther(m.optionCount(m.activeTab)) {
+				return m, qs.otherInput.Focus()
 			}
 
 		case "tab", "right", "l":
 			if m.activeTab < m.totalTabs()-1 {
+				qs.otherInput.Blur()
 				m.activeTab++
 			}
 
 		case "shift+tab", "left", "h":
 			if m.activeTab > 0 {
+				qs.otherInput.Blur()
 				m.activeTab--
 			}
 
 		case "enter", " ":
-			if m.isSubmitTab() {
-				return m.handleSubmit()
-			}
 			return m.handleSelect()
 		}
 	}
@@ -209,66 +219,109 @@ func (m AskModel) Update(msg tea.Msg) (AskModel, tea.Cmd) {
 	return m, nil
 }
 
-// updateTextInput handles keys when the custom text input is active.
-func (m AskModel) updateTextInput(msg tea.KeyMsg) (AskModel, tea.Cmd) {
+// updateOtherInput handles keys when the cursor is on "Other" and text input is focused.
+func (m AskModel) updateOtherInput(msg tea.KeyMsg) (AskModel, tea.Cmd) {
 	qs := &m.states[m.activeTab]
+	q := m.input.Questions[m.activeTab]
 
 	switch msg.String() {
 	case "esc":
-		// Exit text input mode, don't cancel the whole component
-		qs.otherActive = false
+		// Blur text input, stay on Other row.
 		qs.otherInput.Blur()
 		return m, nil
+
+	case "up", "k":
+		// Move cursor away from Other.
+		qs.otherInput.Blur()
+		if qs.cursor > 0 {
+			qs.cursor--
+		}
+		return m, nil
+
 	case "enter":
-		// Confirm custom text
+		if q.MultiSelect {
+			// In multi-select, Enter on Other toggles the checkbox.
+			qs.otherSelected = !qs.otherSelected
+			return m, nil
+		}
+		// Single-select: confirm and advance if there's text.
 		val := strings.TrimSpace(qs.otherInput.Value())
 		if val != "" {
-			// Clear other selections — custom text replaces them
-			qs.selected = make(map[int]bool)
-			qs.otherActive = false
+			qs.selected = make(map[int]bool) // clear predefined
 			qs.otherInput.Blur()
-			// Auto-advance to next tab
 			if m.activeTab < m.totalTabs()-1 {
 				m.activeTab++
 			}
 		}
 		return m, nil
+
+	case " ":
+		if q.MultiSelect {
+			// Space toggles the "Other" checkbox in multi-select.
+			qs.otherSelected = !qs.otherSelected
+			return m, nil
+		}
+		// In single-select, space is a regular character for text input.
+		fallthrough
+
 	default:
 		var cmd tea.Cmd
 		qs.otherInput, cmd = qs.otherInput.Update(msg)
+		// Auto-select/deselect "Other" based on text content.
+		hasText := strings.TrimSpace(qs.otherInput.Value()) != ""
+		if q.MultiSelect {
+			qs.otherSelected = hasText
+		} else if hasText {
+			// Single-select: typing auto-selects "Other", clears predefined.
+			qs.selected = make(map[int]bool)
+		}
 		return m, cmd
 	}
 }
 
-// handleSelect handles enter/space on an option.
+// updateSubmitTab handles keys on the submit tab.
+func (m AskModel) updateSubmitTab(msg tea.KeyMsg) (AskModel, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.done = true
+		m.output = AskOutput{Cancelled: true}
+		return m, func() tea.Msg { return AskUserDoneMsg{Output: m.output} }
+	case "enter", " ":
+		return m.handleSubmit()
+	case "shift+tab", "left", "h":
+		if m.activeTab > 0 {
+			m.activeTab--
+		}
+	}
+	return m, nil
+}
+
+// handleSelect handles enter/space on a predefined option.
 func (m AskModel) handleSelect() (AskModel, tea.Cmd) {
 	qi := m.activeTab
 	qs := &m.states[qi]
 	q := m.input.Questions[qi]
 	cursor := qs.cursor
-	otherIdx := len(q.Options) // index of "Type something"
+	otherIdx := len(q.Options)
 
 	if cursor == otherIdx {
-		// Activate text input
-		qs.otherActive = true
-		qs.selected = make(map[int]bool) // clear selections
+		// On "Other" row: focus text input.
+		if q.MultiSelect {
+			qs.otherSelected = !qs.otherSelected
+		}
 		return m, qs.otherInput.Focus()
 	}
 
-	// Clear custom text if selecting a predefined option
-	qs.otherInput.SetValue("")
-
+	// Predefined option selected.
 	if q.MultiSelect {
-		// Toggle selection
 		if qs.selected[cursor] {
 			delete(qs.selected, cursor)
 		} else {
 			qs.selected[cursor] = true
 		}
 	} else {
-		// Single-select: replace
+		// Single-select: replace and auto-advance.
 		qs.selected = map[int]bool{cursor: true}
-		// Auto-advance to next tab
 		if m.activeTab < m.totalTabs()-1 {
 			m.activeTab++
 		}
@@ -279,13 +332,13 @@ func (m AskModel) handleSelect() (AskModel, tea.Cmd) {
 
 // handleSubmit handles the submit action from the submit tab.
 func (m AskModel) handleSubmit() (AskModel, tea.Cmd) {
-	// Build answers
 	answers := make([]AskAnswer, len(m.input.Questions))
 	for i, qs := range m.states {
 		var selected []int
 		for idx := range qs.selected {
 			selected = append(selected, idx)
 		}
+		sort.Ints(selected)
 		var custom *string
 		if qs.hasCustomText() {
 			val := strings.TrimSpace(qs.otherInput.Value())
@@ -325,6 +378,8 @@ var (
 			Foreground(lipgloss.Color("11"))
 	askDividerStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("8"))
+	askOtherInputStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color("252"))
 )
 
 func (m AskModel) View() string {
@@ -354,12 +409,12 @@ func (m AskModel) View() string {
 func (m AskModel) renderTabBar() string {
 	var tabs []string
 
-	tabs = append(tabs, askDescStyle.Render("←"))
+	tabs = append(tabs, askDescStyle.Render("\u2190"))
 
 	for i, q := range m.input.Questions {
-		prefix := "□"
+		prefix := "\u25a1"
 		if m.states[i].answered() {
-			prefix = "✔"
+			prefix = "\u2714"
 		}
 		label := prefix + " " + q.Header
 		if i == m.activeTab {
@@ -370,14 +425,14 @@ func (m AskModel) renderTabBar() string {
 	}
 
 	// Submit tab
-	submitLabel := "✔ Submit"
+	submitLabel := "\u2714 Submit"
 	if m.isSubmitTab() {
 		tabs = append(tabs, askActiveTabStyle.Render(submitLabel))
 	} else {
 		tabs = append(tabs, askTabStyle.Render(submitLabel))
 	}
 
-	tabs = append(tabs, askDescStyle.Render("→"))
+	tabs = append(tabs, askDescStyle.Render("\u2192"))
 
 	return "  " + strings.Join(tabs, " ")
 }
@@ -393,11 +448,11 @@ func (m AskModel) renderQuestion(qi int) string {
 	b.WriteString(askQuestionStyle.Render(q.Question))
 	b.WriteString("\n\n")
 
-	// Options
+	// Predefined options
 	for i, opt := range q.Options {
 		cursor := "  "
 		if qs.cursor == i {
-			cursor = askCursorStyle.Render("❯ ")
+			cursor = askCursorStyle.Render("\u276f ")
 		}
 
 		num := fmt.Sprintf("%d. ", i+1)
@@ -420,31 +475,43 @@ func (m AskModel) renderQuestion(qi int) string {
 		b.WriteString(fmt.Sprintf("       %s\n", askDescStyle.Render(opt.Description)))
 	}
 
-	// "Type something" option
+	// "Other" row — always visible with inline text input
 	otherIdx := len(q.Options)
 	otherNum := fmt.Sprintf("%d. ", otherIdx+1)
 	otherCursor := "  "
-	if qs.cursor == otherIdx {
-		otherCursor = askCursorStyle.Render("❯ ")
+	onOther := qs.cursor == otherIdx
+	if onOther {
+		otherCursor = askCursorStyle.Render("\u276f ")
 	}
 
-	if qs.otherActive {
-		b.WriteString(fmt.Sprintf("  %s%sType something\n", otherCursor, otherNum))
-		b.WriteString("       ")
-		b.WriteString(qs.otherInput.View())
-		b.WriteString("\n")
-	} else {
-		label := "Type something."
-		if qs.hasCustomText() {
-			label = askSelectedStyle.Render("Type something: " + strings.TrimSpace(qs.otherInput.Value()))
+	if q.MultiSelect {
+		check := "[ ]"
+		if qs.otherSelected {
+			check = askSelectedStyle.Render("[x]")
 		}
-		b.WriteString(fmt.Sprintf("  %s%s%s\n", otherCursor, otherNum, label))
+		b.WriteString(fmt.Sprintf("  %s%s%s Other: ", otherCursor, otherNum, check))
+	} else {
+		otherLabel := "Other: "
+		if !onOther && !qs.hasCustomText() {
+			otherLabel = askDescStyle.Render("Other: ")
+		}
+		b.WriteString(fmt.Sprintf("  %s%s%s", otherCursor, otherNum, otherLabel))
 	}
+
+	// Always show the text input inline
+	if onOther && qs.otherInput.Focused() {
+		b.WriteString(qs.otherInput.View())
+	} else if qs.hasCustomText() {
+		b.WriteString(askOtherInputStyle.Render(strings.TrimSpace(qs.otherInput.Value())))
+	} else {
+		b.WriteString(askDescStyle.Render("Type your answer..."))
+	}
+	b.WriteString("\n")
 
 	// Multi-select: show submit hint
-	if q.MultiSelect && len(qs.selected) > 0 {
+	if q.MultiSelect && (len(qs.selected) > 0 || qs.otherSelected) {
 		b.WriteString("\n")
-		b.WriteString(askDescStyle.Render("  Press → or tab to continue"))
+		b.WriteString(askDescStyle.Render("  Press \u2192 or tab to continue"))
 		b.WriteString("\n")
 	}
 
@@ -461,7 +528,7 @@ func (m AskModel) renderSubmitTab() string {
 
 	if !m.allAnswered() {
 		b.WriteString("  ")
-		b.WriteString(askWarningStyle.Render("⚠ You have not answered all questions"))
+		b.WriteString(askWarningStyle.Render("\u26a0 You have not answered all questions"))
 		b.WriteString("\n\n")
 	}
 
@@ -470,16 +537,26 @@ func (m AskModel) renderSubmitTab() string {
 		qs := m.states[i]
 		b.WriteString("  ")
 		b.WriteString(askDescStyle.Render(q.Header + ": "))
-		if qs.hasCustomText() {
-			b.WriteString(strings.TrimSpace(qs.otherInput.Value()))
-		} else if len(qs.selected) > 0 {
-			var labels []string
-			for idx := range qs.selected {
-				if idx < len(q.Options) {
-					labels = append(labels, q.Options[idx].Label)
-				}
+
+		var parts []string
+		// Predefined selections (sorted for deterministic display)
+		var selectedIdxs []int
+		for idx := range qs.selected {
+			selectedIdxs = append(selectedIdxs, idx)
+		}
+		sort.Ints(selectedIdxs)
+		for _, idx := range selectedIdxs {
+			if idx < len(q.Options) {
+				parts = append(parts, q.Options[idx].Label)
 			}
-			b.WriteString(strings.Join(labels, ", "))
+		}
+		// Custom text (in multi-select, both can coexist)
+		if qs.hasCustomText() {
+			parts = append(parts, strings.TrimSpace(qs.otherInput.Value()))
+		}
+
+		if len(parts) > 0 {
+			b.WriteString(strings.Join(parts, ", "))
 		} else {
 			b.WriteString(askWarningStyle.Render("(not answered)"))
 		}
@@ -492,7 +569,7 @@ func (m AskModel) renderSubmitTab() string {
 	b.WriteString("\n\n")
 
 	// Submit / Cancel options
-	b.WriteString(fmt.Sprintf("  %s1. Submit answers\n", askCursorStyle.Render("❯ ")))
+	b.WriteString(fmt.Sprintf("  %s1. Submit answers\n", askCursorStyle.Render("\u276f ")))
 	b.WriteString("    2. Cancel\n")
 
 	return b.String()
@@ -508,19 +585,20 @@ func FormatAnswers(input AskInput, output AskOutput) string {
 			continue
 		}
 		ans := output.Answers[i]
-		var ansText string
-		if ans.Custom != nil && *ans.Custom != "" {
-			ansText = *ans.Custom
-		} else if len(ans.Selected) > 0 {
-			var labels []string
-			for _, idx := range ans.Selected {
-				if idx < len(q.Options) {
-					labels = append(labels, q.Options[idx].Label)
-				}
+		var answerParts []string
+		// Predefined selections
+		for _, idx := range ans.Selected {
+			if idx < len(q.Options) {
+				answerParts = append(answerParts, q.Options[idx].Label)
 			}
-			ansText = strings.Join(labels, ", ")
-		} else {
-			ansText = "(no answer)"
+		}
+		// Custom text (can coexist with selections in multi-select)
+		if ans.Custom != nil && *ans.Custom != "" {
+			answerParts = append(answerParts, *ans.Custom)
+		}
+		ansText := "(no answer)"
+		if len(answerParts) > 0 {
+			ansText = strings.Join(answerParts, ", ")
 		}
 		parts = append(parts, fmt.Sprintf("%s: %s", q.Header, ansText))
 	}

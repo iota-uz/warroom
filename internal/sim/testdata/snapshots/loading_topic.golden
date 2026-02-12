@@ -1,20 +1,20 @@
-  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0000  1s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0000  2s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- · deepseek            │  Key: ***                                                              │ Tokens                
-   deepseek            │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  0               
- · kimi                │    summarizer                                                          │  Out: 0               
-   kimi                │  Moderator: google/gemini-3-flash-preview                              │                       
- · gpt                 │                                                                        │ Cost                  
-   gpt                 │                                                                        │  Total: $0.0000       
- · opus                │                                                                        │                       
-   opus                │                                                                        │ Rounds                
- · gemini              │                                                                        │  · 0 RES              
-   gemini              │                                                                        │  · 1 PIT              
- · grok                │                                                                        │  · 2 CHA              
-   grok                │                                                                        │  · 3 CON              
-                       │                                                                        │  · 4 SYN              
-                       │                                                                        │  · 5 FIN              
+ · gemini              │  Key: ***                                                              │ Tokens                
+   gemini              │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  0               
+ · deepseek            │    summarizer                                                          │  Out: 0               
+   deepseek            │  Moderator: google/gemini-3-flash-preview                              │                       
+ · kimi                │                                                                        │ Cost                  
+   kimi                │                                                                        │  Total: $0.0000       
+ · gpt                 │                                                                        │                       
+   gpt                 │                                                                        │ Rounds                
+ · opus                │                                                                        │  · 0 RESEARCH         
+   opus                │                                                                        │  · 1 PITCH            
+ · grok                │                                                                        │  · 2 CHALLENGE        
+   grok                │                                                                        │  · 3 CONVERGENCE      
+                       │                                                                        │  · 4 SYNTHESIS        
+                       │                                                                        │  · 5 FINAL VOTE       
                        │                                                                        │                       
                        │                                                                        │                       
                        │                                                                        │                       
