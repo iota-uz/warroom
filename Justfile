@@ -96,11 +96,11 @@ eval-nocache *args='--benchmark warroom':
 
 # Score eval results (e.g., just score .eval/results/warroom_20260101_120000.json)
 score path:
-  uv run --with-requirements .eval/scoring/requirements.txt python .eval/scoring/score.py {{ path }}
+  uv run --with-requirements .eval/requirements.txt python .eval/scoring/score.py {{ path }}
 
 # Curate the warroom eval dataset (run once, commit output)
 eval-curate:
-  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_warroom.py
+  uv run --with-requirements .eval/requirements.txt python .eval/scripts/curate_warroom.py
 
 # Remove build artifacts
 clean:
