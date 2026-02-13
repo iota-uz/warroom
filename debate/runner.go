@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"sync"
 )
 
 // RunConfig holds all dependencies and configuration for a debate run.
@@ -248,12 +249,17 @@ func dispatchSync(ctx context.Context, action Action, runner *Runner, config Run
 		return PersistResult{} // dummy result
 
 	case BatchAction:
-		// Execute batch actions sequentially in sync mode.
-		var lastResult Result = PersistResult{}
-		for _, sub := range a.Actions {
-			lastResult = dispatchSync(ctx, sub, runner, config)
+		results := make([]Result, len(a.Actions))
+		var wg sync.WaitGroup
+		for i, sub := range a.Actions {
+			wg.Add(1)
+			go func(idx int, act Action) {
+				defer wg.Done()
+				results[idx] = dispatchSync(ctx, act, runner, config)
+			}(i, sub)
 		}
-		return lastResult
+		wg.Wait()
+		return BatchResult{Results: results}
 
 	default:
 		return PersistResult{Err: fmt.Errorf("unknown action type: %T", action)}

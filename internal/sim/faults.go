@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"os"
+	"sync"
 
 	"github.com/iota-uz/warroom/internal/openrouter"
 	openai "github.com/sashabaranov/go-openai"
@@ -95,6 +96,21 @@ type FaultyAPI struct {
 	Inner openrouter.OpenRouterAPI
 	Cfg   FaultConfig
 	Rng   *rand.Rand
+	mu    sync.Mutex // protects Rng (not goroutine-safe)
+}
+
+func (f *FaultyAPI) randFloat64() float64 {
+	f.mu.Lock()
+	v := f.Rng.Float64()
+	f.mu.Unlock()
+	return v
+}
+
+func (f *FaultyAPI) randIntn(n int) int {
+	f.mu.Lock()
+	v := f.Rng.Intn(n)
+	f.mu.Unlock()
+	return v
 }
 
 func (f *FaultyAPI) isCore(modelKey string) bool {
@@ -130,14 +146,14 @@ func (f *FaultyAPI) Call(modelKey string, messages []openrouter.Message, maxToke
 	if f.isCore(modelKey) {
 		return f.Inner.Call(modelKey, messages, maxTokens)
 	}
-	if f.Rng.Float64() < f.Cfg.APIErrorRate {
+	if f.randFloat64() < f.Cfg.APIErrorRate {
 		return "", 0, 0, fmt.Errorf("simulated API error for %s", modelKey)
 	}
 	content, pt, ct, err := f.Inner.Call(modelKey, messages, maxTokens)
 	if err != nil {
 		return content, pt, ct, err
 	}
-	if f.Rng.Float64() < f.Cfg.APIEmptyRate {
+	if f.randFloat64() < f.Cfg.APIEmptyRate {
 		return "", pt, ct, nil
 	}
 	return content, pt, ct, nil
@@ -147,19 +163,19 @@ func (f *FaultyAPI) CallDiscoveryStep(messages []openrouter.DiscoveryMessage, to
 	if f.isCore("opus") {
 		return f.Inner.CallDiscoveryStep(messages, tools, maxTokens)
 	}
-	if f.Rng.Float64() < f.Cfg.APIErrorRate {
+	if f.randFloat64() < f.Cfg.APIErrorRate {
 		return "", nil, 0, 0, fmt.Errorf("simulated discovery API error")
 	}
 	content, toolCalls, pt, ct, err := f.Inner.CallDiscoveryStep(messages, tools, maxTokens)
 	if err != nil {
 		return content, toolCalls, pt, ct, err
 	}
-	if f.Rng.Float64() < f.Cfg.APIEmptyRate {
+	if f.randFloat64() < f.Cfg.APIEmptyRate {
 		return "", nil, pt, ct, nil
 	}
 	// Maybe corrupt a tool call's arguments
-	if len(toolCalls) > 0 && f.Rng.Float64() < f.Cfg.MalformedToolRate {
-		idx := f.Rng.Intn(len(toolCalls))
+	if len(toolCalls) > 0 && f.randFloat64() < f.Cfg.MalformedToolRate {
+		idx := f.randIntn(len(toolCalls))
 		toolCalls[idx].Function.Arguments = "{invalid json"
 	}
 	return content, toolCalls, pt, ct, nil
@@ -172,14 +188,14 @@ func (f *FaultyAPI) CallWithTools(modelKey string, messages []openrouter.Message
 	if f.isCore(modelKey) {
 		return f.Inner.CallWithTools(modelKey, messages, maxTokens, roundN, exec, useTools, costTracker, recordUsage)
 	}
-	if f.Rng.Float64() < f.Cfg.APIErrorRate {
+	if f.randFloat64() < f.Cfg.APIErrorRate {
 		return "", "", fmt.Errorf("simulated tool API error for %s", modelKey)
 	}
 	content, reasoning, err := f.Inner.CallWithTools(modelKey, messages, maxTokens, roundN, exec, useTools, costTracker, recordUsage)
 	if err != nil {
 		return content, reasoning, err
 	}
-	if f.Rng.Float64() < f.Cfg.APIEmptyRate {
+	if f.randFloat64() < f.Cfg.APIEmptyRate {
 		return "", reasoning, nil
 	}
 	return content, reasoning, nil
@@ -192,15 +208,23 @@ type FaultyFS struct {
 	Inner FS
 	Cfg   FaultConfig
 	Rng   *rand.Rand
+	mu    sync.Mutex // protects Rng (not goroutine-safe)
 }
 
 func (f *FaultyFS) isLiveness() bool { return f.Cfg.Mode == FaultModeLiveness }
+
+func (f *FaultyFS) randFloat64() float64 {
+	f.mu.Lock()
+	v := f.Rng.Float64()
+	f.mu.Unlock()
+	return v
+}
 
 func (f *FaultyFS) ReadFile(path string) ([]byte, error) {
 	if f.isLiveness() {
 		return f.Inner.ReadFile(path)
 	}
-	if f.Rng.Float64() < f.Cfg.FSReadErrorRate {
+	if f.randFloat64() < f.Cfg.FSReadErrorRate {
 		return nil, fmt.Errorf("simulated read error for %s", path)
 	}
 	return f.Inner.ReadFile(path)
@@ -210,7 +234,7 @@ func (f *FaultyFS) WriteFile(path string, data []byte, perm os.FileMode) error {
 	if f.isLiveness() {
 		return f.Inner.WriteFile(path, data, perm)
 	}
-	if f.Rng.Float64() < f.Cfg.FSWriteErrorRate {
+	if f.randFloat64() < f.Cfg.FSWriteErrorRate {
 		return fmt.Errorf("simulated write error for %s", path)
 	}
 	return f.Inner.WriteFile(path, data, perm)
@@ -220,7 +244,7 @@ func (f *FaultyFS) AppendFile(path string, data []byte, perm os.FileMode) error 
 	if f.isLiveness() {
 		return f.Inner.AppendFile(path, data, perm)
 	}
-	if f.Rng.Float64() < f.Cfg.FSWriteErrorRate {
+	if f.randFloat64() < f.Cfg.FSWriteErrorRate {
 		return fmt.Errorf("simulated append error for %s", path)
 	}
 	return f.Inner.AppendFile(path, data, perm)
@@ -230,7 +254,7 @@ func (f *FaultyFS) MkdirAll(path string, perm os.FileMode) error {
 	if f.isLiveness() {
 		return f.Inner.MkdirAll(path, perm)
 	}
-	if f.Rng.Float64() < f.Cfg.FSWriteErrorRate {
+	if f.randFloat64() < f.Cfg.FSWriteErrorRate {
 		return fmt.Errorf("simulated mkdir error for %s", path)
 	}
 	return f.Inner.MkdirAll(path, perm)

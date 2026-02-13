@@ -197,3 +197,11 @@ type SessionResult struct {
 }
 
 func (SessionResult) debateResult() {}
+
+// BatchResult is the result of a BatchAction.
+// Results are in the same order as BatchAction.Actions.
+type BatchResult struct {
+	Results []Result
+}
+
+func (BatchResult) debateResult() {}

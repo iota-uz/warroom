@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -304,15 +305,19 @@ func (m *Model) toCmd(action debate.Action) tea.Cmd {
 	case debate.BatchAction:
 		cfg := m.Runner.Config()
 		state := m.Runner.State()
-		return func() tea.Msg {
-			var lastResult debate.Result = debate.PersistResult{}
-			for _, sub := range a.Actions {
-				if pa, ok := sub.(debate.PersistAction); ok {
-					lastResult = debate.ExecutePersist(pa, cfg.Session, state, cfg.Agents)
-				}
+		return m.batchWithSpinner(func() tea.Msg {
+			results := make([]debate.Result, len(a.Actions))
+			var wg sync.WaitGroup
+			for i, sub := range a.Actions {
+				wg.Add(1)
+				go func(idx int, act debate.Action) {
+					defer wg.Done()
+					results[idx] = dispatchTUIAction(act, cfg, state)
+				}(i, sub)
 			}
-			return ActionResultMsg{Result: lastResult}
-		}
+			wg.Wait()
+			return ActionResultMsg{Result: debate.BatchResult{Results: results}}
+		})
 	case debate.ErrorAction:
 		return nil
 	default:
@@ -608,6 +613,34 @@ func (m *Model) batchWithSpinner(cmd tea.Cmd) tea.Cmd {
 		return tea.Batch(spinnerTickCmd(), cmd)
 	}
 	return cmd
+}
+
+// dispatchTUIAction synchronously executes a single action in the TUI context.
+// Used by the parallel BatchAction handler.
+func dispatchTUIAction(action debate.Action, cfg debate.RunConfig, state *debate.State) debate.Result {
+	switch a := action.(type) {
+	case debate.CallLLMAction:
+		if cfg.Provider == nil {
+			return debate.LLMResult{Err: fmt.Errorf("no provider configured")}
+		}
+		cr, err := cfg.Provider.Call(context.Background(), a.ModelID, a.Messages, a.MaxTokens)
+		return debate.LLMResult{
+			Content:          cr.Content,
+			Reasoning:        cr.Reasoning,
+			PromptTokens:     cr.PromptTokens,
+			CompletionTokens: cr.CompletionTokens,
+			Err:              err,
+		}
+	case debate.CallLLMWithToolsAction:
+		if cfg.Provider == nil {
+			return debate.LLMWithToolsResult{Err: fmt.Errorf("no provider configured")}
+		}
+		return debate.ExecuteToolLoop(context.Background(), cfg.Provider, a, cfg.Tools, state)
+	case debate.PersistAction:
+		return debate.ExecutePersist(a, cfg.Session, state, cfg.Agents)
+	default:
+		return debate.PersistResult{Err: fmt.Errorf("unsupported batch sub-action: %T", action)}
+	}
 }
 
 // GetState returns the current observable state for simulation property checking.

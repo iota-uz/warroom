@@ -98,6 +98,11 @@ func BuildPipeline(opts PipelineOpts) debate.Pipeline {
 			schemas = opts.ToolSchemas
 		}
 
+		// Rounds 1 (Pitch) and the last round (Vote) have same-round
+		// dependencies: later models see earlier models' outputs.
+		// All other rounds only use prior-round data and can run in parallel.
+		parallel := round != 1 && round != roundCount-1
+
 		p.Append(debate.StepDef{
 			StepName: "round-" + roundName,
 			New: func() debate.Step {
@@ -111,6 +116,7 @@ func BuildPipeline(opts PipelineOpts) debate.Pipeline {
 					Prompter:    prompter,
 					Agents:      agents,
 					ToolSchemas: schemas,
+					Parallel:    parallel,
 				})
 			},
 			Skip: func(s *debate.State) bool {
