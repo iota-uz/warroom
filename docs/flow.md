@@ -1,340 +1,345 @@
-# Flow: TUI, session run, data flow
+# How it works
 
-Phase state machine, what happens in a run, and how data moves. Phase names match `internal/tui/model.go`.
-
----
-
-## TUI phase state machine
-
-```mermaid
-stateDiagram-v2
-    [*] --> init
-
-    init --> api_key_setup : no API key
-    init --> resume_loading : --resume set
-    init --> loading_topic : --topic-file set
-    init --> topic_input : else
-
-    api_key_setup --> init : key stored
-    resume_loading --> smoke_test : SessionLoadedMsg OK
-    resume_loading --> error : SessionLoadedMsg err
-    loading_topic --> smoke_test : topic loaded
-    loading_topic --> error : load failed
-    topic_input --> discovery : submit, !no-discovery
-    topic_input --> smoke_test : submit, no-discovery
-
-    discovery --> ask_user : tool ask_user
-    discovery --> smoke_test : Opus calls update_topic or cap
-    ask_user --> discovery : UserInput
-
-    smoke_test --> round : SmokeTestResult OK
-    smoke_test --> error : SmokeTestResult err
-
-    round --> round_summary : all 6 spoke
-    round_summary --> round_automod : RoundSummaryDone
-    round_automod --> round : AutoModDone (next round)
-    round_automod --> complete : AutoModDone (round 5 done)
-
-    error --> [*]
-    complete --> [*]
-```
-
-### Init paths (ASCII)
-
-```
-                    ┌───────┐
-                    │ init  │
-                    └───┬───┘
-                        │
-        ┌───────────────┼───────────────┬─────────────────┐
-        ▼               ▼               ▼                 ▼
-  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-  │ no API key  │ │ --resume    │ │ --topic-file │ │ default     │
-  └──────┬──────┘ └──────┬──────┘ └──────┬──────┘ └──────┬──────┘
-         ▼               ▼               ▼               ▼
-  api_key_setup   resume_loading   loading_topic   topic_input
-         │               │               │               │
-         └───────────────┴───────┬───────┴───────────────┘
-                                 ▼
-                          smoke_test
-```
-
-### Round loop (one round)
-
-```mermaid
-flowchart LR
-    subgraph Round["phaseRound"]
-        R1[runCurrentModelCmd]
-        R2[APICallResult / CallWithTools]
-        R3[next model or next phase]
-        R1 --> R2 --> R3
-    end
-
-    R3 -->|"6 models done"| Summary[phaseRoundSummary]
-    R3 -->|"more models"| R1
-    Summary --> AutoMod[phaseRoundAutoMod]
-    AutoMod -->|"round < 5"| R1
-    AutoMod -->|"round == 5"| Complete[phaseComplete]
-```
-
-### Phase → UI / Cmd (table)
-
-| Phase | User sees / Cmd |
-|-------|------------------|
-| `init` | Log line "Starting..."; then `startPhase()` runs |
-| `api_key_setup` | Text input for OpenRouter key |
-| `topic_input` | Text input "Enter your mission or topic..." |
-| `loading_topic` | "Loading topic from file..." |
-| `resume_loading` | "Loading session to resume..." |
-| `discovery` | "Opus thinking..." / "Opus finalizing brief..." (calls update_topic to lock) |
-| `ask_user` | AskModel (questions from discovery) |
-| `smoke_test` | One API call "Reply with exactly: OK" |
-| `round` | "Model X speaking..." (round 0..5) |
-| `round_summary` | Sonnet summarizing round |
-| `round_automod` | Gemini Flash automod note |
-| `complete` | "Debate complete" + verdict |
-| `error` | Err message |
-
-### Message → phase transition (key messages)
-
-```
-initMsg              → startPhase() → one of: topic_input, resume_loading, loading_topic, api_key_setup
-UserInput            → (ask_user)   → discovery
-DiscoveryStepResult  → discovery or finishDiscovery → smoke_test
-SmokeTestResult      → round or error
-APICallResult        → next model or round_summary
-RoundSummaryDone     → round_automod
-AutoModDone          → round (next) or complete
-SessionLoadedMsg     → smoke_test or error
-```
+This doc walks through exactly what happens when you run War Room — every LLM call, every piece of data that flows between components, and why.
 
 ---
 
-## Session run: timeline and rounds
-
-### Timeline (ASCII)
+## The big picture
 
 ```
- 0. START
-     │
-     ▼
- ┌──────────────────────────────────────────────────────────────────┐
- │  1. BRIEFING (discovery)                                          │
- │     Opus interviews you; locks the brief by calling update_topic  │
- │     (or --topic-file / --no-discovery). Session dir then created  │
- └──────────────────────────────────────────────────────────────────┘
-     │
-     ▼
- ┌──────────────────────────────────────────────────────────────────┐
- │  2. SMOKE TEST                                                    │
- │     One API call to verify models reachable                       │
- └──────────────────────────────────────────────────────────────────┘
-     │
-     ▼
- ┌──────────────────────────────────────────────────────────────────┐
- │  3. ROUNDS 0 → 5                                                  │
- │     Each round: 6 models speak in fixed order; then summary+automod│
- └──────────────────────────────────────────────────────────────────┘
-     │
-     ▼
- ┌──────────────────────────────────────────────────────────────────┐
- │  4. VERDICT                                                       │
- │     Confidence-weighted vote tally → VERDICT.md                   │
- └──────────────────────────────────────────────────────────────────┘
-     │
-     ▼
-  END (phaseComplete)
+YOU ──→ Opus interviews you ──→ 6 models debate for 6 rounds ──→ VERDICT
+         (discovery)              (research → vote)               (saved to disk)
 ```
 
-### Rounds at a glance
+Every LLM interaction goes through OpenRouter. Models never talk to each other directly — the system passes anonymized outputs between them. A model sees "Proposal Alpha" and "Proposal Beta", never "GPT said" or "Opus said".
 
-```mermaid
-flowchart LR
-    R0[R0 RESEARCH]
-    R1[R1 PITCH]
-    R2[R2 CHALLENGE]
-    R3[R3 CONVERGENCE]
-    R4[R4 SYNTHESIS]
-    R5[R5 VOTE]
+---
 
-    R0 --> R1 --> R2 --> R3 --> R4 --> R5 --> V[VERDICT]
-```
+## Phase 1: Discovery (Opus interviews you)
 
-| Round | Name        | What happens |
-|-------|-------------|--------------|
-| 0     | RESEARCH    | Each model researches its angle (tools: search, calculate, recall) |
-| 1     | PITCH       | Each model proposes full strategy (800+ words, EV calcs) |
-| 2     | CHALLENGE   | Models attack each other's proposals with evidence |
-| 3     | CONVERGENCE | Merge winning ideas, drop dead proposals |
-| 4     | SYNTHESIS   | GPT + Opus write consolidated plan |
-| 5     | FINAL VOTE  | All 6 vote YES/NO with confidence 0–100 |
+**Goal:** Turn a vague topic into a precise debate brief.
 
-### Speaker order (per round)
+**What happens:**
 
-Order is fixed per round (see `config.SpeakingOrderByRound`). One turn = one model.
+1. You type a topic: *"Should we build or buy our auth system?"*
+2. Opus gets a system prompt saying "you are a senior briefing officer" plus your topic
+3. Opus can use two tools:
+   - **`ask_user`** — shows you questions in the TUI (multiple choice or free text)
+   - **`update_topic`** — edits the debate brief (find-and-replace or full overwrite)
+4. This loops up to 5 turns. Opus asks questions, you answer, Opus refines the brief.
+5. Discovery ends when: Opus stops calling tools, or the turn cap is hit.
+
+**The data flow:**
 
 ```
-R0:  gemini → deepseek → kimi → gpt → opus → grok
-R1:  kimi   → gpt      → opus → gemini → grok → deepseek
-R2:  deepseek → grok   → gemini → kimi → opus → gpt
-...  (etc.)
+You type topic
+    │
+    ▼
+┌─────────────────────────────────────────────┐
+│  Opus (via OpenRouter)                      │
+│                                             │
+│  System: "You are a briefing officer..."    │
+│  User: "Topic: Should we build or buy..."   │
+│                                             │
+│  ──→ calls ask_user(questions)              │
+│  ←── your answers                           │
+│  ──→ calls update_topic(new brief text)     │
+│  ──→ calls ask_user(follow-up questions)    │
+│  ←── your answers                           │
+│  ──→ calls update_topic(refined brief)      │
+│  ... (up to 5 turns)                        │
+│  ──→ returns with no tool calls (done)      │
+└─────────────────────────────────────────────┘
+    │
+    ▼
+Final brief locked. Session directory created.
+Saved: topic.txt, discovery.md, discovery.json
 ```
 
-### Models and personas
+**Skip it:** Use `--topic-file brief.md` to load a pre-written brief, or `--no-discovery` to use your topic string as-is.
 
-| Short    | Persona           | Research angle           |
-|----------|-------------------|--------------------------|
-| deepseek | Devil's Advocate  | Costs & tradeoffs        |
-| kimi     | The Operator      | Operational requirements |
-| gpt      | The Strategist    | Implementation paths     |
-| opus     | The Risk Analyst  | Risks & failure modes    |
-| gemini   | The Researcher    | Landscape & precedents   |
-| grok     | The Provocateur   | Contrarian angles        |
+---
 
-Supporting: **Sonar Pro** (search broker), **Gemini Flash** (automod), **Sonnet 4.5** (round summarizer).
+## Phase 2: Smoke test
 
-### Session directory layout
+One quick API call to verify models are reachable. Opus is asked to reply with exactly "OK". If it fails, the debate stops with an error.
+
+---
+
+## Phase 3: The debate (6 rounds)
+
+This is the core of War Room. Six models argue through six structured rounds. Each round has a different purpose and different rules.
+
+### How a single round works
 
 ```
-sessions/20260208_214722/
-├── topic.txt
-├── discovery.md
-├── discovery.json
-├── anonymization_map.json
-├── round_0_research.txt      (per-model outputs)
-├── round_0_summary.md
-├── round_0.md                (combined)
-├── round_1_*.md, ...
-├── VERDICT.md
-├── cost_report.md
-├── knowledge_base.json
-└── debug/
-    └── *.jsonl
+For each model in this round's speaking order:
+    1. Build system prompt  (persona + topic + round instructions)
+    2. Build user prompt    (prior rounds' outputs, anonymized)
+    3. Call model via OpenRouter
+    4. If model returns tool calls → execute tools → feed results back → repeat (max 3 loops)
+    5. Store model's final response
+    6. Save to session directory
+
+After all models speak:
+    7. Sonnet 4.5 summarizes the round
+    8. Gemini Flash writes a moderator note
+    9. Move to next round
 ```
 
-```mermaid
-flowchart TB
-    subgraph Session["sessions/TIMESTAMP/"]
-        A[topic.txt]
-        B[discovery.*]
-        C[anonymization_map.json]
-        D[round_*]
-        E[VERDICT.md]
-        F[cost_report.md]
-        G[knowledge_base.json]
-        H[debug/*.jsonl]
-    end
+### What each model sees (prompt structure)
+
+Every model gets:
+
+- **System prompt:** Their persona ("You are the Devil's Advocate...") + the debate topic + round-specific instructions + tool usage guidelines
+- **User prompt:** Outputs from prior rounds (anonymized as "Proposal Alpha", "Proposal Beta", etc.)
+
+Models **never** see:
+- Which model wrote which proposal (anonymization)
+- The round summary or automod notes (those are for your eyes only)
+- Each other's identities
+
+### Round-by-round breakdown
+
+#### Round 0: Research (parallel)
+
+All six models called **at the same time** — no dependencies.
+
+Each model researches a different angle:
+
+```
+Gemini  → "Research LANDSCAPE & PRECEDENTS"
+DeepSeek → "Research COSTS & TRADEOFFS"
+Kimi    → "Research OPERATIONAL REQUIREMENTS"
+GPT     → "Research IMPLEMENTATION PATHS"
+Opus    → "Research RISKS & FAILURE MODES"
+Grok    → "Research CONTRARIAN ANGLES"
+```
+
+**Tools available:** `warroom_search` (web search via Sonar), `calculate` (math), `warroom_recall` (search prior debate content). Models with native search (GPT, Opus, Grok) don't get `warroom_search`.
+
+**Output:** Each model produces a research dossier. These become the foundation for Round 1.
+
+#### Round 1: Pitch (sequential)
+
+Models called **one at a time** — each later model sees the earlier models' pitches.
+
+```
+Kimi speaks first    → sees: own R0 research + topic
+GPT speaks second    → sees: own R0 research + Kimi's pitch (as "Proposal Alpha")
+Opus speaks third    → sees: own R0 research + Kimi's + GPT's pitches
+... and so on
+```
+
+Each model proposes a full strategy: 800+ words, expected value calculations, implementation steps. Tools still available.
+
+**Why sequential?** So later speakers can react to and build on (or counter) earlier pitches.
+
+#### Round 2: Challenge (parallel)
+
+All six called **at the same time**. Each sees all R1 pitches (anonymized).
+
+The prompt says: *"Attack the weakest proposals. Cite specific numbers. If a proposal has a fatal flaw, prove it."*
+
+Tools still available for fact-checking claims.
+
+#### Round 3: Convergence (parallel)
+
+All six called at the same time. Each sees R2 challenges.
+
+The prompt says: *"Merge winning ideas. Drop dead proposals. If two proposals converge, combine them."*
+
+#### Round 4: Synthesis (parallel, 2 models only)
+
+Only **GPT and Opus** participate. They each write a consolidated plan incorporating the best ideas from all previous rounds.
+
+They see: R1 pitches + R2 challenges + R3 convergence outputs.
+
+#### Round 5: Vote (sequential, no tools)
+
+All six called **one at a time**. Each sees the R4 synthesis.
+
+**No tools** — just a structured JSON response:
+
+```json
+{
+  "vote": "YES or NO",
+  "confidence": 0-100,
+  "reasoning": "why",
+  "top_concern": "biggest risk",
+  "roi_range": "e.g. -50% to +200%",
+  "message_to_operator": "what you should know"
+}
+```
+
+**Why sequential?** Later voters see earlier votes, which creates social pressure toward honest signaling (if you disagree, you have to explain why everyone else is wrong).
+
+### Speaking order
+
+Each round has a different speaking order so no model is always first or last:
+
+```
+R0 (Research):    Gemini → DeepSeek → Kimi → GPT → Opus → Grok
+R1 (Pitch):       Kimi → GPT → Opus → Gemini → Grok → DeepSeek
+R2 (Challenge):   DeepSeek → Grok → Gemini → Kimi → Opus → GPT
+R3 (Convergence): Opus → GPT → Grok → Kimi → Gemini → DeepSeek
+R4 (Synthesis):   GPT → Opus  (only 2 models)
+R5 (Vote):        Gemini → Grok → Kimi → GPT → Opus → DeepSeek
 ```
 
 ---
 
-## Data flow
+## Between rounds: Summary + AutoMod
 
-### Startup (CLI → TUI)
+After every round, two things happen before the next round starts.
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant CLI as cmd/warroom
-    participant Tea as Bubble Tea
-    participant Model as TUI Model
+### Summary (Sonnet 4.5)
 
-    User->>CLI: warroom [--topic-file|--no-discovery|--resume]
-    CLI->>CLI: Parse flags
-    CLI->>Model: NewModel(opts)
-    CLI->>Tea: NewProgram(model)
-    Tea->>Model: Init() → initMsg
-    Model->>Model: startPhase()
-    Model->>Tea: Cmd (e.g. Focus / LoadResumeCmd)
-    Tea->>Model: Update(msg)
-    Note over Model: phase = topic_input or resume_loading or ...
-```
-
-### One API round (TUI → OpenRouter → back)
-
-```mermaid
-sequenceDiagram
-    participant Model as TUI Model
-    participant Msg as msg.go Cmds
-    participant API as OpenRouterAPI
-    participant OR as openrouter.ai
-    participant Session as session Dir
-
-    Model->>Msg: APICallCmd(api, modelKey, messages, maxTok)
-    Tea->>Msg: run Cmd
-    Msg->>API: Call(modelKey, messages, maxTok)
-    API->>OR: HTTPS POST /chat/completions
-    OR-->>API: content, tokens
-    API-->>Msg: content, promptTok, completeTok
-    Msg-->>Model: APICallResult
-    Model->>Model: Update(APICallResult)
-    Model->>Session: WriteRound(...) when round done
-```
-
-### Discovery (multi-turn with tools)
-
-The brief is **not** a separate summarization step: Opus locks it by calling the **update_topic** tool (tool payload becomes the debate brief).
-
-```mermaid
-sequenceDiagram
-    participant Model
-    participant Msg as DiscoveryStepCmd
-    participant API as OpenRouterAPI
-    participant OR as openrouter.ai
-
-    loop until Opus calls update_topic or turn cap
-        Model->>Msg: DiscoveryStepCmd(api, messages, tools)
-        Msg->>API: CallDiscoveryStep(messages, tools)
-        API->>OR: POST with tools
-        OR-->>API: content + tool_calls
-        API-->>Model: DiscoveryStepResult
-        alt tool: ask_user
-            Model->>Model: phase = ask_user, show AskModel
-            Model->>Msg: UserInput → back to discovery
-        else tool: update_topic
-            Model->>Model: set Topic from tool payload, finishDiscovery
-        else no tools (final answer)
-            Model->>Model: finishDiscovery
-        end
-    end
-```
-
-### End-to-end (ASCII)
+Sonnet reads all model outputs from the round and writes a **threaded summary** — organized by argument topic, not by model:
 
 ```
-  YOU
-   │
-   │  warroom
-   ▼
-┌────────────┐     opts      ┌────────────┐     initMsg      ┌────────────┐
-│ Cobra CLI  │──────────────▶│ NewModel   │◀─────────────────│ tea.Program│
-└────────────┘               └─────┬──────┘                   └────────────┘
-                                  │
-                    ┌─────────────┼─────────────┐
-                    ▼             ▼             ▼
-             ┌──────────┐  ┌──────────┐  ┌──────────┐
-             │ config   │  │ session  │  │ openrouter│
-             │ (read)   │  │ (Dir)    │  │ (API)    │
-             └──────────┘  └────┬─────┘  └────┬─────┘
-                                │             │
-                                │    ┌────────┴────────┐
-                                │    ▼                 ▼
-                                │  Call()      CallWithTools()
-                                │    │                 │
-                                │    └────────┬────────┘
-                                │             ▼
-                                │     openrouter.ai
-                                │             │
-                                ▼             ▼
-                         sessions/TIMESTAMP/
-                         (topic, rounds, VERDICT, cost, kb, debug)
+THREAD: Build vs. Buy
+  Supporters: Alpha, Gamma — custom auth gives more control
+  Opponents: Beta, Delta — maintenance cost too high
+  Evidence: Alpha cited Okta breach stats, Beta cited TCO study
+  Status: alive, merging toward "build core, buy edge cases"
+
+ROUND STATUS:
+  Strongest: hybrid approach (Alpha+Beta convergence)
+  Dead: pure SaaS (destroyed by Delta's security analysis)
+  Unresolved: team capacity for custom build
 ```
 
-### Key types (who holds what)
+This summary is saved for you to read. It is **not** sent to the debating models — they work from raw outputs only.
 
-| Holder   | Data |
-|----------|------|
-| **Model** | Phase, Topic, CurrentRound, CurrentModelIx, RoundResults, RoundSummaries, DiscoveryMessages, SessionDir |
-| **Session.Dir** | Path; writes topic.txt, discovery.*, round_*, VERDICT.md, cost_report, knowledge_base.json |
-| **OpenRouterAPI** | No state; Call / CallDiscoveryStep / CallWithTools take args and return results |
-| **Executor** | KB, CostTracker, DebateHistory; executes warroom_search, calculate, warroom_recall |
+### AutoMod (Gemini Flash)
+
+Gemini Flash reads the round outputs and writes a short moderator note:
+
+```
+[AUTO-MODERATOR]: Epsilon's proposal was ignored by all challengers.
+Round 3 should force engagement with their supply-chain argument.
+```
+
+Like the summary, this is saved for your review but **not** injected into the next round's prompts.
+
+---
+
+## Phase 4: Verdict
+
+After Round 5, the system:
+
+1. Collects all votes (YES/NO + confidence 0-100)
+2. Writes `VERDICT.md` with the R4 synthesis + all votes
+3. Writes `cost_report.md` with token usage per round per model
+4. Writes `knowledge_base.json` with all web search results
+
+The verdict file contains raw votes — you read and decide. There's no automated "winner" calculation.
+
+---
+
+## Tool system
+
+During rounds 0-4, models can call tools. Here's what's available:
+
+### warroom_search
+
+**What:** Web search via Perplexity Sonar Pro.
+**When:** Rounds 0-4 only. Not available to models with native search (GPT, Opus, Grok — they use their own built-in search).
+**How:** Model calls `warroom_search(query, context)` → Sonar searches the web → results cached in KnowledgeBase → returned to model.
+**Caching:** Duplicate queries (normalized: lowercased, whitespace-collapsed) return cached results instead of making another API call.
+
+### calculate
+
+**What:** Evaluates math expressions.
+**When:** Rounds 0-4.
+**How:** Model calls `calculate("1000000 * 0.05 * 12")` → result returned.
+**Why:** For EV calculations, ROI projections, compound growth — forces models to show their math.
+
+### warroom_recall
+
+**What:** Search over prior debate rounds.
+**When:** Rounds 0-4.
+**How:** Model calls `warroom_recall(query)` → returns matching excerpts from earlier rounds.
+**Why:** So models can reference specific earlier arguments without the full history in their context.
+
+### Tool call loop
+
+When a model returns tool calls:
+
+```
+LLM response (with tool calls)
+    │
+    ├── execute warroom_search → cache result → return to LLM
+    ├── execute calculate → return result to LLM
+    └── execute warroom_recall → return excerpts to LLM
+    │
+    ▼
+LLM gets tool results, generates new response
+(repeat up to 3 iterations, max 3 tool calls per response)
+```
+
+---
+
+## Anonymization
+
+Models are assigned random codenames at the start of each session:
+
+```
+Session 1: GPT = "Alpha", Opus = "Beta", Gemini = "Gamma", ...
+Session 2: GPT = "Delta", Opus = "Alpha", Gemini = "Epsilon", ...
+```
+
+When Round 2 models see Round 1 outputs, they see:
+
+```
+=== Proposal Alpha ===
+We should build a hybrid auth system...
+
+=== Proposal Beta ===
+The SaaS approach is clearly superior...
+```
+
+Never "GPT said..." or "Opus argued...". This prevents models from having biases toward or against specific other models.
+
+---
+
+## Resume
+
+If a session is interrupted (`ctrl+c`, crash, network error), you can resume:
+
+```
+warroom --resume sessions/20260208_214722/
+```
+
+The system loads the saved state (topic, completed rounds, summaries, anonymization map) and picks up from where it stopped.
+
+---
+
+## Pipeline architecture (for contributors)
+
+Under the hood, the debate runs as a linear pipeline of steps:
+
+```
+LoadSession (if resuming)
+    → LoadTopic (if --topic-file)
+    → Discovery (if not skipped)
+    → SmokeTest
+    → Setup (create session dir, assign codenames)
+    → Round 0 → Summary → AutoMod
+    → Round 1 → Summary → AutoMod
+    → Round 2 → Summary → AutoMod
+    → Round 3 → Summary → AutoMod
+    → Round 4 → Summary → AutoMod
+    → Round 5 (no summary/automod — goes straight to verdict)
+    → Verdict
+```
+
+Each step is a state machine that emits Actions (like "call this LLM" or "write this file") and handles Results. The TUI's `Runner` executes actions and routes results back to the current step.
+
+Key abstractions:
+- **`Pipeline`** — ordered list of steps
+- **`Runner`** — executes the pipeline, bridges steps ↔ TUI
+- **`Provider`** — LLM API interface (OpenRouter in prod, mock in tests)
+- **`PromptBuilder`** — assembles system/user prompts from state
+- **`State`** — all debate state (topic, round results, summaries, costs, KB, anonymizer)

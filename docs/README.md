@@ -1,212 +1,79 @@
-# War Room — Documentation
+# War Room
 
-- **[Flow](flow.md)** — TUI phases, session run, and data flow.
-- **[Development](development.md)** — Building from source, Justfile recipes, releasing.
+War Room is a CLI that runs a structured debate between six frontier LLMs. You give it a topic. Six AI models research it, argue about it, challenge each other, merge the best ideas, and vote on a final recommendation. Everything is saved to a session directory.
 
----
-
-## At a glance
+## What happens when you run it
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│  YOU                                                                     │
-│  warroom [--topic-file | --no-discovery | --resume]                   │
-└─────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│  TUI (Bubble Tea)  init → topic → discovery → smoke                      │
-│  Model + phases    → round 0..5 → summary/automod → complete              │
-└─────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌──────────────────┐      ┌──────────────────┐      ┌────────────────────┐
-│  OpenRouter API  │─────▶│  debate (tools,   │─────▶│  session (files in  │
-│  (6 models +     │      │  KB, anonymizer) │      │  sessions/TIMESTAMP)│
-│  Sonar, etc.)    │      └──────────────────┘      └────────────────────┘
-└──────────────────┘
+warroom
 ```
 
----
+1. **You type a topic** — "Should we migrate our monolith to microservices?"
+2. **Opus interviews you** — asks clarifying questions, builds a detailed brief
+3. **Six models debate for six rounds** — research, pitch, challenge, converge, synthesize, vote
+4. **You get a verdict** — every model's vote with confidence scores, plus the full debate transcript
 
-## Architecture
+The whole thing takes 5-15 minutes depending on topic complexity. Output lands in `sessions/YYYYMMDD_HHMMSS/`.
 
-### Component overview
+## The six debaters
 
-```mermaid
-flowchart TB
-    subgraph CLI["cmd/warroom"]
-        Main[main.go]
-        Cobra[Cobra flags]
-        Main --> Cobra
-    end
+| Model     | Role              | What they focus on                |
+|-----------|-------------------|-----------------------------------|
+| Gemini    | The Researcher    | Evidence, data, historical context |
+| DeepSeek  | Devil's Advocate  | Costs, tradeoffs, stress-testing  |
+| Kimi      | The Operator      | Ops reality, pipelines, failure modes |
+| GPT       | The Strategist    | Execution plans, critical path    |
+| Opus      | The Risk Analyst  | Tail risks, failure cascades      |
+| Grok      | The Provocateur   | Contrarian angles, asymmetric bets |
 
-    subgraph TUI["internal/tui"]
-        Model[Model + phases]
-        Msg[tea.Cmd / messages]
-        View[View]
-        Model --> Msg
-        Model --> View
-    end
+Plus three supporting models:
+- **Sonar Pro** — web search broker (models that lack native search use this)
+- **Sonnet 4.5** — summarizes each round
+- **Gemini Flash** — auto-moderator between rounds
 
-    subgraph External["External"]
-        OpenRouterAPI[OpenRouter API]
-    end
-
-    subgraph Internal["internal/"]
-        Config[config]
-        OpenRouter[openrouter]
-        Prompts[prompts]
-        Debate[debate]
-        Session[session]
-    end
-
-    CLI --> TUI
-    TUI --> Config
-    TUI --> OpenRouter
-    TUI --> Session
-    OpenRouter --> OpenRouterAPI
-    OpenRouter --> Debate
-    Debate --> OpenRouter
-    TUI --> Prompts
-```
-
-**In one line:** CLI starts the TUI → TUI drives OpenRouter + debate + session; debate uses OpenRouter for tools (e.g. Sonar).
-
-### Package map (ASCII)
+## The six rounds
 
 ```
-                    ┌─────────────┐
-                    │ cmd/warroom │
-                    │  (Cobra)    │
-                    └──────┬──────┘
-                           │
-                           ▼
-    ┌──────────────────────────────────────────────────────────────┐
-    │                     internal/tui                              │
-    │  Model, phases, Cmds, View, msg types                         │
-    └──┬─────────────┬─────────────┬─────────────┬──────────────────┘
-       │             │             │             │
-       ▼             ▼             ▼             ▼
-┌──────────┐  ┌────────────┐  ┌──────────┐  ┌────────────┐
-│ config   │  │ openrouter │  │ prompts  │  │ session    │
-│ models,  │  │ API, Call, │  │ personas │  │ Dir,       │
-│ pricing  │  │ discovery  │  │ rounds   │  │ LoadState  │
-└──────────┘  └─────┬──────┘  └──────────┘  └────────────┘
-                    │
-                    │  tools (search, etc.)
-                    ▼
-             ┌────────────┐
-             │ debate     │
-             │ Executor,  │
-             │ KB, Anon   │
-             └────────────┘
+RESEARCH → PITCH → CHALLENGE → CONVERGENCE → SYNTHESIS → VOTE
 ```
 
-### API boundary (OpenRouter)
+| Round | Name         | What happens                                             |
+|-------|--------------|----------------------------------------------------------|
+| 0     | Research     | Each model investigates its assigned angle               |
+| 1     | Pitch        | Each proposes a full strategy (800+ words, with numbers) |
+| 2     | Challenge    | Models attack each other's proposals with evidence       |
+| 3     | Convergence  | Merge winning ideas, drop dead proposals                 |
+| 4     | Synthesis    | GPT + Opus write one consolidated plan                   |
+| 5     | Vote         | All six vote YES/NO with confidence 0-100                |
 
-```mermaid
-flowchart LR
-    subgraph TUI
-        Model[Model]
-    end
+## CLI flags
 
-    subgraph OpenRouterPackage["internal/openrouter"]
-        Interface[OpenRouterAPI]
-        Live[LiveAPI]
-        Call[Call]
-        Discovery[CallDiscoveryStep]
-        Tools[CallWithTools]
-        Live --> Call
-        Live --> Discovery
-        Live --> Tools
-    end
-
-    subgraph Real["Production"]
-        HTTP[HTTPS → openrouter.ai]
-    end
-
-    Model -->|"uses"| Interface
-    Interface --> Live
-    Call --> HTTP
-    Discovery --> HTTP
-    Tools --> HTTP
+```
+warroom                          # interactive — type topic, Opus interviews you
+warroom --topic-file brief.md    # skip typing — load topic from file
+warroom --no-discovery           # skip Opus interview — use topic as-is
+warroom --resume sessions/...    # resume an interrupted session
+warroom --cheap-mode             # use cheaper models (for testing)
 ```
 
-- **TUI** depends only on the **OpenRouterAPI** interface (injected into Model).
-- **LiveAPI** implements it with real HTTP; tests use **MockOpenRouterAPI**.
+## What you get
 
-### Debate subsystem
+After a run, your session directory contains:
 
-```mermaid
-flowchart TB
-    subgraph TUI
-        Exec[Executor ref]
-    end
-
-    subgraph Debate["internal/debate"]
-        Executor[Executor]
-        KB[KnowledgeBase]
-        Anon[Anonymizer]
-        Cost[CostTracker]
-        Tools[warroom_search\ncalculate\nwarroom_recall]
-        Executor --> KB
-        Executor --> Anon
-        Executor --> Cost
-        Executor --> Tools
-    end
-
-    subgraph OpenRouter
-        Sonar[Sonar Pro]
-        Caller[ChatCaller]
-    end
-
-    TUI --> Executor
-    Tools -->|"search"| Caller
-    Caller --> Sonar
+```
+sessions/20260208_214722/
+  topic.txt                 ← the final debate brief
+  discovery.md              ← Opus interview transcript
+  round_0_research.txt      ← each model's research output
+  round_0_summary.md        ← threaded summary of round 0
+  round_1_pitch.txt         ← ... and so on for all 6 rounds
+  VERDICT.md                ← final votes + synthesized plan
+  cost_report.md            ← token usage and cost breakdown
+  knowledge_base.json       ← all web search results (cached)
+  debug/*.jsonl             ← raw API request/response logs
 ```
 
-- **Executor** is created in TUI and passed into **CallWithTools**.
-- **warroom_search** uses **ChatCaller** (Sonar) and **KnowledgeBase** (cache).
-- **Anonymizer** supplies codenames (Alpha–Zeta) for round content.
+## Docs
 
-### Session output (files)
-
-```mermaid
-flowchart LR
-    subgraph SessionDir["sessions/YYYYMMDD_HHMMSS/"]
-        topic[topic.txt]
-        discovery[discovery.md\n.discovery.json]
-        anon[anonymization_map.json]
-        rounds[round_0_*.txt\nround_*_summary.md\nround_*.md]
-        verdict[VERDICT.md]
-        cost[cost_report.md]
-        kb[knowledge_base.json]
-        debug[debug/*.jsonl]
-    end
-
-    TUI --> topic
-    TUI --> discovery
-    TUI --> anon
-    TUI --> rounds
-    TUI --> verdict
-    TUI --> cost
-    TUI --> kb
-    OpenRouter --> debug
-```
-
-All session writes go through **session.Dir** (or equivalent) from the TUI layer.
-
----
-
-## Quick reference
-
-| Concept | Where it lives |
-|--------|----------------|
-| Model IDs, pricing, round names | `internal/config/` |
-| Prompts (personas, rounds, discovery) | `internal/prompts/` |
-| OpenRouter client + API interface | `internal/openrouter/` |
-| Tools (search, calculate, recall), executor, KB | `internal/debate/` |
-| Session I/O, resume, Dir writes | `internal/session/` |
-| TUI phases, Model, Cmds, messages | `internal/tui/` |
-| Entrypoint, Cobra flags | `cmd/warroom/` |
+- **[How it works](flow.md)** — the full flow of data and LLM interactions
+- **[Development](development.md)** — building, testing, and releasing
