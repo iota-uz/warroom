@@ -19,7 +19,6 @@ import (
 type Runner struct {
 	Provider    debate.Provider
 	PresetID    preset.PresetID
-	Benchmark   string
 	Parallelism int
 	MaxCost     float64
 
@@ -74,7 +73,7 @@ func (r *Runner) RunAll(ctx context.Context, questions []DatasetQuestion) []Ques
 func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
 	start := time.Now()
 
-	topic := formatTopic(q, r.Benchmark)
+	topic := formatTopic(q)
 
 	p := preset.Get(r.PresetID)
 	if p == nil {
@@ -107,10 +106,17 @@ func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
 	})
 	duration := time.Since(start).Seconds()
 
+	qType := "open_ended"
+	if q.IsMultipleChoice() {
+		qType = "multiple_choice"
+	}
+
 	qr := QuestionResult{
 		ID:               q.ID,
 		Question:         q.Question,
 		GroundTruth:      q.GroundTruth,
+		Source:           q.Source,
+		Type:             qType,
 		DurationSecs:     duration,
 		Cost:             result.TotalCost,
 		PromptTokens:     result.PromptTokens,
@@ -124,14 +130,14 @@ func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
 		return qr
 	}
 
-	qr.PredictedAnswer = ExtractAnswer(q.Question, result.RoundResults, r.Benchmark)
+	qr.PredictedAnswer = ExtractAnswer(q, result.RoundResults)
 	return qr
 }
 
 // formatTopic converts a dataset question into a debate topic string.
-func formatTopic(q DatasetQuestion, benchmark string) string {
-	switch benchmark {
-	case "gpqa", "mmlu_pro":
+// Routing is by question type (multiple-choice vs open-ended), not benchmark name.
+func formatTopic(q DatasetQuestion) string {
+	if q.IsMultipleChoice() {
 		topic := q.Question + "\n\nChoices:\n"
 		letters := make([]string, 0, len(q.Choices))
 		for letter := range q.Choices {
@@ -145,9 +151,6 @@ func formatTopic(q DatasetQuestion, benchmark string) string {
 		topic += fmt.Sprintf("\nProvide your final answer as a single letter (A, B, ..., or %s).", last)
 		topic += "\nFINAL_ANSWER: <letter>"
 		return topic
-	case "math":
-		return q.Question + "\n\nProvide your final answer.\nFINAL_ANSWER: <answer>"
-	default:
-		return q.Question + "\n\nFINAL_ANSWER: <answer>"
 	}
+	return q.Question + "\n\nProvide your final answer.\nFINAL_ANSWER: <answer>"
 }

@@ -10,8 +10,15 @@ import (
 type DatasetQuestion struct {
 	ID          int               `json:"id"`
 	Question    string            `json:"question"`
-	Choices     map[string]string `json:"choices,omitempty"` // for GPQA multiple-choice
+	Choices     map[string]string `json:"choices,omitempty"`
 	GroundTruth string            `json:"ground_truth"`
+	Source      string            `json:"source,omitempty"`
+	Category    string            `json:"category,omitempty"`
+}
+
+// IsMultipleChoice returns true if the question has answer choices.
+func (q DatasetQuestion) IsMultipleChoice() bool {
+	return len(q.Choices) > 0
 }
 
 // LoadDataset reads a JSON dataset file and returns the questions.

@@ -54,7 +54,18 @@ func TestBuildAnalysisText_Empty(t *testing.T) {
 }
 
 func TestExtractAnswer_EmptyRoundResults(t *testing.T) {
-	got := ExtractAnswer("What is 5*25?", nil, "math")
+	q := DatasetQuestion{Question: "What is 5*25?", GroundTruth: "125"}
+	got := ExtractAnswer(q, nil)
+	assert.Empty(t, got)
+}
+
+func TestExtractAnswer_EmptyRoundResults_MC(t *testing.T) {
+	q := DatasetQuestion{
+		Question:    "Which is correct?",
+		Choices:     map[string]string{"A": "foo", "B": "bar"},
+		GroundTruth: "A",
+	}
+	got := ExtractAnswer(q, nil)
 	assert.Empty(t, got)
 }
 

@@ -86,23 +86,21 @@ replay path *args='':
 replay-headless path *args='':
   go run ./cmd/warroom --replay {{ path }} --headless {{ args }}
 
-# Run eval benchmark (e.g., just eval mmlu_pro, just eval --question-ids 0,1)
-eval *args='--benchmark mmlu_pro':
-  go run ./.eval/cmd/eval {{ args }}
+# Run eval benchmark (e.g., just eval, just eval --question-ids 0,1)
+eval *args='--benchmark warroom':
+  go run ./cmd/eval {{ args }}
 
 # Run eval with caching disabled
-eval-nocache *args='--benchmark mmlu_pro':
-  go run ./.eval/cmd/eval --cache-dir="" {{ args }}
+eval-nocache *args='--benchmark warroom':
+  go run ./cmd/eval --cache-dir="" {{ args }}
 
-# Score eval results (e.g., just score .eval/results/mmlu_pro_20240101_120000.json)
+# Score eval results (e.g., just score .eval/results/warroom_20260101_120000.json)
 score path:
   uv run --with-requirements .eval/scoring/requirements.txt python .eval/scoring/score.py {{ path }}
 
-# Curate eval datasets (run once, commit output)
+# Curate the warroom eval dataset (run once, commit output)
 eval-curate:
-  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_mmlu_pro.py
-  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_gpqa.py
-  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_math.py
+  uv run --with-requirements .eval/scripts/requirements.txt python .eval/scripts/curate_warroom.py
 
 # Remove build artifacts
 clean:

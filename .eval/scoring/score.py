@@ -6,31 +6,25 @@ updates the JSON with `correct` field and aggregate accuracy.
 
 Usage: python .eval/scoring/score.py .eval/results/<run>.json
 
-Scoring rules:
-  - MMLU-Pro: letter exact match (case-insensitive)
-  - GPQA: letter exact match (case-insensitive)
-  - MATH: sympy.simplify comparison with numeric/string fallback
+Scoring routes by question type (inferred from presence of choices):
+  - Multiple-choice: letter exact match (case-insensitive)
+  - Open-ended: sympy.simplify comparison with numeric/string fallback
 """
 
 import json
 import re
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 
-def score_mmlu_pro(predicted: str, ground_truth: str) -> bool:
+def score_mc(predicted: str, ground_truth: str) -> bool:
     """Letter exact match (case-insensitive)."""
     return predicted.strip().upper() == ground_truth.strip().upper()
 
 
-def score_gpqa(predicted: str, ground_truth: str) -> bool:
-    """Letter exact match (case-insensitive)."""
-    return predicted.strip().upper() == ground_truth.strip().upper()
-
-
-def score_math(predicted: str, ground_truth: str) -> bool:
+def score_open(predicted: str, ground_truth: str) -> bool:
     """Math scoring: try sympy simplification, fall back to string/numeric."""
-    # Clean up LaTeX
     predicted = clean_latex(predicted)
     ground_truth = clean_latex(ground_truth)
 
@@ -73,20 +67,16 @@ def score_math(predicted: str, ground_truth: str) -> bool:
 def clean_latex(s: str) -> str:
     """Remove common LaTeX formatting."""
     s = s.strip()
-    # Remove \text{...}
     s = re.sub(r"\\text\{([^}]*)\}", r"\1", s)
-    # Remove $ delimiters
     s = s.strip("$")
-    # Remove \left and \right
     s = s.replace("\\left", "").replace("\\right", "")
     return s.strip()
 
 
-SCORERS = {
-    "mmlu_pro": score_mmlu_pro,
-    "gpqa": score_gpqa,
-    "math": score_math,
-}
+def is_multiple_choice(q: dict) -> bool:
+    """Check if a question is multiple-choice (has choices)."""
+    choices = q.get("choices")
+    return isinstance(choices, dict) and len(choices) > 0
 
 
 def main():
@@ -102,20 +92,19 @@ def main():
     with open(results_path) as f:
         run = json.load(f)
 
-    benchmark = run["benchmark"]
-    scorer = SCORERS.get(benchmark)
-    if scorer is None:
-        print(f"Unknown benchmark: {benchmark}")
-        print(f"Supported: {', '.join(SCORERS.keys())}")
-        sys.exit(1)
-
     correct = 0
     total = 0
     errors = 0
 
+    # Per-source tracking
+    source_stats = defaultdict(lambda: {"correct": 0, "total": 0, "errors": 0})
+
     for q in run["questions"]:
+        source = q.get("source", "unknown")
+
         if q.get("error"):
             errors += 1
+            source_stats[source]["errors"] += 1
             q["correct"] = None
             continue
 
@@ -125,13 +114,21 @@ def main():
         if not predicted:
             q["correct"] = False
             total += 1
+            source_stats[source]["total"] += 1
             continue
 
-        is_correct = scorer(predicted, ground_truth)
+        # Route scoring by question type
+        if is_multiple_choice(q):
+            is_correct = score_mc(predicted, ground_truth)
+        else:
+            is_correct = score_open(predicted, ground_truth)
+
         q["correct"] = is_correct
         total += 1
+        source_stats[source]["total"] += 1
         if is_correct:
             correct += 1
+            source_stats[source]["correct"] += 1
 
     accuracy = correct / max(total, 1)
     run["accuracy"] = accuracy
@@ -142,7 +139,7 @@ def main():
 
     # Print summary
     print(f"\n{'='*50}")
-    print(f"Benchmark: {benchmark}")
+    print(f"Benchmark: {run.get('benchmark', 'warroom')}")
     print(f"{'='*50}")
     print(f"Total questions: {len(run['questions'])}")
     print(f"Completed:       {total}")
@@ -152,13 +149,24 @@ def main():
     print(f"Total cost:      ${run.get('total_cost_usd', 0):.4f}")
     print(f"{'='*50}")
 
-    # Print per-question details
+    # Per-source breakdown
+    if source_stats:
+        print(f"\nPer-source accuracy:")
+        for source in sorted(source_stats):
+            s = source_stats[source]
+            src_total = s["total"]
+            src_correct = s["correct"]
+            src_acc = src_correct / max(src_total, 1)
+            print(f"  {source:12s}  {src_correct}/{src_total} ({src_acc:.0%})")
+
+    # Per-question details
     print(f"\nPer-question breakdown:")
     for q in run["questions"]:
         status = "ERROR" if q.get("error") else ("CORRECT" if q.get("correct") else "WRONG")
         predicted = q.get("predicted_answer", "N/A")
         gt = q.get("ground_truth", "")
-        print(f"  [{q['id']:3d}] {status:8s}  predicted={predicted:<15s}  ground_truth={gt}")
+        source = q.get("source", "")
+        print(f"  [{q['id']:3d}] {status:8s}  predicted={predicted:<15s}  ground_truth={gt:<15s}  source={source}")
 
     print(f"\nResults updated in: {results_path}")
 

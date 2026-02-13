@@ -19,23 +19,26 @@ var answerSchema = map[string]interface{}{
 	"additionalProperties": false,
 }
 
-// extractionPrompts maps benchmark names to extraction instructions.
-var extractionPrompts = map[string]string{
-	"mmlu_pro": "Extract the final answer letter (A through J) from the debate analysis below. Return just the single letter.",
-	"gpqa":     "Extract the final answer letter (A, B, C, or D) from the debate analysis below. Return just the single letter.",
-	"math":     "Extract the final mathematical answer from the debate analysis below. Return just the answer value.",
-}
+// Extraction prompts by question type.
+var (
+	mcExtractionPrompt   = "Extract the final answer letter from the debate analysis below. Return just the single letter."
+	openExtractionPrompt = "Extract the final mathematical answer from the debate analysis below. Return just the answer value."
+)
 
 // ExtractAnswer extracts the predicted answer from debate round results using
-// a cheap LLM call with structured output.
-func ExtractAnswer(question string, roundResults map[int]map[string]string, benchmark string) string {
-	// Build analysis text from Round 0 (research round) responses.
+// a cheap LLM call with structured output. Routing is by question type.
+func ExtractAnswer(q DatasetQuestion, roundResults map[int]map[string]string) string {
 	analysisText := buildAnalysisText(roundResults)
 	if analysisText == "" {
 		return ""
 	}
 
-	return extractWithLLM(question, analysisText, benchmark)
+	prompt := openExtractionPrompt
+	if q.IsMultipleChoice() {
+		prompt = mcExtractionPrompt
+	}
+
+	return extractWithLLM(q.Question, analysisText, prompt)
 }
 
 // buildAnalysisText concatenates Round 0 model responses into a single text block.
@@ -64,12 +67,7 @@ func buildAnalysisText(roundResults map[int]map[string]string) string {
 }
 
 // extractWithLLM calls a flash model with structured JSON output to extract the answer.
-func extractWithLLM(question, analysisText, benchmark string) string {
-	prompt, ok := extractionPrompts[benchmark]
-	if !ok {
-		prompt = "Extract the final answer from the debate analysis below."
-	}
-
+func extractWithLLM(question, analysisText, prompt string) string {
 	messages := []openrouter.Message{
 		{Role: "system", Content: prompt},
 		{Role: "user", Content: "Question: " + question + "\n\nDebate analysis:\n" + analysisText},
