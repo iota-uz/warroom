@@ -1,5 +1,6 @@
 # Binaries (binary at repo root only; cmd/warroom is source)
 /warroom
+/eval
 
 # Project-local tools (go install GOBIN=.bin)
 .bin/
@@ -47,6 +48,10 @@ Thumbs.db
 .idea/
 *.code-workspace
 *.sublime-*
+
+# Eval framework — ephemeral data (datasets are committed)
+.eval/cache/
+.eval/results/
 
 # Misc
 VERDICT_*.md

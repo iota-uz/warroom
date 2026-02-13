@@ -1,18 +1,18 @@
-  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0016  6s
+  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0000  5s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
- ⠋ gemini              │  Key: ***                                                              │ Tokens                
-   Beta                │  Models: deepseek, gemini, gpt, grok, kimi, moderator, opus, sonar,    │  In:  85              
- · deepseek            │    summarizer                                                          │  Out: 52              
-   Epsilon             │  Moderator: google/gemini-3-flash-preview                              │                       
+ ⠋ gemini              │                                                                        │ Tokens                
+   Zeta                │                                                                        │  In:  0               
+ · deepseek            │                                                                        │  Out: 0               
+   Epsilon             │                                                                        │                       
  · kimi                │                                                                        │ Cost                  
-   Zeta                │                                                                        │  Total: $0.0016       
+   Beta                │                                                                        │  Total: $0.0000       
  · gpt                 │                                                                        │                       
    Alpha               │                                                                        │ Rounds                
  · opus                │                                                                        │  ▶ 0 RESEARCH         
-   Delta $0.002        │                                                                        │  · 1 PITCH            
+   Gamma               │                                                                        │  · 1 PITCH            
  · grok                │                                                                        │  · 2 CHALLENGE        
-   Gamma               │                                                                        │  · 3 CONVERGENCE      
+   Delta               │                                                                        │  · 3 CONVERGENCE      
                        │                                                                        │  · 4 SYNTHESIS        
                        │                                                                        │  · 5 FINAL VOTE       
                        │                                                                        │                       
@@ -37,4 +37,4 @@
                        │                                                                        │                       
                        │                                                                        │                       
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Round 0 — RESEARCH — gemini (1/6)                                                                              ↑↓  q  
+  Round 1: RESEARCH — calling all 6 models (parallel)                                                            ↑↓  q  

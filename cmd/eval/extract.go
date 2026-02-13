@@ -1,0 +1,98 @@
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"sort"
+	"strings"
+
+	"github.com/iota-uz/warroom/internal/openrouter"
+)
+
+// answerSchema is the JSON schema for structured answer extraction.
+var answerSchema = map[string]interface{}{
+	"type": "object",
+	"properties": map[string]interface{}{
+		"answer": map[string]interface{}{"type": "string"},
+	},
+	"required":             []string{"answer"},
+	"additionalProperties": false,
+}
+
+// Extraction prompts by question type.
+var (
+	mcExtractionPrompt   = "Extract the final answer letter from the debate analysis below. Return just the single letter."
+	openExtractionPrompt = "Extract the final mathematical answer from the debate analysis below. Return just the answer value."
+)
+
+// ExtractAnswer extracts the predicted answer from debate round results using
+// a cheap LLM call with structured output. Routing is by question type.
+func ExtractAnswer(q DatasetQuestion, roundResults map[int]map[string]string) string {
+	analysisText := buildAnalysisText(roundResults)
+	if analysisText == "" {
+		return ""
+	}
+
+	prompt := openExtractionPrompt
+	if q.IsMultipleChoice() {
+		prompt = mcExtractionPrompt
+	}
+
+	return extractWithLLM(q.Question, analysisText, prompt)
+}
+
+// buildAnalysisText concatenates Round 0 model responses into a single text block.
+func buildAnalysisText(roundResults map[int]map[string]string) string {
+	r0, ok := roundResults[0]
+	if !ok || len(r0) == 0 {
+		return ""
+	}
+
+	// Sort keys for deterministic output.
+	keys := make([]string, 0, len(r0))
+	for k := range r0 {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	var sb strings.Builder
+	for _, k := range keys {
+		sb.WriteString("--- ")
+		sb.WriteString(k)
+		sb.WriteString(" ---\n")
+		sb.WriteString(r0[k])
+		sb.WriteString("\n\n")
+	}
+	return sb.String()
+}
+
+// extractWithLLM calls a flash model with structured JSON output to extract the answer.
+func extractWithLLM(question, analysisText, prompt string) string {
+	messages := []openrouter.Message{
+		{Role: "system", Content: prompt},
+		{Role: "user", Content: "Question: " + question + "\n\nDebate analysis:\n" + analysisText},
+	}
+
+	content, _, _, err := openrouter.CallWithResponseFormat("moderator", messages, 256, answerSchema)
+	if err != nil {
+		log.Printf("extractWithLLM: LLM call failed: %v", err)
+		return ""
+	}
+
+	var result struct {
+		Answer string `json:"answer"`
+	}
+	if err := json.Unmarshal([]byte(content), &result); err != nil {
+		log.Printf("extractWithLLM: JSON parse failed: %v", err)
+		return ""
+	}
+
+	return cleanAnswer(result.Answer)
+}
+
+func cleanAnswer(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimRight(s, ".,;:!?")
+	s = strings.TrimSpace(s)
+	return s
+}
