@@ -73,7 +73,7 @@ type Preset struct {
 	ExtraDebateToolDefs    []openai.Tool
 	ExtraDebateToolHandler func(name string, args json.RawMessage) (string, error)
 
-	// Optional: preset-specific tools for discovery phase (appended to DiscoveryTools).
+	// Optional: preset-specific tools for topic intake phase (appended to DiscoveryTools).
 	ExtraDiscoveryToolDefs    []openai.Tool
 	ExtraDiscoveryToolHandler func(name string, args json.RawMessage) (string, error)
 }

@@ -1,36 +1,43 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 
-interface RoundData {
-  name: string;
-  results?: Record<string, string>;
-  reasoning?: Record<string, string>;
-  summary?: string;
+interface VoteBallot {
+  vote: string;
+  confidence: number;
+  reasoning?: string;
+}
+
+interface TranscriptEvent {
+  id: string;
+  turn: number;
+  role: string;
+  actor?: string;
+  content?: string;
+  toolName?: string;
+  createdAt: string;
 }
 
 interface SessionDetail {
   id: string;
   topic: string;
   status: string;
-  preset?: string;
   created_at?: string;
   updated_at?: string;
-  verdict?: string;
   cost_report?: string;
-  // New format: rounds keyed by number.
-  rounds?: Record<string, RoundData> | null;
-  // Legacy format: summaries separate.
-  summaries?: Record<string, string> | null;
+  chat?: {
+    transcript?: TranscriptEvent[];
+    final_outcome?: string;
+    vote_ballots?: Record<string, VoteBallot>;
+    total_cost?: number;
+  };
 }
 
-const ROUND_LABELS: Record<string, string> = {
-  "0": "Research",
-  "1": "Pitch",
-  "2": "Challenge",
-  "3": "Convergence",
-  "4": "Synthesis",
-  "5": "Vote",
-};
+function renderEventContent(ev: TranscriptEvent): string {
+  if (ev.toolName) {
+    return `${ev.toolName}: ${ev.content ?? ""}`.trim();
+  }
+  return ev.content ?? "";
+}
 
 export function SessionDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -54,33 +61,8 @@ export function SessionDetailPage() {
       });
   }, [id]);
 
-  // Extract summaries from either new or legacy format.
-  const getSummaries = (): [string, string][] => {
-    if (!session) return [];
-
-    // New format: summaries are inside each round.
-    if (session.rounds) {
-      const entries: [string, string][] = [];
-      for (const [round, rd] of Object.entries(session.rounds)) {
-        const roundData = rd as RoundData;
-        if (roundData.summary) {
-          entries.push([round, roundData.summary]);
-        }
-      }
-      return entries.sort(([a], [b]) => Number(a) - Number(b));
-    }
-
-    // Legacy format: separate summaries object.
-    if (session.summaries) {
-      return Object.entries(session.summaries).sort(
-        ([a], [b]) => Number(a) - Number(b),
-      );
-    }
-
-    return [];
-  };
-
-  const summaries = session ? getSummaries() : [];
+  const transcript = session?.chat?.transcript ?? [];
+  const ballots = Object.entries(session?.chat?.vote_ballots ?? {});
 
   return (
     <div className="min-h-screen bg-dot-grid relative">
@@ -95,13 +77,8 @@ export function SessionDetailPage() {
           </Link>
         </div>
 
-        {loading && (
-          <p className="text-muted font-body">Loading session...</p>
-        )}
-
-        {error && (
-          <p className="text-red-400 font-body">Error: {error}</p>
-        )}
+        {loading && <p className="text-muted font-body">Loading session...</p>}
+        {error && <p className="text-red-400 font-body">Error: {error}</p>}
 
         {session && (
           <>
@@ -110,9 +87,7 @@ export function SessionDetailPage() {
                 {session.topic || session.id}
               </h1>
               <div className="flex items-center gap-3">
-                <span className="text-subtle text-xs font-body">
-                  {session.id}
-                </span>
+                <span className="text-subtle text-xs font-body">{session.id}</span>
                 <span
                   className={`text-xs font-display tracking-wider px-2 py-1 rounded ${
                     session.status === "complete"
@@ -127,29 +102,47 @@ export function SessionDetailPage() {
               </div>
             </div>
 
-            {summaries.length > 0 && (
-              <div className="space-y-4">
-                {summaries.map(([round, summary]) => (
-                  <div
-                    key={round}
-                    className="bg-surface border border-border-dim rounded-lg px-5 py-4"
-                  >
-                    <h3 className="font-display font-semibold text-sm text-accent tracking-wider mb-2">
-                      ROUND {round} &mdash;{" "}
-                      {ROUND_LABELS[round] ?? `Round ${round}`}
-                    </h3>
+            {session.chat?.final_outcome && (
+              <div className="bg-surface border border-border-dim rounded-lg px-5 py-4 mb-4">
+                <h3 className="font-display font-semibold text-sm text-accent tracking-wider mb-2">
+                  FINAL OUTCOME
+                </h3>
+                <p className="text-text font-body text-sm whitespace-pre-wrap leading-relaxed">
+                  {session.chat.final_outcome}
+                </p>
+              </div>
+            )}
+
+            {ballots.length > 0 && (
+              <div className="bg-surface border border-border-dim rounded-lg px-5 py-4 mb-4">
+                <h3 className="font-display font-semibold text-sm text-accent tracking-wider mb-2">
+                  BALLOTS
+                </h3>
+                <div className="space-y-2">
+                  {ballots.map(([actor, ballot]) => (
+                    <div key={actor} className="text-sm font-body text-text">
+                      <span className="text-accent">{actor}</span>: {ballot.vote} ({ballot.confidence}%)
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {transcript.length > 0 ? (
+              <div className="space-y-3">
+                {transcript.map((ev) => (
+                  <div key={ev.id} className="bg-surface border border-border-dim rounded-lg px-5 py-4">
+                    <div className="text-xs text-subtle font-body mb-1">
+                      Turn {ev.turn} • {(ev.actor || ev.role).toUpperCase()}
+                    </div>
                     <p className="text-text font-body text-sm whitespace-pre-wrap leading-relaxed">
-                      {summary}
+                      {renderEventContent(ev)}
                     </p>
                   </div>
                 ))}
               </div>
-            )}
-
-            {summaries.length === 0 && (
-              <p className="text-subtle font-body">
-                No round summaries available.
-              </p>
+            ) : (
+              <p className="text-subtle font-body">No transcript events available.</p>
             )}
           </>
         )}

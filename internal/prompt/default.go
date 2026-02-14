@@ -102,7 +102,7 @@ func (b DefaultBuilder) RoundPrompt(modelKey string, round int, ctx debate.Promp
 func (b DefaultBuilder) SummaryMessages(round int, results map[string]string, speakingOrder []string) []debate.Message {
 	input := buildRoundInput(round, results, speakingOrder, 30000)
 	return []debate.Message{
-		{Role: "system", Content: "You are the War Room Moderator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."},
+		{Role: "system", Content: "You are the War Room Facilitator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."},
 		{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 	}
 }
@@ -110,7 +110,7 @@ func (b DefaultBuilder) SummaryMessages(round int, results map[string]string, sp
 func (b DefaultBuilder) AutoModMessages(round int, results map[string]string, speakingOrder []string) []debate.Message {
 	input := buildRoundInput(round, results, speakingOrder, 25000)
 	return []debate.Message{
-		{Role: "system", Content: "You are the War Room auto-moderator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [AUTO-MODERATOR]: <nudge>. If no nudge needed: [AUTO-MODERATOR]: Round was productive. Continue."},
+		{Role: "system", Content: "You are the War Room facilitator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [FACILITATOR]: <nudge>. If no nudge needed: [FACILITATOR]: Round was productive. Continue."},
 		{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 	}
 }
@@ -263,6 +263,7 @@ func (b DefaultBuilder) RoomSystemPrompt(modelKey string, alias string, topic st
 		"You are " + alias + " in a live multi-agent room.\n" +
 			"You are equal to every other participant. No moderator exists.\n" +
 			"Use available tools only when they materially improve decision quality.\n" +
+			"Ignore any persona text that references deprecated or unavailable tools.\n" +
 			"Do not reveal your underlying model identity.\n\n" +
 			"TOPIC:\n" + strings.TrimSpace(topic) + "\n\n" +
 			persona,

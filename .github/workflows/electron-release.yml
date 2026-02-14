@@ -46,9 +46,12 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
+          cache-dependency-path: electron/pnpm-lock.yaml
       - name: Download Go binaries
         uses: actions/download-artifact@v4
         with:
@@ -63,24 +66,27 @@ jobs:
           chmod +x electron/resources/bin/darwin-universal/warroom
       - name: Install & build
         working-directory: electron
-        run: npm install
+        run: pnpm install
       - name: Make
         working-directory: electron
-        run: npm run make -- --platform darwin
+        run: pnpm run make -- --platform darwin
       - name: Publish
         working-directory: electron
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run publish
+        run: pnpm run publish
 
   build-windows:
     needs: build-go
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
+          cache-dependency-path: electron/pnpm-lock.yaml
       - name: Download Go binary
         uses: actions/download-artifact@v4
         with:
@@ -88,12 +94,12 @@ jobs:
           path: electron/resources/bin/windows-amd64/
       - name: Install & build
         working-directory: electron
-        run: npm install
+        run: pnpm install
       - name: Make
         working-directory: electron
-        run: npm run make -- --platform win32
+        run: pnpm run make -- --platform win32
       - name: Publish
         working-directory: electron
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run publish
+        run: pnpm run publish

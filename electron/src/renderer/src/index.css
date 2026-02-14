@@ -78,6 +78,14 @@ body {
   min-height: 100vh;
 }
 
+/* Window drag region (macOS hidden title bar) */
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 /* Dot-grid background pattern */
 .bg-dot-grid {
   background-image: radial-gradient(circle, var(--color-border-dim) 1px, transparent 1px);

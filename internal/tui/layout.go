@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/config"
 )
 
@@ -229,18 +228,6 @@ func modelStatusIndicator(status string, spinnerFrame int) string {
 	}
 }
 
-// roundStatusIndicator returns a styled indicator for a round's status.
-func roundStatusIndicator(roundIdx, currentRound int, phase debate.Phase) string {
-	switch {
-	case roundIdx < currentRound:
-		return successStyle.Render("✓")
-	case roundIdx == currentRound && (phase == debate.PhaseRound || phase == debate.PhaseRoundSummary || phase == debate.PhaseRoundAutoMod):
-		return lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("▶")
-	default:
-		return dimStyle.Render("·")
-	}
-}
-
 // formatDuration formats elapsed time as "Xm Ys".
 func formatDuration(d time.Duration) string {
 	m := int(d.Minutes())
@@ -309,6 +296,3 @@ func modelColor(modelKey string) lipgloss.Color {
 	}
 	return lipgloss.Color(colorFg)
 }
-
-
-

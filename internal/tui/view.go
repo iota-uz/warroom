@@ -107,23 +107,6 @@ func (m Model) renderModelLineup(width int) string {
 	return b.String()
 }
 
-// renderRoundPipeline renders the round names as a pipeline.
-func (m Model) renderRoundPipeline() string {
-	agents := m.agents()
-	var names []string
-	for r := 0; r < agents.RoundCount(); r++ {
-		names = append(names, agents.RoundName(r))
-	}
-
-	var b strings.Builder
-	b.WriteString(sectionLabelStyle.Render("ROUNDS"))
-	b.WriteString("\n")
-	b.WriteString(dimStyle.Render(strings.Repeat("\u2500", 30)))
-	b.WriteString("\n")
-	b.WriteString(" " + dimStyle.Render(strings.Join(names, " \u203a ")))
-	return b.String()
-}
-
 // renderInputView renders a clean, centered prompt for API key or topic input.
 func (m Model) renderInputView() string {
 	var content strings.Builder
@@ -148,11 +131,6 @@ func (m Model) renderInputView() string {
 		if m.Preset != nil {
 			content.WriteString(m.renderModelLineup(m.Width))
 			content.WriteString("\n\n")
-
-			if m.Width >= 80 {
-				content.WriteString(m.renderRoundPipeline())
-				content.WriteString("\n\n")
-			}
 		}
 
 		content.WriteString("\n")

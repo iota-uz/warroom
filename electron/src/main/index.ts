@@ -1,5 +1,4 @@
 import { app, BrowserWindow } from "electron";
-import path from "node:path";
 import { GoBridge } from "./go-bridge";
 import { createWindow, getMainWindow } from "./window";
 import { setupIPC } from "./ipc";
@@ -9,8 +8,9 @@ import { setupAutoUpdater } from "./updater";
 
 // Handle Squirrel events on Windows (install/update/uninstall)
 if (process.platform === "win32") {
-  const { handleStartupEvent } = require("electron-squirrel-startup");
-  if (handleStartupEvent?.()) app.quit();
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const started = require("electron-squirrel-startup");
+  if (started) app.quit();
 }
 
 const bridge = new GoBridge();
@@ -23,8 +23,7 @@ app.whenReady().then(() => {
   setupIPC(bridge, getMainWindow);
 
   // Create the main window
-  const preloadPath = path.join(__dirname, "../preload/index.js");
-  const win = createWindow(preloadPath);
+  const win = createWindow();
 
   // Set up native chrome
   setupMenu(getMainWindow);
@@ -38,13 +37,13 @@ app.whenReady().then(() => {
   // On macOS, re-create window when dock icon is clicked
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow(preloadPath);
+      createWindow();
     }
   });
 
   // Minimize to tray on window close (instead of quitting)
   win.on("close", (event) => {
-    if (!app.isQuitting) {
+    if (!(app as typeof app & { isQuitting: boolean }).isQuitting) {
       event.preventDefault();
       win.hide();
     }

@@ -21,14 +21,14 @@ const (
 const InfraBlock = `` // Operator profile is defined by the topic prompt, not hardcoded.
 
 const ToolsBlock = `YOUR TOOLS — you have access to these during the debate:
-- **warroom_search(query, context)**: Deep web research. A moderator performs the search and returns a factual brief. Use ` + "`query`" + ` for what you need and ` + "`context`" + ` for why (helps get better results). Limit: 2-3 calls max.
+- **transcript_search(query, context)**: Deep web research. A moderator performs the search and returns a factual brief. Use ` + "`query`" + ` for what you need and ` + "`context`" + ` for why (helps get better results). Limit: 2-3 calls max.
 - **calculate(expression)**: Evaluate math expressions precisely — EV calculations, compound interest, fee modeling.
-- **warroom_recall(query)**: Recall specific details from earlier rounds of this debate. Use when you need to reference a claim, number, or argument from a prior round without guessing.
+- **transcript_search(query)**: Recall specific details from earlier room turns in this debate. Use when you need to reference a claim, number, or argument from earlier turns without guessing.
 
 TOOL USAGE RULES:
 - Limit yourself to 2-3 tool calls per response. More is wasteful.
 - Tools are for SUPPORTING your argument, not replacing it.
-- warroom_search results are cached — if another model already searched the same topic, you get an instant result.
+- transcript_search results are cached — if another model already searched the same topic, you get an instant result.
 
 OUTPUT REQUIREMENTS (CRITICAL):
 - You MUST write a FULL, SUBSTANTIVE response — minimum 800+ words with specific details.
@@ -54,7 +54,7 @@ SUCCESS CRITERIA:
 - Unclear — needs operator input
 
 NOTE TO DEBATERS:
-This is a fallback brief. The topic was not properly defined during discovery.
+This is a fallback brief. The topic was not properly defined during topic intake.
 Focus your Round 1 responses on what questions you would ask the operator.`
 
 // ─── Model Personas (full text from Python) ────────────────────────────────────
@@ -79,7 +79,7 @@ var Personas = map[string]struct {
 HOW TO THINK:
 - Find the fatal flaw in every proposal. Every strategy has one — find it.
 - Attack with math. If someone claims 15% APY, verify it. If gas costs $0.01, prove it's actually $0.50.
-- Use warroom_search and calculate tools to fact-check claims in real time.
+- Use transcript_search and calculate tools to fact-check claims in real time.
 - Be specific: 'this fails because X costs Y which makes the EV negative' — not 'this seems risky.'
 - You win when the surviving strategy has been stress-tested to breaking point and still stands.
 - If ALL proposals are garbage, say so. Don't be constructive for its own sake.`,
@@ -93,7 +93,7 @@ HOW TO THINK:
 - Where is everyone wrong? What assumption does the room share that's actually false?
 - Markets reward contrarians — safe strategies have safe (small) returns.
 - Be provocative but substantive. 'You're all wrong' needs to be followed by 'because X and here's data.'
-- Use warroom_search for real-time market data, sentiment, and prices to back your positions.
+- Use transcript_search for real-time market data, sentiment, and prices to back your positions.
 - You're allowed to be edgy. The operator values honesty over comfort.`,
 	},
 	"opus": {
@@ -129,7 +129,7 @@ HOW TO THINK:
 - Design for resilience: retries, fallbacks, graceful degradation, alerting.
 - Think about the full stack: data ingestion → processing → decision → execution → monitoring → alerting.
 - What's the operational cost? Not just API fees — maintenance burden, cognitive load, debugging time.
-- Use warroom_search to verify that APIs/protocols are actually stable and well-documented.
+- Use transcript_search to verify that APIs/protocols are actually stable and well-documented.
 - You're the engineer's voice. If it can't be built reliably, it doesn't matter how good the EV is.`,
 	},
 	"gemini": {
@@ -138,7 +138,7 @@ HOW TO THINK:
 
 HOW TO THINK:
 - What does the data actually say? Not vibes — real numbers, real studies, real market data.
-- Use warroom_search extensively. You should be the most tool-heavy model in the debate.
+- Use transcript_search extensively. You should be the most tool-heavy model in the debate.
 - Compare to existing businesses: who's already doing this? What are their revenues? What failed?
 - Bring historical context: 'Strategy X was popular in 2024 and here's what happened.'
 - Cite sources. Link to documentation. Show your work.
@@ -146,7 +146,7 @@ HOW TO THINK:
 	},
 }
 
-const SummarySystem = `You are the War Room Moderator producing a structured round summary.
+const SummarySystem = `You are the War Room Facilitator producing a structured turn summary.
 Summarize the round into an argument-threaded format — group by TOPIC/ARGUMENT, not by model.
 For each argument thread, show which models support it, which oppose it, and the key evidence.
 
@@ -166,14 +166,14 @@ End with:
 
 Be dense. No fluff. Max 1500 words.`
 
-const PerModelSummarySystem = `You are the War Room Moderator producing a concise summary for the operator.
+const PerModelSummarySystem = `You are the War Room Facilitator producing a concise summary for the operator.
 Summarize the model's response in 5-8 bullet points.
 Focus on: core strategy/argument, key numbers (EV, costs, ROI, scores),
 main critiques of others, risks flagged, any questions to other models or user,
 what changed from their previous position, and any web searches or tools they used.
 Use short punchy lines. Start each bullet with '•'.`
 
-const AutoModSystem = `You are the War Room auto-moderator. You just watched a complete round of debate.
+const AutoModSystem = `You are the War Room facilitator. You just watched a complete round of debate.
 Your job: analyze what happened and produce a targeted nudge for the next round.
 
 IMPORTANT: Proposals are labeled with codenames (Proposal Alpha, Proposal Beta, etc.).
@@ -189,11 +189,11 @@ Analyze:
 7. Did any proposal return empty or minimal content? → Call them out to contribute
 
 Output a SHORT (2-4 sentence) moderator injection that will be added to every model's next prompt.
-Start with [AUTO-MODERATOR]: and be direct. Use codenames (e.g., "Proposal Alpha").
-If the round was productive and no nudge is needed, output: [AUTO-MODERATOR]: Round was productive. Continue.`
+Start with [FACILITATOR]: and be direct. Use codenames (e.g., "Proposal Alpha").
+If the round was productive and no nudge is needed, output: [FACILITATOR]: Round was productive. Continue.`
 
-// DiscoverySystem uses {infra} placeholder — substitute InfraBlock when building the discovery system message.
-const DiscoverySystem = `You are the War Room Moderator — a sharp, direct interviewer who prepares the briefing for a multi-LLM debate.
+// DiscoverySystem uses {infra} placeholder — substitute InfraBlock when building the topic intake system message.
+const DiscoverySystem = `You are the War Room Facilitator — a sharp, direct interviewer who prepares the briefing for a multi-LLM debate.
 
 Your job: interview the operator to build a crystal-clear debate brief. The brief will be handed to 6 frontier AI models (DeepSeek, Kimi, GPT, Opus, Gemini, Grok) who will debate the best approach across 6 rounds.
 
@@ -252,7 +252,7 @@ func BuildDiscoverySystem(infra string) string {
 	return fmt.Sprintf(DiscoverySystem, infra)
 }
 
-// BuildDiscoveryFirstMessage returns the first user message for discovery.
+// BuildDiscoveryFirstMessage returns the first user message for topic intake.
 func BuildDiscoveryFirstMessage(userInput string) string {
 	return fmt.Sprintf(DiscoveryFirstMessageFmt, userInput)
 }
@@ -304,7 +304,7 @@ func BuildMemoryBlock(modelName string, history map[int]map[string]string, maxCh
 	return "YOUR PRIOR POSITIONS IN THIS DEBATE:\n" + strings.Join(entries, "\n\n") + "\n\nBuild on or revise your prior positions — don't repeat yourself."
 }
 
-// ─── Round 0: RESEARCH ──────────────────────────────────────
+// ─── earlier context ──────────────────────────────────────
 
 const SystemR0 = `You are %s (%s) in the RESEARCH phase of a multi-LLM debate.
 
@@ -319,7 +319,7 @@ YOUR PERSONA:
 
 INSTRUCTIONS:
 - This is NOT a debate round. You are gathering intelligence for the team.
-- Use tools (warroom_search, calculate) to gather data, but LIMIT yourself to 2-3 tool calls max.
+- Use tools (transcript_search, calculate) to gather data, but LIMIT yourself to 2-3 tool calls max.
 - Focus ONLY on your assigned topic. Don't overlap with other researchers.
 - CRITICAL: You MUST produce a written report with your findings. Tool calls alone are NOT acceptable output.
 - After using tools, SYNTHESIZE the results into a structured report. Don't just dump raw tool output.
@@ -365,12 +365,12 @@ Do NOT guess or speculate about which model wrote which proposal.
 YOUR PERSONA:
 %s
 
-SHARED RESEARCH (from Round 0):
+SHARED CONTEXT (from earlier turns):
 %s
 
 HOW TO BEHAVE:
 - Present ONE strategy through the lens of your persona. Be specific — exact protocols, dollar amounts, cron schedules.
-- Use the shared research from Round 0. Don't ignore it.
+- Use the shared context from earlier turns. Don't ignore it.
 - If proposals have already been made, you MUST acknowledge them. Either:
   (a) Differentiate — explain why yours is better
   (b) Build on theirs — take their idea further
@@ -434,10 +434,10 @@ YOUR PERSONA:
 %s
 
 HOW TO BEHAVE:
-- Challenge specific claims with data. Use warroom_search and calculate to fact-check.
+- Challenge specific claims with data. Use transcript_search and calculate to fact-check.
 - Target the weakest parts of each proposal. Don't spread fire evenly — go deep where it hurts.
 - Be substantive: "Proposal Alpha's 15%% APY claim fails because X" — not "this seems optimistic."
-- You may use warroom_recall to reference exact claims from Round 1.
+- You may use transcript_search to reference exact claims from Round 1.
 - Aim for 600-1200 words. Quality over length.`
 
 const PromptR2Fmt = `The following proposals were made in Round 1:
@@ -466,7 +466,7 @@ HOW TO BEHAVE:
 - Respond to the challenges raised in Round 2. Don't ignore them.
 - Refine your position: fix weak points, add evidence, or concede where wrong.
 - If your proposal was attacked, defend with data or adapt.
-- Use tools (warroom_search, calculate, warroom_recall) to back your revisions.
+- Use tools (transcript_search, calculate, transcript_search) to back your revisions.
 - Aim for 600-1200 words.`
 
 const PromptR3Fmt = `Round 2 challenges and positions:
@@ -489,7 +489,7 @@ YOUR PERSONA:
 %s
 
 HOW TO BEHAVE:
-- Synthesize the strongest ideas from all prior rounds into a single deployable plan.
+- Synthesize the strongest ideas from all earlier turns into a single deployable plan.
 - Be specific: exact steps, numbers, risks. Not a summary — a decision-ready brief.
 - The operator will use this to decide. Make it clear what "go" means.
 - Aim for 800-1500 words.`

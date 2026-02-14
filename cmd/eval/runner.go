@@ -70,7 +70,6 @@ func (r *Runner) runScenario(ctx context.Context, s DecisionScenario) DebateResu
 
 	pipeline := promptpkg.BuildPipeline(promptpkg.PipelineOpts{
 		Preset:      p,
-		NoDiscovery: true,
 		ToolSchemas: toolSchemas,
 	})
 

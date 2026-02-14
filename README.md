@@ -1,6 +1,6 @@
-# War Room v6
+# War Room
 
-Automated multi-LLM strategy debate. Six frontier models argue through six structured rounds to produce a consensus strategy for any business problem.
+Automated multi-LLM decision room. Six frontier models collaborate in a single shared chat, ask clarifying questions, research, and cast hidden final ballots.
 
 **Repository:** [github.com/iota-uz/warroom](https://github.com/iota-uz/warroom)
 
@@ -28,7 +28,7 @@ warroom --topic-file path/to/brief.txt
 warroom --resume latest
 ```
 
-If `OPENROUTER_API_KEY` is not set, the TUI will prompt you once and can store it in your system keychain (macOS Keychain). Enter your mission or topic in the TUI; Opus then builds a detailed brief (or use `--no-discovery` to skip the interview). Once the brief is locked, the six-round debate runs automatically.
+If `OPENROUTER_API_KEY` is not set, the TUI will prompt you once and can store it in your system keychain (macOS Keychain). Enter your mission or topic in the TUI (or load it from `--topic-file`). The chat room starts immediately.
 
 A full run is about 2 hours and typically costs $5–10 on OpenRouter.
 
@@ -36,8 +36,7 @@ A full run is about 2 hours and typically costs $5–10 on OpenRouter.
 
 | Parameter | Description |
 |-----------|-------------|
-| `--topic-file path` | Load the debate brief from a file. Skips the topic prompt and Opus interview. |
-| `--no-discovery` | Use the topic as-is and skip the Opus interview. |
+| `--topic-file path` | Load the topic/brief from a file. |
 | `--preset MODE` | Debate mode: `strategy` (default), `creative`, `lifestyle`, or `polymarket`. Each preset changes personas, round names, prompts, and vote format while the core engine stays the same. |
 | `--resume SESSION` | Resume a session. Use the session folder name (e.g. `20260208_214722`) or `latest`. Preset is restored automatically. |
 
@@ -46,29 +45,23 @@ Topic is always entered in the TUI or loaded from a file; there is no topic argu
 **Examples:**
 
 ```bash
-./warroom                                    # Interactive: topic in TUI, then Opus brief
+./warroom                                    # Interactive: topic in TUI
 ./warroom --preset creative                  # Creative mode (art, writing, ideas)
 ./warroom --preset lifestyle                 # Lifestyle mode (life choices, career, values)
 ./warroom --preset polymarket                # Prediction market analysis with live Polymarket data
-./warroom --topic-file briefs/eai.txt        # Pre-written brief, no interview
-./warroom --no-discovery                     # Topic as-is, no interview
+./warroom --topic-file briefs/eai.txt        # Pre-written topic/brief
 ./warroom --resume latest                    # Resume last session
 ./warroom --resume 20260208_214722            # Resume by folder name
 ```
 
 ## How a session runs
 
-Round names shown below are for the default `strategy` preset. Other presets follow the same structure with different labels (see [Presets](#presets)).
-
-1. **BRIEFING** — Opus interviews you (3–10 turns) to build the debate brief
-2. **SMOKE TEST** — Quick API check that models are reachable
-3. **R0: RESEARCH** — Each model researches its angle (web search)
-4. **R1: PITCH** — Each model proposes a strategy (800+ words, EV calcs)
-5. **R2: CHALLENGE** — Models challenge each other's proposals
-6. **R3: CONVERGENCE** — Merge strong ideas, drop weak ones
-7. **R4: SYNTHESIS** — GPT + Opus write the consolidated plan
-8. **R5: VOTE** — All six vote YES/NO with confidence (0–100) — or BET/PASS in polymarket mode
-9. **VERDICT** — Confidence-weighted tally → `VERDICT.md` and action plan
+1. Session starts immediately from your topic.
+2. Six equal agents take sequential turns in one shared room.
+3. Agents can use `ask_user`, `calculate`, `transcript_search`, and `start_vote`.
+4. If any agent calls `ask_user`, the room pauses until you answer.
+5. Voting starts when all six signal intent with `start_vote`, or when you force vote.
+6. Ballots are collected privately, revealed together, and tallied by confidence-weighted majority.
 
 ## Models & personas
 
@@ -81,9 +74,7 @@ Round names shown below are for the default `strategy` preset. Other presets fol
 | gemini | Gemini 3 Pro | Researcher | Landscape & precedents |
 | grok | Grok 4 | Provocateur | Contrarian angles |
 
-**Supporting:** Gemini Flash (moderator), Sonnet 4.5 (summarizer), Perplexity Sonar Pro (web search).
-
-**Features:** Anonymization (codenames Alpha–Zeta), hybrid search (native + Sonar), shared knowledge base, round summarization, tool calling (`warroom_search`, `calculate`, `warroom_recall`), live Polymarket data tools in polymarket preset.
+**Features:** Anonymization (pseudonyms only), transcript-first persistence (`chat_v2`), deterministic running anchor notes, and shared tool access across all six agents.
 
 ## Presets
 
@@ -98,27 +89,20 @@ Presets change the debate's "skin" — personas, round names, prompts, and vote 
 
 ### Polymarket preset
 
-`--preset polymarket` connects to the [Polymarket](https://polymarket.com) Gamma API for live market data. Models get extra tools (`polymarket_fetch`, `polymarket_events`, `polymarket_search`, `polymarket_market`) to pull real-time prices, volumes, and event structures. The discovery phase interviews you on bankroll, risk tolerance, and markets of interest, then builds a brief with exact market slugs. Vote format uses BET/PASS instead of YES/NO.
+`--preset polymarket` connects to the [Polymarket](https://polymarket.com) Gamma API for live market data and uses BET/PASS vote labels.
 
 ## Output
 
-Each session gets a timestamped directory under `sessions/` (or `$WARROOM_DIR` if set):
+Each session gets a directory under `sessions/` (or `$WARROOM_DIR` if set):
 
 ```
-sessions/20260208_214722/
-  topic.txt
-  discovery.md, discovery.json
-  anonymization_map.json, anonymization_map.md
-  round_0.json, round_0.md, round_0_<model>.txt, round_0_summary.md, ...
-  VERDICT.md
-  cost_report.md
-  knowledge_base.json
-  debug/round_*.jsonl
+sessions/<session-id>/
+  session.json   # schema: chat_v2
 ```
 
 ## Requirements
 
-- [OpenRouter](https://openrouter.ai) API key (covers the six debate models plus Sonar Pro, Gemini Flash, Sonnet 4.5)
+- [OpenRouter](https://openrouter.ai) API key
 
 ---
 

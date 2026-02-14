@@ -114,7 +114,7 @@ func (b *PresetBuilder) RoundPrompt(modelKey string, round int, ctx debate.Promp
 
 func (b *PresetBuilder) SummaryMessages(round int, results map[string]string, speakingOrder []string) []debate.Message {
 	input := buildRoundInput(round, results, speakingOrder, 30000)
-	sys := "You are the War Room Moderator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."
+	sys := "You are the War Room Facilitator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."
 	if b.Preset != nil && b.Preset.SummarySystem != "" {
 		sys = b.Preset.SummarySystem
 	}
@@ -126,7 +126,7 @@ func (b *PresetBuilder) SummaryMessages(round int, results map[string]string, sp
 
 func (b *PresetBuilder) AutoModMessages(round int, results map[string]string, speakingOrder []string) []debate.Message {
 	input := buildRoundInput(round, results, speakingOrder, 25000)
-	sys := "You are the War Room auto-moderator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [AUTO-MODERATOR]: <nudge>. If no nudge needed: [AUTO-MODERATOR]: Round was productive. Continue."
+	sys := "You are the War Room facilitator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [FACILITATOR]: <nudge>. If no nudge needed: [FACILITATOR]: Round was productive. Continue."
 	if b.Preset != nil && b.Preset.AutoModSystem != "" {
 		sys = b.Preset.AutoModSystem
 	}
@@ -159,6 +159,7 @@ func (b *PresetBuilder) RoomSystemPrompt(modelKey string, alias string, topic st
 		"You are " + alias + " in a live multi-agent room.\n" +
 			"You are equal to every other participant. No moderator exists.\n" +
 			"Use available tools only when they materially improve decision quality.\n" +
+			"Ignore any persona text that references deprecated or unavailable tools.\n" +
 			"Use pseudonyms only.\n\nTOPIC:\n" + strings.TrimSpace(topic) + "\n\n" +
 			persona,
 	)

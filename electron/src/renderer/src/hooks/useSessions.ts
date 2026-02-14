@@ -6,11 +6,20 @@ interface SessionInfo {
   status: string;
 }
 
-interface RoundData {
-  name: string;
-  results?: Record<string, string>;
-  reasoning?: Record<string, string>;
-  summary?: string;
+interface VoteBallot {
+  vote: string;
+  confidence: number;
+  reasoning?: string;
+}
+
+interface TranscriptEvent {
+  id: string;
+  turn: number;
+  role: string;
+  actor?: string;
+  content?: string;
+  toolName?: string;
+  createdAt: string;
 }
 
 interface SessionDetail {
@@ -20,13 +29,16 @@ interface SessionDetail {
   preset?: string;
   created_at?: string;
   updated_at?: string;
-  verdict?: string;
   cost_report?: string;
-  rounds?: Record<string, RoundData> | null;
-  summaries?: Record<string, string> | null;
+  chat?: {
+    transcript?: TranscriptEvent[];
+    final_outcome?: string;
+    vote_ballots?: Record<string, VoteBallot>;
+    total_cost?: number;
+  };
 }
 
-export type { SessionInfo, SessionDetail, RoundData };
+export type { SessionInfo, SessionDetail, TranscriptEvent };
 
 export function useSessionList() {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -67,29 +79,5 @@ export function useSessionDetail(id: string) {
         setLoading(false);
       });
   }, [id]);
-
-  const getSummaries = (): [string, string][] => {
-    if (!session) return [];
-
-    if (session.rounds) {
-      const entries: [string, string][] = [];
-      for (const [round, rd] of Object.entries(session.rounds)) {
-        const roundData = rd as RoundData;
-        if (roundData.summary) {
-          entries.push([round, roundData.summary]);
-        }
-      }
-      return entries.sort(([a], [b]) => Number(a) - Number(b));
-    }
-
-    if (session.summaries) {
-      return Object.entries(session.summaries).sort(
-        ([a], [b]) => Number(a) - Number(b),
-      );
-    }
-
-    return [];
-  };
-
-  return { session, loading, error, getSummaries };
+  return { session, loading, error };
 }

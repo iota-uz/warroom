@@ -1,12 +1,12 @@
 import { BrowserWindow } from "electron";
 import windowStateKeeper from "electron-window-state";
 
-declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
-declare const MAIN_WINDOW_VITE_NAME: string;
+declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
+declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 
 let mainWindow: BrowserWindow | null = null;
 
-export function createWindow(preloadPath: string): BrowserWindow {
+export function createWindow(): BrowserWindow {
   const windowState = windowStateKeeper({
     defaultWidth: 1200,
     defaultHeight: 800,
@@ -19,28 +19,22 @@ export function createWindow(preloadPath: string): BrowserWindow {
     height: windowState.height,
     minWidth: 800,
     minHeight: 600,
-    titleBarStyle: process.platform === "darwin" ? "hidden" : "default",
+    titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+    trafficLightPosition: process.platform === "darwin" ? { x: 12, y: 12 } : undefined,
     titleBarOverlay:
       process.platform === "win32"
         ? { color: "#06080d", symbolColor: "#e0e0e0", height: 36 }
         : undefined,
     backgroundColor: "#06080d",
     webPreferences: {
-      preload: preloadPath,
+      preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
 
   windowState.manage(mainWindow);
-
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
-  } else {
-    mainWindow.loadFile(
-      `${__dirname}/../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
-    );
-  }
+  mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
   return mainWindow;
 }

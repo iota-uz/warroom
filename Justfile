@@ -117,11 +117,11 @@ build-web:
 
 # Install Electron app dependencies
 electron-install:
-  cd electron && npm install
+  cd electron && pnpm install
 
 # Run Electron app in dev mode (requires `just build` first for Go binary)
 electron-dev: build electron-install
-  cd electron && npm start
+  cd electron && pnpm start
 
 # Cross-compile Go binaries for Electron packaging
 electron-bins:
@@ -134,16 +134,16 @@ electron-bins:
 
 # Package Electron app (macOS)
 electron-make-mac: electron-bins electron-install
-  cd electron && npm run make -- --platform darwin
+  cd electron && pnpm run make -- --platform darwin
 
 # Package Electron app (Windows)
 electron-make-win: electron-install
   GOOS=windows GOARCH=amd64 go build -o electron/resources/bin/windows-amd64/warroom.exe ./cmd/warroom
-  cd electron && npm run make -- --platform win32
+  cd electron && pnpm run make -- --platform win32
 
 # Publish Electron app to GitHub Releases
 electron-publish: electron-bins electron-install
-  cd electron && npm run publish
+  cd electron && pnpm run publish
 
 # Remove build artifacts
 clean:

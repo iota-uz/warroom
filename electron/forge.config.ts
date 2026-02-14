@@ -2,7 +2,9 @@ import type { ForgeConfig } from "@electron-forge/shared-types";
 import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerSquirrel } from "@electron-forge/maker-squirrel";
 import { PublisherGithub } from "@electron-forge/publisher-github";
-import { VitePlugin } from "@electron-forge/plugin-vite";
+import { WebpackPlugin } from "@electron-forge/plugin-webpack";
+import { mainConfig } from "./webpack.main.config";
+import { rendererConfig } from "./webpack.renderer.config";
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -39,25 +41,23 @@ const config: ForgeConfig = {
     }),
   ],
   plugins: [
-    new VitePlugin({
-      build: [
-        {
-          entry: "src/main/index.ts",
-          config: "vite.main.config.ts",
-          target: "main",
-        },
-        {
-          entry: "src/preload/index.ts",
-          config: "vite.preload.config.ts",
-          target: "preload",
-        },
-      ],
-      renderer: [
-        {
-          name: "main_window",
-          config: "src/renderer/vite.config.ts",
-        },
-      ],
+    new WebpackPlugin({
+      mainConfig,
+      devContentSecurityPolicy:
+        "default-src 'self' 'unsafe-inline' data:; script-src 'self' 'unsafe-eval' 'unsafe-inline' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:;",
+      renderer: {
+        config: rendererConfig,
+        entryPoints: [
+          {
+            html: "./src/renderer/index.html",
+            js: "./src/renderer/src/main.tsx",
+            name: "main_window",
+            preload: {
+              js: "./src/preload/index.ts",
+            },
+          },
+        ],
+      },
     }),
   ],
 };

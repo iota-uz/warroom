@@ -232,7 +232,7 @@ func DefaultDebateResponses(rng *rand.Rand) *ScriptedAPI {
 	for _, m := range chatModels {
 		// First turn for each model: signal readiness to vote.
 		api.CallWithToolsResponses[m] = append(api.CallWithToolsResponses[m], ScriptedResponse{
-			Content: "__tool:start_vote__",
+			Content: "__warroom_sim_tool:start_vote__",
 			Prompt:  100, Complete: 20,
 		})
 		// Follow-up turn output after tool execution.

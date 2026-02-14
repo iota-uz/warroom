@@ -4,20 +4,16 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { Collapsible } from "../components/ui/Collapsible";
 import { useSessionDetail } from "../hooks/useSessions";
 
-const ROUND_LABELS: Record<string, string> = {
-  "0": "Research",
-  "1": "Pitch",
-  "2": "Challenge",
-  "3": "Convergence",
-  "4": "Synthesis",
-  "5": "Vote",
-};
+function renderEventContent(content?: string, toolName?: string): string {
+  if (toolName) return `${toolName}: ${content ?? ""}`.trim();
+  return content ?? "";
+}
 
 export function SessionDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { session, loading, error, getSummaries } = useSessionDetail(id!);
-
-  const summaries = getSummaries();
+  const { session, loading, error } = useSessionDetail(id!);
+  const transcript = session?.chat?.transcript ?? [];
+  const ballots = Object.entries(session?.chat?.vote_ballots ?? {});
 
   return (
     <PageShell>
@@ -52,25 +48,53 @@ export function SessionDetailPage() {
             </div>
           </div>
 
-          {summaries.length > 0 ? (
+          {session.chat?.final_outcome && (
+            <Collapsible
+              title="FINAL OUTCOME"
+              defaultOpen
+              className="bg-surface border border-border-dim rounded-lg px-5 py-4 mb-4"
+              buttonClassName="text-sm text-accent"
+              panelClassName="text-sm text-text font-body leading-relaxed"
+            >
+              {session.chat.final_outcome}
+            </Collapsible>
+          )}
+
+          {ballots.length > 0 && (
+            <Collapsible
+              title="BALLOTS"
+              defaultOpen
+              className="bg-surface border border-border-dim rounded-lg px-5 py-4 mb-4"
+              buttonClassName="text-sm text-accent"
+              panelClassName="text-sm text-text font-body leading-relaxed"
+            >
+              <div className="space-y-2">
+                {ballots.map(([actor, ballot]) => (
+                  <div key={actor}>
+                    <span className="text-accent">{actor}</span>: {ballot.vote} ({ballot.confidence}%)
+                  </div>
+                ))}
+              </div>
+            </Collapsible>
+          )}
+
+          {transcript.length > 0 ? (
             <div className="space-y-4">
-              {summaries.map(([round, summary]) => (
+              {transcript.map((ev) => (
                 <Collapsible
-                  key={round}
-                  title={`ROUND ${round} \u2014 ${ROUND_LABELS[round] ?? `Round ${round}`}`}
+                  key={ev.id}
+                  title={`TURN ${ev.turn} \u2014 ${(ev.actor || ev.role).toUpperCase()}`}
                   defaultOpen
                   className="bg-surface border border-border-dim rounded-lg px-5 py-4"
                   buttonClassName="text-sm text-accent"
-                  panelClassName="text-sm text-text font-body leading-relaxed"
+                  panelClassName="text-sm text-text font-body leading-relaxed whitespace-pre-wrap"
                 >
-                  {summary}
+                  {renderEventContent(ev.content, ev.toolName)}
                 </Collapsible>
               ))}
             </div>
           ) : (
-            <p className="text-subtle font-body">
-              No round summaries available.
-            </p>
+            <p className="text-subtle font-body">No transcript events available.</p>
           )}
         </>
       )}

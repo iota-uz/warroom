@@ -397,10 +397,11 @@ func (b *APIBridge) CallWithTools(ctx context.Context, modelID string, messages 
 
 func parseScriptedToolCalls(content string) ([]debate.ToolCall, string) {
 	trimmed := strings.TrimSpace(content)
-	if !strings.HasPrefix(trimmed, "__tool:") {
+	const prefix = "__warroom_sim_tool:"
+	if !strings.HasPrefix(trimmed, prefix) {
 		return nil, content
 	}
-	rest := strings.TrimPrefix(trimmed, "__tool:")
+	rest := strings.TrimPrefix(trimmed, prefix)
 	rest = strings.TrimSuffix(rest, "__")
 	parts := strings.SplitN(rest, " ", 2)
 	name := strings.TrimSpace(parts[0])

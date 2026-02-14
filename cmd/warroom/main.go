@@ -37,12 +37,12 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "warroom",
 	Short: "War Room — 6-model strategy debate TUI",
-	Long:  "Run a multi-LLM strategy debate. Topic is entered in the TUI. Use flags for topic file, no-discovery, or resume.",
+	Long:  "Run a multi-LLM debate in a single shared room. Use flags for topic file, preset, or resume.",
 	RunE:  run,
 }
 
 func init() {
-	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load debate brief from file (skip discovery)")
+	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load topic/brief from file")
 	rootCmd.Flags().StringVar(&resume, "resume", "", "Resume session: session ID (e.g. 20260209_123456) or 'latest'")
 	rootCmd.Flags().BoolVar(&cheapMode, "cheap", false, "Use cheaper models for local testing")
 	rootCmd.Flags().StringVar(&recordPath, "record", "", "Record API responses to cassette JSONL file")
@@ -72,9 +72,9 @@ func run(cmd *cobra.Command, args []string) error {
 	// --- Web server mode ---
 	if webMode {
 		return web.Serve(web.Options{
-			Port:        webPort,
-			CheapMode:   cheapMode,
-			PresetID:    presetFlag,
+			Port:      webPort,
+			CheapMode: cheapMode,
+			PresetID:  presetFlag,
 		})
 	}
 
@@ -106,7 +106,6 @@ func run(cmd *cobra.Command, args []string) error {
 			opts.InitialTopic = playbackAPI.FinalTopic()
 		}
 
-		// Force no-discovery for headless; for interactive, allow discovery
 		if headless {
 			return runHeadless(opts, HeadlessConfig{
 				SnapshotDir: snapshotDir,
