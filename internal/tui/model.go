@@ -40,10 +40,12 @@ type Model struct {
 	inputPhase debate.Phase // non-empty = pre-runner (api_key_setup, topic_input)
 
 	// TUI components
-	APIKeyInput *textinput.Model
-	TopicInput  *textinput.Model
-	AskUser     *AskModel
-	askToolID   string
+	APIKeyInput         *textinput.Model
+	TopicInput          *textinput.Model
+	OperatorInput       *textinput.Model
+	OperatorInputActive bool
+	AskUser             *AskModel
+	askToolID           string
 
 	// Dashboard view state
 	Width        int
@@ -486,6 +488,32 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if phase == debate.PhaseComplete {
 			return m, tea.Quit
 		}
+		if msg.String() == "v" && (phase == debate.PhaseChatRoom || phase == debate.PhaseAskUser || phase == debate.PhaseVoting) {
+			action := m.Runner.Handle(debate.ForceVoteResult{ByUser: true})
+			return m, m.handleAction(action)
+		}
+		if m.OperatorInputActive && m.OperatorInput != nil {
+			switch msg.String() {
+			case "esc":
+				m.OperatorInput = nil
+				m.OperatorInputActive = false
+				m.Runner.State().StatusLine = "Operator message cancelled."
+				return m, nil
+			case "enter":
+				text := strings.TrimSpace(m.OperatorInput.Value())
+				m.OperatorInput = nil
+				m.OperatorInputActive = false
+				if text == "" {
+					m.Runner.State().StatusLine = "Operator message is empty."
+					return m, nil
+				}
+				action := m.Runner.Handle(debate.OperatorMessageResult{Message: text})
+				return m, m.handleAction(action)
+			}
+			var cmd tea.Cmd
+			*m.OperatorInput, cmd = m.OperatorInput.Update(msg)
+			return m, cmd
+		}
 		if phase == debate.PhaseAskUser && m.AskUser != nil {
 			updated, cmd := m.AskUser.Update(msg)
 			m.AskUser = &updated
@@ -541,10 +569,42 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		switch msg.String() {
-		case "up", "down", "pgup", "pgdown":
+		case "m":
+			if phase == debate.PhaseChatRoom || phase == debate.PhaseVoting {
+				return m, m.showOperatorInput()
+			}
+		case "up", "k":
+			m.ActivityFeed.ScrollUp(1)
+			return m, nil
+		case "down", "j":
+			m.ActivityFeed.ScrollDown(1)
+			return m, nil
+		case "pgup", "u", "ctrl+u":
+			m.ActivityFeed.HalfPageUp()
+			return m, nil
+		case "pgdown", "d", "ctrl+d":
+			m.ActivityFeed.HalfPageDown()
+			return m, nil
+		case "g", "home":
+			m.ActivityFeed.GotoTop()
+			return m, nil
+		case "G", "end":
+			m.ActivityFeed.GotoBottom()
+			return m, nil
+		case "left", "right":
 			var cmd tea.Cmd
 			m.ActivityFeed, cmd = m.ActivityFeed.Update(msg)
 			return m, cmd
+		}
+
+	case tea.MouseMsg:
+		switch {
+		case msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonWheelUp:
+			m.ActivityFeed.ScrollUp(3)
+			return m, nil
+		case msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonWheelDown:
+			m.ActivityFeed.ScrollDown(3)
+			return m, nil
 		}
 
 	case AskUserDoneMsg:
@@ -611,6 +671,28 @@ func (m *Model) showTopicInput() tea.Cmd {
 	ti.Width = inputW
 	m.TopicInput = &ti
 	m.inputPhase = debate.PhaseTopicInput
+	return ti.Focus()
+}
+
+// showOperatorInput opens a composer for injecting an operator message into the room transcript.
+func (m *Model) showOperatorInput() tea.Cmd {
+	ti := textinput.New()
+	ti.Placeholder = "Type a message to inject into the room..."
+	ti.CharLimit = 4000
+	inputW := 80
+	if m.Width > 20 {
+		inputW = m.Width - 10
+	}
+	if inputW > 120 {
+		inputW = 120
+	}
+	if inputW < 40 {
+		inputW = 40
+	}
+	ti.Width = inputW
+	m.OperatorInput = &ti
+	m.OperatorInputActive = true
+	m.Runner.State().StatusLine = "Compose operator message (Enter to send, Esc to cancel)"
 	return ti.Focus()
 }
 

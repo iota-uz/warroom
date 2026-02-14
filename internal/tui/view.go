@@ -27,10 +27,28 @@ type ActivityEntry struct {
 	HasPreview bool   // true when Excerpt contains streaming preview content
 }
 
+// safeActivityFeedView returns a robust feed view and falls back to direct render
+// if the viewport is not ready or panics.
+func (m Model) safeActivityFeedView(maxW int) (out string) {
+	defer func() {
+		if recover() != nil {
+			out = m.renderFeedContent(maxW)
+		}
+	}()
+	out = m.ActivityFeed.View()
+	if strings.TrimSpace(out) == "" {
+		out = m.renderFeedContent(maxW)
+	}
+	return out
+}
+
 // View renders the TUI.
 func (m Model) View() string {
 	if m.Width == 0 || m.Height == 0 {
 		return m.renderMinimalView()
+	}
+	if m.OperatorInputActive {
+		return m.renderOperatorInputView()
 	}
 
 	phase := m.phase()
@@ -77,7 +95,11 @@ func renderBanner(width int) string {
 // renderModelLineup renders the model names in their colors.
 func (m Model) renderModelLineup(width int) string {
 	narrow := width < 80
-	order := m.agents().SpeakingOrderForRound(0)
+	agents := m.agents()
+	if agents == nil {
+		return sectionLabelStyle.Render("MODELS") + "\n" + dimStyle.Render(" (unavailable)")
+	}
+	order := agents.SpeakingOrderForRound(0)
 
 	var models []string
 	for _, key := range order {
@@ -144,6 +166,24 @@ func (m Model) renderInputView() string {
 		content.WriteString(dimStyle.Render("Press Enter to start \u00b7 q or ctrl+c to quit"))
 	}
 
+	content.WriteString("\n")
+	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
+}
+
+// renderOperatorInputView renders a centered composer for operator-injected messages.
+func (m Model) renderOperatorInputView() string {
+	var content strings.Builder
+	content.WriteString(renderBanner(m.Width))
+	content.WriteString("\n\n")
+	content.WriteString(sectionLabelStyle.Render("OPERATOR MESSAGE"))
+	content.WriteString("\n")
+	content.WriteString(dimStyle.Render("Inject guidance, constraints, or corrections into the room transcript."))
+	content.WriteString("\n\n")
+	if m.OperatorInput != nil {
+		content.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("\u203a ") + m.OperatorInput.View())
+	}
+	content.WriteString("\n\n")
+	content.WriteString(dimStyle.Render("Enter: send message · Esc: cancel"))
 	content.WriteString("\n")
 	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
 }
@@ -226,11 +266,11 @@ func (m Model) renderDiscoveryView() string {
 	if showStats {
 		discFeedW := ps.TotalW - statsWidth - 3
 		statsContent := m.renderStatsContent(statsWidth)
-		feedCol := renderColumn("DISCOVERY", m.ActivityFeed.View(), discFeedW, ps.BodyH)
+		feedCol := renderColumn("DISCOVERY", m.safeActivityFeedView(discFeedW), discFeedW, ps.BodyH)
 		statsCol := renderColumn("STATS", statsContent, statsWidth, ps.BodyH)
 		body = joinColumns([][]string{feedCol, statsCol}, ps.BodyH)
 	} else {
-		feedCol := renderColumn("DISCOVERY", m.ActivityFeed.View(), ps.TotalW, ps.BodyH)
+		feedCol := renderColumn("DISCOVERY", m.safeActivityFeedView(ps.TotalW), ps.TotalW, ps.BodyH)
 		body = strings.Join(feedCol, "\n")
 	}
 
@@ -254,7 +294,7 @@ func (m Model) renderDashboardView() string {
 	totalCost := m.totalCost()
 	header := renderHeader(-1, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
 
-	feedCol := renderColumn("ACTIVITY", m.ActivityFeed.View(), ps.FeedW, ps.BodyH)
+	feedCol := renderColumn("ACTIVITY", m.safeActivityFeedView(ps.FeedW), ps.FeedW, ps.BodyH)
 
 	var body string
 	if ps.ShowRoster && ps.ShowStats {
@@ -284,6 +324,9 @@ func (m Model) renderDashboardView() string {
 func (m Model) renderRosterContent(maxW int) string {
 	var b strings.Builder
 	agents := m.agents()
+	if agents == nil {
+		return dimStyle.Render(" Model roster unavailable")
+	}
 	state := m.state()
 	order := agents.SpeakingOrderForRound(0)
 
@@ -380,16 +423,24 @@ func (m Model) renderFeedContent(maxW int) string {
 		case "done":
 			charCount := dimStyle.Render(fmt.Sprintf("%s ch", formatNumber(entry.CharCount)))
 			b.WriteString(fmt.Sprintf("  %s%s: %s\n", name, codePart, charCount))
-			if entry.Excerpt != "" {
+			full := m.agentTurnContent(entry.Round, entry.ModelKey)
+			if strings.TrimSpace(full) == "" {
+				full = entry.Excerpt
+			}
+			if strings.TrimSpace(full) != "" {
 				excW := maxW - 6
 				if excW < 10 {
 					excW = 10
 				}
-				for _, excLine := range strings.Split(entry.Excerpt, "\n") {
-					if len(excLine) > excW {
-						excLine = excLine[:excW-3] + "..."
+				for _, para := range strings.Split(full, "\n") {
+					wrapped := wordWrap(strings.TrimSpace(para), excW)
+					for _, wl := range wrapped {
+						if strings.TrimSpace(wl) == "" {
+							b.WriteString("\n")
+							continue
+						}
+						b.WriteString("    " + excerptStyle.Render(wl) + "\n")
 					}
-					b.WriteString("    " + excerptStyle.Render(excLine) + "\n")
 				}
 			}
 		case "calling":
@@ -544,6 +595,21 @@ func formatCallElapsed(d time.Duration) string {
 		return fmt.Sprintf("%ds", s)
 	}
 	return fmt.Sprintf("%dm%02ds", s/60, s%60)
+}
+
+// agentTurnContent returns the latest full agent message for a turn/actor from transcript.
+func (m Model) agentTurnContent(turn int, actor string) string {
+	state := m.state()
+	for i := len(state.Transcript) - 1; i >= 0; i-- {
+		ev := state.Transcript[i]
+		if ev.Turn != turn || ev.Role != debate.TranscriptRoleAgent {
+			continue
+		}
+		if ev.Actor == actor {
+			return ev.Content
+		}
+	}
+	return ""
 }
 
 // truncatePreview returns the last portion of streaming content, limited to ~200 runes.

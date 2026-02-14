@@ -7,7 +7,7 @@ build:
 
 # Run warroom locally in cheap mode (go run under the hood)
 run *args='--cheap':
-  go run ./cmd/warroom {{ args }}
+  WARROOM_DEBUG_PANIC=1 go run ./cmd/warroom {{ args }}
 
 # Install the binary to $GOPATH/bin or $HOME/go/bin
 install:

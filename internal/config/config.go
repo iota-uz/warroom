@@ -20,15 +20,15 @@ var Models = map[string]string{
 
 // CheapModels maps the same keys to cheaper model IDs for local testing.
 var CheapModels = map[string]string{
-	"deepseek":   "deepseek/deepseek-v3.2",            // already cheap
-	"kimi":       "moonshotai/kimi-k2.5",               // already cheap
-	"gpt":        "openai/gpt-5-nano",                  // nano variant
-	"opus":       "anthropic/claude-haiku-4.5",          // haiku
-	"gemini":     "google/gemini-3-flash-preview",       // flash
-	"grok":       "x-ai/grok-4-1-fast-non-reasoning",   // fast non-reasoning
+	"deepseek":   "deepseek/deepseek-v3.2",        // already cheap
+	"kimi":       "moonshotai/kimi-k2.5",          // already cheap
+	"gpt":        "openai/gpt-5-nano",             // nano variant
+	"opus":       "anthropic/claude-haiku-4.5",    // haiku
+	"gemini":     "google/gemini-3-flash-preview", // flash
+	"grok":       "x-ai/grok-4.1-fast",            // fast
 	"sonar":      SonarModel,
-	"moderator":  ModeratorModel,                        // already flash
-	"summarizer": "google/gemini-3-flash-preview",       // flash instead of sonnet
+	"moderator":  ModeratorModel,                  // already flash
+	"summarizer": "google/gemini-3-flash-preview", // flash instead of sonnet
 }
 
 // CheapDisplayLabels maps model keys to short display labels for models that
@@ -66,33 +66,33 @@ var ModelColors = map[string]string{
 
 // ModelPricing: input $/1M, output $/1M
 var ModelPricing = map[string][2]float64{
-	"deepseek/deepseek-v3.2":              {0.25, 0.38},
-	"moonshotai/kimi-k2.5":                {0.45, 2.50},
-	"openai/gpt-5.2":                      {1.75, 14.00},
-	"anthropic/claude-opus-4.6":           {5.00, 25.00},
-	"google/gemini-3-pro-preview":         {2.00, 12.00},
-	"x-ai/grok-4":                         {3.00, 15.00},
-	"google/gemini-3-flash-preview":       {0.15, 0.60},
-	"perplexity/sonar-pro":                {1.00, 5.00},
-	"anthropic/claude-sonnet-4.5":         {3.00, 15.00},
-	"openai/gpt-5-nano":                   {0.10, 0.40},
-	"anthropic/claude-haiku-4.5":          {0.80, 4.00},
-	"x-ai/grok-4-1-fast-non-reasoning":   {0.30, 1.50},
+	"deepseek/deepseek-v3.2":        {0.25, 0.38},
+	"moonshotai/kimi-k2.5":          {0.45, 2.50},
+	"openai/gpt-5.2":                {1.75, 14.00},
+	"anthropic/claude-opus-4.6":     {5.00, 25.00},
+	"google/gemini-3-pro-preview":   {2.00, 12.00},
+	"x-ai/grok-4":                   {3.00, 15.00},
+	"google/gemini-3-flash-preview": {0.15, 0.60},
+	"perplexity/sonar-pro":          {1.00, 5.00},
+	"anthropic/claude-sonnet-4.5":   {3.00, 15.00},
+	"openai/gpt-5-nano":             {0.10, 0.40},
+	"anthropic/claude-haiku-4.5":    {0.80, 4.00},
+	"x-ai/grok-4.1-fast":            {0.30, 1.50},
 }
 
 // ModelConfig: max_tokens per model
 var ModelConfig = map[string]int{
-	"deepseek/deepseek-v3.2":              65536,
-	"moonshotai/kimi-k2.5":                65535,
-	"openai/gpt-5.2":                      128000,
-	"anthropic/claude-opus-4.6":           64000,
-	"google/gemini-3-pro-preview":         65536,
-	"x-ai/grok-4":                         128000,
-	"google/gemini-3-flash-preview":       8192,
-	"anthropic/claude-sonnet-4.5":         8192,
-	"openai/gpt-5-nano":                   16384,
-	"anthropic/claude-haiku-4.5":          8192,
-	"x-ai/grok-4-1-fast-non-reasoning":   32768,
+	"deepseek/deepseek-v3.2":        65536,
+	"moonshotai/kimi-k2.5":          65535,
+	"openai/gpt-5.2":                128000,
+	"anthropic/claude-opus-4.6":     64000,
+	"google/gemini-3-pro-preview":   65536,
+	"x-ai/grok-4":                   128000,
+	"google/gemini-3-flash-preview": 8192,
+	"anthropic/claude-sonnet-4.5":   8192,
+	"openai/gpt-5-nano":             16384,
+	"anthropic/claude-haiku-4.5":    8192,
+	"x-ai/grok-4.1-fast":            32768,
 }
 
 // NativeSearchProviders get built-in web search; others use warroom_search.
@@ -121,7 +121,6 @@ var SpeakingOrderByRound = [][]string{
 	{"gpt", "opus"},
 	{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
 }
-
 
 // APIKey returns the OpenRouter API key from OPENROUTER_API_KEY env first,
 // then from the system keyring (macOS Keychain) if not set.

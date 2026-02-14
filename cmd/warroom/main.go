@@ -15,6 +15,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func teaProgramOptions() []tea.ProgramOption {
+	opts := []tea.ProgramOption{
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+	}
+	if os.Getenv("WARROOM_DEBUG_PANIC") == "1" {
+		opts = append(opts, tea.WithoutCatchPanics())
+	}
+	return opts
+}
+
 func main() {
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
@@ -115,7 +126,7 @@ func run(cmd *cobra.Command, args []string) error {
 		}
 
 		model := tui.NewModel(opts)
-		p := tea.NewProgram(model, tea.WithAltScreen())
+		p := tea.NewProgram(model, teaProgramOptions()...)
 		_, err = p.Run()
 		return err
 	}
@@ -141,7 +152,7 @@ func run(cmd *cobra.Command, args []string) error {
 		opts.API = recorder
 
 		model := tui.NewModel(opts)
-		p := tea.NewProgram(model, tea.WithAltScreen())
+		p := tea.NewProgram(model, teaProgramOptions()...)
 		finalModel, err := p.Run()
 		if err != nil {
 			return err
@@ -156,7 +167,7 @@ func run(cmd *cobra.Command, args []string) error {
 
 	// --- Normal mode ---
 	model := tui.NewModel(opts)
-	p := tea.NewProgram(model, tea.WithAltScreen())
+	p := tea.NewProgram(model, teaProgramOptions()...)
 	_, err := p.Run()
 	return err
 }

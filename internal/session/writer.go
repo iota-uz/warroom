@@ -253,11 +253,12 @@ func (w *Writer) WriteChatState(snapshot debate.ChatSessionSnapshot) error {
 		TotalCost:        snapshot.TotalCost,
 		LogLines:         append([]string(nil), snapshot.LogLines...),
 	}
-	if snapshot.Phase == debate.PhaseComplete {
+	switch snapshot.Phase {
+	case debate.PhaseComplete:
 		w.data.Status = "complete"
-	} else if snapshot.Phase == debate.PhaseError {
+	case debate.PhaseError:
 		w.data.Status = "error"
-	} else {
+	default:
 		w.data.Status = "in_progress"
 	}
 	return w.flushLocked()

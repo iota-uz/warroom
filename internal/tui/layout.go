@@ -196,7 +196,7 @@ func renderHeader(round int, roundName string, totalCost float64, elapsed time.D
 // renderStatusBar renders the horizontal rule and status bar.
 func renderStatusBar(action string, width int) string {
 	rule := horizontalRule(width)
-	hints := dimStyle.Render("↑↓  q")
+	hints := dimStyle.Render("↑↓/Pg  m:msg  v:vote  q")
 	left := statusBarStyle.Render("  " + action)
 
 	leftW := lipgloss.Width(left)

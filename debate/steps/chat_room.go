@@ -135,11 +135,11 @@ func (s *ChatRoomStep) Handle(state *debate.State, result debate.Result) debate.
 			answer = "Operator cancelled."
 		}
 		state.AddTranscript(debate.TranscriptEvent{
-			Turn:      state.CurrentTurn,
-			Role:      debate.TranscriptRoleUser,
-			Actor:     "operator",
-			Content:   answer,
-			ToolName:  "ask_user",
+			Turn:       state.CurrentTurn,
+			Role:       debate.TranscriptRoleUser,
+			Actor:      "operator",
+			Content:    answer,
+			ToolName:   "ask_user",
 			ToolCallID: s.pendingAskID,
 		})
 		s.workingMessages = append(s.workingMessages, debate.Message{
@@ -151,6 +151,21 @@ func (s *ChatRoomStep) Handle(state *debate.State, result debate.Result) debate.
 		state.Phase = debate.PhaseChatRoom
 		state.StatusLine = fmt.Sprintf("Turn %d — %s", state.CurrentTurn+1, s.workingAlias)
 		return s.callCurrentModel(state)
+
+	case debate.OperatorMessageResult:
+		msg := strings.TrimSpace(r.Message)
+		if msg == "" {
+			return debate.NoneAction{}
+		}
+		state.AddTranscript(debate.TranscriptEvent{
+			Turn:    state.CurrentTurn,
+			Role:    debate.TranscriptRoleUser,
+			Actor:   "operator",
+			Content: msg,
+		})
+		state.AddSystemActivity("Operator: " + debate.Trunc(msg, 120))
+		// Keep waiting for the current sub-state; this is an injected note for future turns.
+		return s.persistThen(debate.NoneAction{})
 
 	case debate.LLMWithToolsResult:
 		if s.sub != roomWaitModel {
@@ -282,11 +297,11 @@ func (s *ChatRoomStep) executeTool(state *debate.State, alias string, tc debate.
 	switch tc.Name {
 	case "ask_user":
 		state.AddTranscript(debate.TranscriptEvent{
-			Turn:      state.CurrentTurn,
-			Role:      debate.TranscriptRoleTool,
-			Actor:     alias,
-			Content:   tc.Arguments,
-			ToolName:  "ask_user",
+			Turn:       state.CurrentTurn,
+			Role:       debate.TranscriptRoleTool,
+			Actor:      alias,
+			Content:    tc.Arguments,
+			ToolName:   "ask_user",
 			ToolCallID: tc.ID,
 		})
 		return "", &debate.AskUserAction{ToolCallID: tc.ID, ArgsJSON: tc.Arguments}, nil
@@ -304,11 +319,11 @@ func (s *ChatRoomStep) executeTool(state *debate.State, alias string, tc debate.
 		}
 		out := strconv.FormatFloat(v, 'f', -1, 64)
 		state.AddTranscript(debate.TranscriptEvent{
-			Turn:      state.CurrentTurn,
-			Role:      debate.TranscriptRoleTool,
-			Actor:     alias,
-			Content:   out,
-			ToolName:  "calculate",
+			Turn:       state.CurrentTurn,
+			Role:       debate.TranscriptRoleTool,
+			Actor:      alias,
+			Content:    out,
+			ToolName:   "calculate",
 			ToolCallID: tc.ID,
 		})
 		return out, nil, nil
@@ -319,11 +334,11 @@ func (s *ChatRoomStep) executeTool(state *debate.State, alias string, tc debate.
 			return "", nil, err
 		}
 		state.AddTranscript(debate.TranscriptEvent{
-			Turn:      state.CurrentTurn,
-			Role:      debate.TranscriptRoleTool,
-			Actor:     alias,
-			Content:   out,
-			ToolName:  "transcript_search",
+			Turn:       state.CurrentTurn,
+			Role:       debate.TranscriptRoleTool,
+			Actor:      alias,
+			Content:    out,
+			ToolName:   "transcript_search",
 			ToolCallID: tc.ID,
 		})
 		return out, nil, nil
@@ -331,11 +346,11 @@ func (s *ChatRoomStep) executeTool(state *debate.State, alias string, tc debate.
 	case "start_vote":
 		state.VoteIntents[alias] = true
 		state.AddTranscript(debate.TranscriptEvent{
-			Turn:      state.CurrentTurn,
-			Role:      debate.TranscriptRoleTool,
-			Actor:     alias,
-			Content:   alias + " signaled readiness to vote.",
-			ToolName:  "start_vote",
+			Turn:       state.CurrentTurn,
+			Role:       debate.TranscriptRoleTool,
+			Actor:      alias,
+			Content:    alias + " signaled readiness to vote.",
+			ToolName:   "start_vote",
 			ToolCallID: tc.ID,
 		})
 		out := fmt.Sprintf("Recorded start_vote from %s (%d/%d).", alias, len(state.VoteIntents), len(s.order))

@@ -271,17 +271,33 @@ func (b DefaultBuilder) RoomSystemPrompt(modelKey string, alias string, topic st
 }
 
 func (b DefaultBuilder) RoomUserPrompt(_ string, ctx debate.RoomPromptContext) string {
+	const maxEventChars = 1200
+	const maxTranscriptChars = 18000
+
 	var transcript strings.Builder
+	remaining := maxTranscriptChars
 	for _, ev := range ctx.RecentEvents {
 		actor := ev.Actor
 		if actor == "" {
 			actor = string(ev.Role)
 		}
-		if ev.ToolName != "" {
-			transcript.WriteString(fmt.Sprintf("[%d] %s (%s): %s\n", ev.Turn, actor, ev.ToolName, ev.Content))
-			continue
+		content := strings.TrimSpace(ev.Content)
+		if len(content) > maxEventChars {
+			content = content[:maxEventChars] + " ... [truncated]"
 		}
-		transcript.WriteString(fmt.Sprintf("[%d] %s: %s\n", ev.Turn, actor, ev.Content))
+
+		var line string
+		if ev.ToolName != "" {
+			line = fmt.Sprintf("[%d] %s (%s): %s\n", ev.Turn, actor, ev.ToolName, content)
+		} else {
+			line = fmt.Sprintf("[%d] %s: %s\n", ev.Turn, actor, content)
+		}
+		if len(line) > remaining {
+			transcript.WriteString("[...] recent transcript trimmed for context budget\n")
+			break
+		}
+		transcript.WriteString(line)
+		remaining -= len(line)
 	}
 	if transcript.Len() == 0 {
 		transcript.WriteString("(no prior events)\n")

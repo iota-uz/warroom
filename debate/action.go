@@ -184,6 +184,13 @@ type UserAnswerResult struct {
 
 func (UserAnswerResult) debateResult() {}
 
+// OperatorMessageResult is an operator-injected free-form message in chat room mode.
+type OperatorMessageResult struct {
+	Message string
+}
+
+func (OperatorMessageResult) debateResult() {}
+
 // PersistResult is the result of a PersistAction.
 type PersistResult struct {
 	Err error

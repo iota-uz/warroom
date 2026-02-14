@@ -26,9 +26,7 @@ func (p *Provider) Call(ctx context.Context, modelID string, messages []debate.M
 	if err != nil {
 		return debate.CallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 16000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
 
 	req := openai.ChatCompletionRequest{
 		Model:     modelID,
@@ -65,16 +63,14 @@ func (p *Provider) CallWithTools(ctx context.Context, modelID string, messages [
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 16000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
 
 	req := openai.ChatCompletionRequest{
 		Model:     modelID,
 		Messages:  debateMessagesToOpenAI(messages),
 		MaxTokens: maxTokens,
 	}
-	if len(tools) > 0 {
+	if len(tools) > 0 && !modelToolsUnsupported(modelID) {
 		req.Tools = debateToolSchemasToOpenAI(tools)
 		req.ToolChoice = "auto"
 	}
@@ -86,6 +82,18 @@ func (p *Provider) CallWithTools(ctx context.Context, modelID string, messages [
 		r, e := client.CreateChatCompletion(ctx, req)
 		return callResult{r}, e
 	})
+	if err != nil {
+		if len(req.Tools) > 0 && isBadRequest400(err) {
+			// Model likely rejects tool-calling payload; retry without tools and remember.
+			markModelToolsUnsupported(modelID)
+			req.Tools = nil
+			req.ToolChoice = ""
+			result, err = retryCall(func() (callResult, error) {
+				r, e := client.CreateChatCompletion(ctx, req)
+				return callResult{r}, e
+			})
+		}
+	}
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
@@ -110,9 +118,7 @@ func (p *Provider) CallDiscovery(ctx context.Context, modelID string, messages [
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 2000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 2000)
 
 	req := openai.ChatCompletionRequest{
 		Model:     modelID,
@@ -159,13 +165,11 @@ func (p *Provider) CallWithToolsStreaming(ctx context.Context, modelID string, m
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 16000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
 
 	msgs := debateMessagesToOpenAI(messages)
 	var oaiTools []openai.Tool
-	if len(tools) > 0 {
+	if len(tools) > 0 && !modelToolsUnsupported(modelID) {
 		oaiTools = debateToolSchemasToOpenAI(tools)
 	}
 
@@ -215,9 +219,7 @@ func (p *Provider) CallDiscoveryStreaming(ctx context.Context, modelID string, m
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 2000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 2000)
 
 	modelKey := modelKeyForID(modelID)
 
@@ -230,7 +232,7 @@ func (p *Provider) CallDiscoveryStreaming(ctx context.Context, modelID string, m
 			IncludeUsage: true,
 		},
 	}
-	if len(tools) > 0 {
+	if len(tools) > 0 && !modelToolsUnsupported(modelID) {
 		req.Tools = debateToolSchemasToOpenAI(tools)
 		req.ToolChoice = "auto"
 	}
