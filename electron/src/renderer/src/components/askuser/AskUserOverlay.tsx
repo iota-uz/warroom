@@ -1,42 +1,12 @@
 import { useState, useCallback } from "react";
 import type { AskUserQuestion } from "../../types/protocol";
+import { formatAnswers, type QuestionAnswer } from "./formatAnswers";
+import { QuestionStep } from "./QuestionStep";
 
 interface AskUserOverlayProps {
   argsJSON: string;
   toolCallID: string;
   onAnswer: (toolCallID: string, answer: string) => void;
-}
-
-interface QuestionAnswer {
-  selected: Set<number>;
-  customText: string;
-}
-
-function formatAnswers(
-  questions: AskUserQuestion[],
-  answers: QuestionAnswer[],
-): string {
-  const parts: string[] = [];
-  for (let i = 0; i < questions.length; i++) {
-    const q = questions[i];
-    const a = answers[i];
-    if (!a) continue;
-
-    const answerParts: string[] = [];
-    for (const idx of a.selected) {
-      if (idx < q.options.length) {
-        answerParts.push(q.options[idx].label);
-      }
-    }
-    if (a.customText.trim()) {
-      answerParts.push(a.customText.trim());
-    }
-
-    const ansText =
-      answerParts.length > 0 ? answerParts.join(", ") : "(no answer)";
-    parts.push(`${q.header}: ${ansText}`);
-  }
-  return parts.join("\n");
 }
 
 export function AskUserOverlay({
@@ -84,7 +54,6 @@ export function AskUserOverlay({
         next.clear();
         next.add(optIndex);
       }
-      // Clear custom text when selecting a predefined option
       return { ...a, selected: next, customText: "" };
     });
   };
@@ -92,15 +61,13 @@ export function AskUserOverlay({
   const setCustomText = (text: string) => {
     updateAnswer(currentStep, (a) => ({
       ...a,
-      selected: new Set<number>(), // Deselect predefined options
+      selected: new Set<number>(),
       customText: text,
     }));
   };
 
   const hasAnswer = (a: QuestionAnswer) =>
     a.selected.size > 0 || a.customText.trim() !== "";
-  const isOtherSelected =
-    currentA.selected.size === 0 && currentA.customText !== "";
 
   const handleSubmit = () => {
     const formatted = formatAnswers(questions, answers);
@@ -109,7 +76,6 @@ export function AskUserOverlay({
     }
   };
 
-  // Single-question shortcut: submit immediately on option click
   const isSingleSimple = totalSteps === 1 && !currentQ.multiSelect;
   const handleOptionClick = (optIndex: number) => {
     if (isSingleSimple) {
@@ -186,168 +152,17 @@ export function AskUserOverlay({
           </div>
         )}
 
-        {/* Question text */}
-        <div className="px-4 pb-2">
-          <p className="text-sm leading-relaxed text-text font-body">
-            {currentQ.question}
-          </p>
-          {currentQ.multiSelect && (
-            <p className="mt-0.5 text-[11px] text-muted italic">
-              Select all that apply
-            </p>
-          )}
-        </div>
-
-        {/* Options as radio/checkbox cards */}
-        {currentQ.options.length > 0 && (
-          <div className="px-4 pb-1.5 space-y-1">
-            {currentQ.options.map((opt, j) => {
-              const isSelected = currentA.selected.has(j);
-              return (
-                <label
-                  key={j}
-                  className={[
-                    "group flex items-start gap-3 px-3 py-2 rounded-md cursor-pointer",
-                    "border transition-all duration-150",
-                    isSelected
-                      ? "border-accent/40 bg-accent/5"
-                      : "border-transparent hover:border-border-bright hover:bg-surface-2/50",
-                  ].join(" ")}
-                >
-                  {/* Radio / Checkbox indicator */}
-                  <span
-                    className={[
-                      "flex-shrink-0 flex items-center justify-center w-4 h-4 mt-0.5 transition-all duration-150",
-                      currentQ.multiSelect ? "rounded-[3px]" : "rounded-full",
-                      isSelected
-                        ? "bg-accent border-accent text-base"
-                        : "border border-border-bright group-hover:border-muted",
-                    ].join(" ")}
-                  >
-                    {isSelected &&
-                      (currentQ.multiSelect ? (
-                        <svg
-                          className="w-2.5 h-2.5"
-                          viewBox="0 0 12 12"
-                          fill="none"
-                        >
-                          <path
-                            d="M2.5 6L5 8.5L9.5 3.5"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      ) : (
-                        <span className="w-1.5 h-1.5 rounded-full bg-base" />
-                      ))}
-                  </span>
-                  <input
-                    type={currentQ.multiSelect ? "checkbox" : "radio"}
-                    name={`question-${currentStep}`}
-                    checked={isSelected}
-                    onChange={() => handleOptionClick(j)}
-                    className="sr-only"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <span
-                      className={[
-                        "text-sm transition-colors duration-150 font-body",
-                        isSelected ? "text-text-bright font-medium" : "text-text",
-                      ].join(" ")}
-                    >
-                      {opt.label}
-                    </span>
-                    {opt.description && (
-                      <span className="block text-[11px] text-muted mt-0.5 leading-snug">
-                        {opt.description}
-                      </span>
-                    )}
-                  </div>
-                </label>
-              );
-            })}
-
-            {/* "Other" option */}
-            <label
-              className={[
-                "group flex items-center gap-3 px-3 py-2 rounded-md cursor-pointer",
-                "border transition-all duration-150",
-                isOtherSelected
-                  ? "border-accent/40 bg-accent/5"
-                  : "border-transparent hover:border-border-bright hover:bg-surface-2/50",
-              ].join(" ")}
-            >
-              <span
-                className={[
-                  "flex-shrink-0 flex items-center justify-center w-4 h-4 transition-all duration-150",
-                  currentQ.multiSelect ? "rounded-[3px]" : "rounded-full",
-                  isOtherSelected
-                    ? "bg-accent border-accent text-base"
-                    : "border border-border-bright group-hover:border-muted",
-                ].join(" ")}
-              >
-                {isOtherSelected &&
-                  (currentQ.multiSelect ? (
-                    <svg
-                      className="w-2.5 h-2.5"
-                      viewBox="0 0 12 12"
-                      fill="none"
-                    >
-                      <path
-                        d="M2.5 6L5 8.5L9.5 3.5"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  ) : (
-                    <span className="w-1.5 h-1.5 rounded-full bg-base" />
-                  ))}
-              </span>
-              <input
-                type={currentQ.multiSelect ? "checkbox" : "radio"}
-                name={`question-${currentStep}`}
-                checked={isOtherSelected}
-                onChange={() => {
-                  /* Handled by text input focus/change */
-                }}
-                className="sr-only"
-              />
-              <span
-                className={[
-                  "text-sm transition-colors duration-150 font-body",
-                  isOtherSelected ? "text-text-bright font-medium" : "text-muted",
-                ].join(" ")}
-              >
-                Other
-              </span>
-            </label>
-          </div>
-        )}
-
-        {/* Free text input */}
-        <div className="px-4 pb-2">
-          <div className={currentQ.options.length > 0 ? "pl-7" : ""}>
-            <input
-              type="text"
-              value={currentA.customText}
-              onChange={(e) => setCustomText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && isSingleSimple) {
-                  const text = currentA.customText.trim();
-                  if (text) {
-                    onAnswer(toolCallID, `${currentQ.header}: ${text}`);
-                  }
-                }
-              }}
-              placeholder="Or type your own response..."
-              className="w-full bg-base border border-border-dim rounded-md px-3 py-2 text-text text-sm font-body placeholder:text-subtle focus:outline-none focus:ring-1 focus:ring-accent/50 focus:border-accent/40 transition-all duration-200"
-            />
-          </div>
-        </div>
+        <QuestionStep
+          question={currentQ}
+          answer={currentA}
+          onToggle={handleOptionClick}
+          onCustomText={setCustomText}
+          isSingleSimple={isSingleSimple}
+          onImmediateSubmit={(text) =>
+            onAnswer(toolCallID, `${currentQ.header}: ${text}`)
+          }
+          stepIndex={currentStep}
+        />
 
         {/* Footer with navigation */}
         <div className="flex items-center justify-between gap-2 px-4 pt-1 pb-3">
@@ -358,7 +173,7 @@ export function AskUserOverlay({
                 onClick={handleBack}
                 className="cursor-pointer flex items-center gap-1 px-2.5 py-1.5 text-xs text-muted hover:text-text font-display tracking-wider rounded-md hover:bg-surface-2 transition-colors"
               >
-                ← BACK
+                &larr; BACK
               </button>
             )}
           </div>
@@ -373,7 +188,7 @@ export function AskUserOverlay({
                 : "bg-surface-2 text-subtle cursor-not-allowed",
             ].join(" ")}
           >
-            {isLastStep || totalSteps === 1 ? "TRANSMIT" : "NEXT →"}
+            {isLastStep || totalSteps === 1 ? "TRANSMIT" : "NEXT \u2192"}
           </button>
         </div>
       </form>

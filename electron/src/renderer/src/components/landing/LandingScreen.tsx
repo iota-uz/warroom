@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
+import { PageShell } from "../../layouts/PageShell";
 
 export function LandingScreen() {
   const [topic, setTopic] = useState("");
@@ -16,9 +17,8 @@ export function LandingScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-dot-grid flex items-center justify-center relative">
-      <div className="noise-overlay" />
-      <div className="w-full max-w-2xl px-6 animate-fade-in">
+    <PageShell maxWidth="2xl" centered>
+      <div className="w-full animate-fade-in">
         {/* Logo */}
         <div className="text-center mb-12">
           <h1 className="font-display font-bold text-5xl md:text-6xl text-accent tracking-[0.3em] mb-4">
@@ -75,6 +75,6 @@ export function LandingScreen() {
           MULTI-LLM STRATEGY DEBATE ENGINE
         </p>
       </div>
-    </div>
+    </PageShell>
   );
 }

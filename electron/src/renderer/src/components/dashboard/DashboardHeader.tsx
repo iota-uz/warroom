@@ -1,5 +1,5 @@
-import { Badge } from "../shared/Badge";
-import { GlowDot } from "../shared/GlowDot";
+import { Badge } from "../ui/Badge";
+import { GlowDot } from "../ui/GlowDot";
 import { PHASE_LABELS } from "../../lib/models";
 import { useElapsedTimer } from "../../hooks/useElapsedTimer";
 
@@ -58,7 +58,7 @@ export function DashboardHeader({
   }
 
   return (
-    <header className="border-b border-border-dim">
+    <header className="border-b border-border-dim pt-9">
       {/* Top bar */}
       <div className={`flex items-center justify-between px-4 py-3 ${isInterviewPhase ? "max-w-2xl mx-auto w-full" : ""}`}>
         <div className="flex items-center gap-4">

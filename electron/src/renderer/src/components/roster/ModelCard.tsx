@@ -1,4 +1,4 @@
-import { GlowDot } from "../shared/GlowDot";
+import { GlowDot } from "../ui/GlowDot";
 import type { ModelMeta } from "../../lib/models";
 
 interface ModelCardProps {
