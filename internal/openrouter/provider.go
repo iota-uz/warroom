@@ -148,6 +148,126 @@ func (p *Provider) CallDiscovery(ctx context.Context, modelID string, messages [
 	}, nil
 }
 
+// Compile-time check: Provider implements debate.StreamingProvider.
+var _ debate.StreamingProvider = (*Provider)(nil)
+
+// CallWithToolsStreaming implements debate.StreamingProvider.CallWithToolsStreaming.
+// It streams partial content on eventCh and runs the full tool loop internally.
+func (p *Provider) CallWithToolsStreaming(ctx context.Context, modelID string, messages []debate.Message, maxTokens int, tools []debate.ToolSchema, eventCh chan<- debate.StreamEvent) (debate.ToolCallResult, error) {
+	client, err := openRouterClient()
+	if err != nil {
+		return debate.ToolCallResult{}, err
+	}
+	if maxTokens <= 0 {
+		maxTokens = 16000
+	}
+
+	msgs := debateMessagesToOpenAI(messages)
+	var oaiTools []openai.Tool
+	if len(tools) > 0 {
+		oaiTools = debateToolSchemasToOpenAI(tools)
+	}
+
+	modelKey := modelKeyForID(modelID)
+
+	req := openai.ChatCompletionRequest{
+		Model:     modelID,
+		Messages:  msgs,
+		MaxTokens: maxTokens,
+		Stream:    true,
+		StreamOptions: &openai.StreamOptions{
+			IncludeUsage: true,
+		},
+	}
+	if len(oaiTools) > 0 {
+		req.Tools = oaiTools
+		req.ToolChoice = "auto"
+	}
+
+	// Bridge: streamOneCall uses openrouter.StreamEvent, caller expects debate.StreamEvent.
+	internalCh := make(chan StreamEvent, 32)
+	fwdDone := make(chan struct{})
+	go func() {
+		forwardStreamEvents(internalCh, eventCh)
+		close(fwdDone)
+	}()
+
+	content, reasoning, toolCalls, pt, ct, streamErr := streamOneCall(client, req, modelKey, internalCh)
+	close(internalCh)
+	<-fwdDone // wait for forwarder to drain before returning
+	if streamErr != nil {
+		return p.CallWithTools(ctx, modelID, messages, maxTokens, tools)
+	}
+
+	return debate.ToolCallResult{
+		Content:          content,
+		Reasoning:        reasoning,
+		ToolCalls:        openAIToolCallsToDebate(toolCalls),
+		PromptTokens:     pt,
+		CompletionTokens: ct,
+	}, nil
+}
+
+// CallDiscoveryStreaming implements debate.StreamingProvider.CallDiscoveryStreaming.
+func (p *Provider) CallDiscoveryStreaming(ctx context.Context, modelID string, messages []debate.DiscoveryMessage, maxTokens int, tools []debate.ToolSchema, eventCh chan<- debate.StreamEvent) (debate.ToolCallResult, error) {
+	client, err := openRouterClient()
+	if err != nil {
+		return debate.ToolCallResult{}, err
+	}
+	if maxTokens <= 0 {
+		maxTokens = 2000
+	}
+
+	modelKey := modelKeyForID(modelID)
+
+	req := openai.ChatCompletionRequest{
+		Model:     modelID,
+		Messages:  debateDiscoveryToOpenAI(messages),
+		MaxTokens: maxTokens,
+		Stream:    true,
+		StreamOptions: &openai.StreamOptions{
+			IncludeUsage: true,
+		},
+	}
+	if len(tools) > 0 {
+		req.Tools = debateToolSchemasToOpenAI(tools)
+		req.ToolChoice = "auto"
+	}
+
+	internalCh := make(chan StreamEvent, 32)
+	fwdDone := make(chan struct{})
+	go func() {
+		forwardStreamEvents(internalCh, eventCh)
+		close(fwdDone)
+	}()
+
+	content, reasoning, toolCalls, pt, ct, streamErr := streamOneCall(client, req, modelKey, internalCh)
+	close(internalCh)
+	<-fwdDone // wait for forwarder to drain before returning
+	if streamErr != nil {
+		return p.CallDiscovery(ctx, modelID, messages, maxTokens, tools)
+	}
+
+	return debate.ToolCallResult{
+		Content:          content,
+		Reasoning:        reasoning,
+		ToolCalls:        openAIToolCallsToDebate(toolCalls),
+		PromptTokens:     pt,
+		CompletionTokens: ct,
+	}, nil
+}
+
+// forwardStreamEvents converts openrouter.StreamEvent to debate.StreamEvent.
+func forwardStreamEvents(src <-chan StreamEvent, dst chan<- debate.StreamEvent) {
+	for ev := range src {
+		dst <- debate.StreamEvent{
+			ModelKey: ev.ModelKey,
+			Type:     debate.StreamEventType(ev.Type),
+			Content:  ev.Content,
+		}
+	}
+}
+
 // --- Type conversion helpers ---
 
 func debateMessagesToOpenAI(msgs []debate.Message) []openai.ChatCompletionMessage {
