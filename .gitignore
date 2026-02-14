@@ -53,5 +53,10 @@ Thumbs.db
 .eval/cache/
 .eval/results/
 
+# Web UI build artifacts
+web/node_modules/
+web/dist/
+internal/web/dist/
+
 # Misc
 VERDICT_*.md

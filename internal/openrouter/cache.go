@@ -106,6 +106,32 @@ func (c *CachingAPI) Call(modelKey string, messages []Message, maxTokens int) (s
 	return content, pt, ct, nil
 }
 
+// CallWithResponseFormat implements OpenRouterAPI with caching.
+func (c *CachingAPI) CallWithResponseFormat(modelKey string, messages []Message, maxTokens int, responseFormat interface{}) (string, int, int, error) {
+	key := c.cacheKey("callWithResponseFormat", modelKey, messages, maxTokens, map[string]interface{}{
+		"responseFormat": responseFormat,
+	})
+	if cached, err := c.readCache(key); err == nil {
+		var resp cachedCallResponse
+		if json.Unmarshal(cached, &resp) == nil {
+			c.hits.Add(1)
+			return resp.Content, resp.PromptTokens, resp.CompletionTokens, nil
+		}
+	}
+
+	c.misses.Add(1)
+	content, pt, ct, err := c.inner.CallWithResponseFormat(modelKey, messages, maxTokens, responseFormat)
+	if err != nil {
+		return content, pt, ct, err
+	}
+
+	resp := cachedCallResponse{Content: content, PromptTokens: pt, CompletionTokens: ct}
+	if data, jerr := json.Marshal(resp); jerr == nil {
+		_ = c.writeCache(key, data)
+	}
+	return content, pt, ct, nil
+}
+
 // CallDiscoveryStep implements OpenRouterAPI with caching.
 func (c *CachingAPI) CallDiscoveryStep(messages []DiscoveryMessage, tools []openai.Tool, maxTokens int) (string, []openai.ToolCall, int, int, error) {
 	key := c.discoveryKey(messages, tools, maxTokens)

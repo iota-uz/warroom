@@ -1,82 +1,16 @@
 #!/usr/bin/env python3
-"""Score War Room eval results.
+"""Score War Room eval results (decision-based benchmark).
 
-Reads a results JSON file, scores each question against ground truth,
-updates the JSON with `correct` field and aggregate accuracy.
+Reads a results JSON file produced by `go run ./cmd/eval` and prints
+a detailed summary of judge scores, baseline comparisons, and trap accuracy.
 
 Usage: python .eval/scoring/score.py .eval/results/<run>.json
-
-Scoring routes by question type (inferred from presence of choices):
-  - Multiple-choice: letter exact match (case-insensitive)
-  - Open-ended: sympy.simplify comparison with numeric/string fallback
 """
 
 import json
-import re
 import sys
 from collections import defaultdict
 from pathlib import Path
-
-
-def score_mc(predicted: str, ground_truth: str) -> bool:
-    """Letter exact match (case-insensitive)."""
-    return predicted.strip().upper() == ground_truth.strip().upper()
-
-
-def score_open(predicted: str, ground_truth: str) -> bool:
-    """Math scoring: try sympy simplification, fall back to string/numeric."""
-    predicted = clean_latex(predicted)
-    ground_truth = clean_latex(ground_truth)
-
-    # Try exact string match first
-    if predicted.strip() == ground_truth.strip():
-        return True
-
-    # Try numeric comparison
-    try:
-        pred_num = float(predicted.replace(",", ""))
-        gt_num = float(ground_truth.replace(",", ""))
-        if abs(pred_num - gt_num) < 1e-6:
-            return True
-    except (ValueError, TypeError):
-        pass
-
-    # Try sympy
-    try:
-        from sympy import simplify, sympify
-        from sympy.parsing.latex import parse_latex
-
-        try:
-            pred_expr = parse_latex(predicted)
-        except Exception:
-            pred_expr = sympify(predicted)
-
-        try:
-            gt_expr = parse_latex(ground_truth)
-        except Exception:
-            gt_expr = sympify(ground_truth)
-
-        diff = simplify(pred_expr - gt_expr)
-        return diff == 0
-    except Exception:
-        pass
-
-    return False
-
-
-def clean_latex(s: str) -> str:
-    """Remove common LaTeX formatting."""
-    s = s.strip()
-    s = re.sub(r"\\text\{([^}]*)\}", r"\1", s)
-    s = s.strip("$")
-    s = s.replace("\\left", "").replace("\\right", "")
-    return s.strip()
-
-
-def is_multiple_choice(q: dict) -> bool:
-    """Check if a question is multiple-choice (has choices)."""
-    choices = q.get("choices")
-    return isinstance(choices, dict) and len(choices) > 0
 
 
 def main():
@@ -92,83 +26,123 @@ def main():
     with open(results_path) as f:
         run = json.load(f)
 
-    correct = 0
-    total = 0
-    errors = 0
+    scenarios = run.get("scenarios", [])
+    metrics = run.get("metrics")
+    mode = run.get("mode", "unknown")
 
-    # Per-source tracking
-    source_stats = defaultdict(lambda: {"correct": 0, "total": 0, "errors": 0})
+    print(f"\n{'=' * 60}")
+    print(f"Benchmark: {run.get('benchmark', 'decisions')}")
+    print(f"Mode:      {mode}")
+    print(f"Scenarios: {len(scenarios)}")
+    print(f"Cost:      ${run.get('total_cost_usd', 0):.4f}")
+    print(f"{'=' * 60}")
 
-    for q in run["questions"]:
-        source = q.get("source", "unknown")
+    # Headline metrics
+    if metrics:
+        print(f"\n--- Headline Metrics ---")
+        print(f"  Debate score:       {metrics.get('debate_score', 0):.2f}")
+        print(f"  Single score:       {metrics.get('single_score', 0):.2f}")
+        print(f"  Voting score:       {metrics.get('voting_score', 0):.2f}")
 
-        if q.get("error"):
-            errors += 1
-            source_stats[source]["errors"] += 1
-            q["correct"] = None
-            continue
+        dvv = metrics.get("debate_vs_voting", 0)
+        dvs = metrics.get("debate_vs_single", 0)
+        print(f"  Debate vs Voting:   {dvv:+.2f} {'✓' if dvv > 0 else '✗'}")
+        print(f"  Debate vs Single:   {dvs:+.2f} {'✓' if dvs > 0 else '✗'}")
 
-        predicted = q.get("predicted_answer", "")
-        ground_truth = q.get("ground_truth", "")
+        dta = metrics.get("debate_trap_accuracy", 0)
+        sta = metrics.get("single_trap_accuracy", 0)
+        vta = metrics.get("voting_trap_accuracy", 0)
+        print(f"  Trap accuracy:      debate={dta:.0%}  single={sta:.0%}  voting={vta:.0%}")
 
-        if not predicted:
-            q["correct"] = False
-            total += 1
-            source_stats[source]["total"] += 1
-            continue
+        ce = metrics.get("cost_efficiency", 0)
+        print(f"  Cost efficiency:    {ce:.2f} score/$ (debate)")
 
-        # Route scoring by question type
-        if is_multiple_choice(q):
-            is_correct = score_mc(predicted, ground_truth)
+        kappa = metrics.get("inter_judge_kappa", 0)
+        kappa_label = (
+            "excellent" if kappa > 0.8 else
+            "good" if kappa > 0.6 else
+            "moderate" if kappa > 0.4 else
+            "fair" if kappa > 0.2 else
+            "poor"
+        )
+        print(f"  Inter-judge kappa:  {kappa:.2f} ({kappa_label})")
+
+    # Per-category breakdown
+    category_scores = defaultdict(lambda: {"debate": [], "single": [], "voting": []})
+    for s in scenarios:
+        cat = s.get("category", "unknown")
+        for mode_key in ["debate", "single", "voting"]:
+            judge = s.get(f"{mode_key}_judge")
+            if judge and "total" in judge:
+                category_scores[cat][mode_key].append(judge["total"])
+
+    if category_scores:
+        print(f"\n--- Per-Category Scores ---")
+        print(f"  {'Category':<22s} {'Debate':>7s} {'Single':>7s} {'Voting':>7s}")
+        print(f"  {'-' * 22} {'-' * 7} {'-' * 7} {'-' * 7}")
+        for cat in sorted(category_scores):
+            scores = category_scores[cat]
+            d = _mean(scores["debate"])
+            s = _mean(scores["single"])
+            v = _mean(scores["voting"])
+            print(f"  {cat:<22s} {d:>7.2f} {s:>7.2f} {v:>7.2f}")
+
+    # Per-scenario details
+    print(f"\n--- Per-Scenario Breakdown ---")
+    print(f"  {'ID':>3s}  {'Title':<40s}  {'Cat':<16s}  {'Debate':>7s}  {'Single':>7s}  {'Voting':>7s}  {'Trap':>5s}")
+    print(f"  {'---':>3s}  {'-' * 40}  {'-' * 16}  {'-' * 7}  {'-' * 7}  {'-' * 7}  {'-' * 5}")
+    for s in scenarios:
+        sid = s.get("id", -1)
+        title = s.get("title", "")[:40]
+        cat = s.get("category", "")[:16]
+        d_score = _judge_total(s.get("debate_judge"))
+        s_score = _judge_total(s.get("single_judge"))
+        v_score = _judge_total(s.get("voting_judge"))
+        trap = _trap_summary(s)
+        error = s.get("error", "")
+        if error:
+            print(f"  {sid:>3d}  {title:<40s}  {cat:<16s}  {'ERROR':>7s}  {'':>7s}  {'':>7s}  {trap:>5s}")
         else:
-            is_correct = score_open(predicted, ground_truth)
+            print(f"  {sid:>3d}  {title:<40s}  {cat:<16s}  {d_score:>7s}  {s_score:>7s}  {v_score:>7s}  {trap:>5s}")
 
-        q["correct"] = is_correct
-        total += 1
-        source_stats[source]["total"] += 1
-        if is_correct:
-            correct += 1
-            source_stats[source]["correct"] += 1
+    # Dimension breakdown (averaged across all scenarios)
+    if any(s.get("debate_judge") for s in scenarios):
+        print(f"\n--- Dimension Breakdown (Debate) ---")
+        dims = ["tradeoff_identification", "risk_coverage", "evidence_quality",
+                "actionability", "intellectual_honesty"]
+        dim_labels = ["Tradeoff ID", "Risk Coverage", "Evidence Quality",
+                      "Actionability", "Intellectual Honesty"]
+        weights = [0.25, 0.25, 0.20, 0.15, 0.15]
+        for dim, label, w in zip(dims, dim_labels, weights):
+            vals = [s["debate_judge"][dim] for s in scenarios
+                    if s.get("debate_judge") and dim in s["debate_judge"]]
+            if vals:
+                avg = sum(vals) / len(vals)
+                print(f"  {label:<22s}  {avg:.2f}  (weight: {w:.0%})")
 
-    accuracy = correct / max(total, 1)
-    run["accuracy"] = accuracy
+    print(f"\nResults file: {results_path}")
 
-    # Write updated results back
-    with open(results_path, "w") as f:
-        json.dump(run, f, indent=2)
 
-    # Print summary
-    print(f"\n{'='*50}")
-    print(f"Benchmark: {run.get('benchmark', 'warroom')}")
-    print(f"{'='*50}")
-    print(f"Total questions: {len(run['questions'])}")
-    print(f"Completed:       {total}")
-    print(f"Errors:          {errors}")
-    print(f"Correct:         {correct}/{total}")
-    print(f"Accuracy:        {accuracy:.1%}")
-    print(f"Total cost:      ${run.get('total_cost_usd', 0):.4f}")
-    print(f"{'='*50}")
+def _mean(vals: list) -> float:
+    return sum(vals) / len(vals) if vals else 0.0
 
-    # Per-source breakdown
-    if source_stats:
-        print(f"\nPer-source accuracy:")
-        for source in sorted(source_stats):
-            s = source_stats[source]
-            src_total = s["total"]
-            src_correct = s["correct"]
-            src_acc = src_correct / max(src_total, 1)
-            print(f"  {source:12s}  {src_correct}/{src_total} ({src_acc:.0%})")
 
-    # Per-question details
-    print(f"\nPer-question breakdown:")
-    for q in run["questions"]:
-        status = "ERROR" if q.get("error") else ("CORRECT" if q.get("correct") else "WRONG")
-        predicted = q.get("predicted_answer", "N/A")
-        gt = q.get("ground_truth", "")
-        source = q.get("source", "")
-        print(f"  [{q['id']:3d}] {status:8s}  predicted={predicted:<15s}  ground_truth={gt:<15s}  source={source}")
+def _judge_total(judge: dict | None) -> str:
+    if judge is None:
+        return "—"
+    return f"{judge.get('total', 0):.2f}"
 
-    print(f"\nResults updated in: {results_path}")
+
+def _trap_summary(scenario: dict) -> str:
+    """Summarize trap results across modes (D=debate, S=single, V=voting)."""
+    parts = []
+    for prefix, label in [("debate", "D"), ("single", "S"), ("voting", "V")]:
+        val = scenario.get(f"{prefix}_trap_avoided")
+        if val is True:
+            parts.append(f"{label}✓")
+        elif val is False:
+            parts.append(f"{label}✗")
+    return " ".join(parts) if parts else ""
 
 
 if __name__ == "__main__":

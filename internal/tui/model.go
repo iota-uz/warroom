@@ -573,8 +573,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Write preset on first round entry.
 		state := m.Runner.State()
 		if state.Phase == debate.PhaseRound && state.SessionDir != "" && m.Preset != nil && !m.presetWritten {
-			sd := session.Dir{Root: state.SessionDir, FS: m.Env.FS, Clock: m.Env.Clock}
-			_ = sd.WritePreset(string(m.Preset.ID))
+			_ = m.sessionWriter.WritePreset(string(m.Preset.ID))
 			m.presetWritten = true
 		}
 

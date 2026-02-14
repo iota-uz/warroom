@@ -86,26 +86,45 @@ replay path *args='':
 replay-headless path *args='':
   go run ./cmd/warroom --replay {{ path }} --headless {{ args }}
 
-# Run eval benchmark (e.g., just eval, just eval --question-ids 0,1)
-eval *args='--benchmark warroom':
+# Run eval benchmark (e.g., just eval, just eval --mode all, just eval --scenario-ids 0,1)
+eval *args='--benchmark decisions':
   go run ./cmd/eval {{ args }}
 
+# Run eval with all modes (debate + single + voting + judge)
+eval-all *args='':
+  go run ./cmd/eval --mode all {{ args }}
+
 # Run eval with caching disabled
-eval-nocache *args='--benchmark warroom':
+eval-nocache *args='--benchmark decisions':
   go run ./cmd/eval --cache-dir="" {{ args }}
 
-# Score eval results (e.g., just score .eval/results/warroom_20260101_120000.json)
+# Score eval results (e.g., just score .eval/results/decisions_20260101_120000.json)
 score path:
-  uv run --with-requirements .eval/requirements.txt python .eval/scoring/score.py {{ path }}
+  python .eval/scoring/score.py {{ path }}
 
-# Curate the warroom eval dataset (run once, commit output)
-eval-curate:
-  uv run --with-requirements .eval/requirements.txt python .eval/scripts/curate_warroom.py
+# Install web dependencies
+web-install:
+  cd web && npm install
+
+# Build React app for production
+web-build:
+  cd web && npm run build
+
+# Run in web server dev mode (Go manages Vite)
+web *args='--cheap':
+  go run ./cmd/warroom --web {{ args }}
+
+# Build production binary with embedded web UI
+build-web: web-build
+  rm -rf internal/web/dist
+  cp -r web/dist internal/web/dist
+  go build -tags embed -o warroom ./cmd/warroom
 
 # Remove build artifacts
 clean:
   rm -f warroom
   rm -rf dist
+  rm -rf web/dist web/node_modules
 
 # Default: show recipes
 default:

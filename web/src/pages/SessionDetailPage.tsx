@@ -1,12 +1,26 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 
+interface RoundData {
+  name: string;
+  results?: Record<string, string>;
+  reasoning?: Record<string, string>;
+  summary?: string;
+}
+
 interface SessionDetail {
   id: string;
   topic: string;
   status: string;
-  rounds: Record<string, Record<string, string>> | null;
-  summaries: Record<string, string> | null;
+  preset?: string;
+  created_at?: string;
+  updated_at?: string;
+  verdict?: string;
+  cost_report?: string;
+  // New format: rounds keyed by number.
+  rounds?: Record<string, RoundData> | null;
+  // Legacy format: summaries separate.
+  summaries?: Record<string, string> | null;
 }
 
 const ROUND_LABELS: Record<string, string> = {
@@ -39,6 +53,34 @@ export function SessionDetailPage() {
         setLoading(false);
       });
   }, [id]);
+
+  // Extract summaries from either new or legacy format.
+  const getSummaries = (): [string, string][] => {
+    if (!session) return [];
+
+    // New format: summaries are inside each round.
+    if (session.rounds) {
+      const entries: [string, string][] = [];
+      for (const [round, rd] of Object.entries(session.rounds)) {
+        const roundData = rd as RoundData;
+        if (roundData.summary) {
+          entries.push([round, roundData.summary]);
+        }
+      }
+      return entries.sort(([a], [b]) => Number(a) - Number(b));
+    }
+
+    // Legacy format: separate summaries object.
+    if (session.summaries) {
+      return Object.entries(session.summaries).sort(
+        ([a], [b]) => Number(a) - Number(b),
+      );
+    }
+
+    return [];
+  };
+
+  const summaries = session ? getSummaries() : [];
 
   return (
     <div className="min-h-screen bg-dot-grid relative">
@@ -85,30 +127,26 @@ export function SessionDetailPage() {
               </div>
             </div>
 
-            {session.summaries &&
-              Object.keys(session.summaries).length > 0 && (
-                <div className="space-y-4">
-                  {Object.entries(session.summaries)
-                    .sort(([a], [b]) => Number(a) - Number(b))
-                    .map(([round, summary]) => (
-                      <div
-                        key={round}
-                        className="bg-surface border border-border-dim rounded-lg px-5 py-4"
-                      >
-                        <h3 className="font-display font-semibold text-sm text-accent tracking-wider mb-2">
-                          ROUND {round} &mdash;{" "}
-                          {ROUND_LABELS[round] ?? `Round ${round}`}
-                        </h3>
-                        <p className="text-text font-body text-sm whitespace-pre-wrap leading-relaxed">
-                          {summary}
-                        </p>
-                      </div>
-                    ))}
-                </div>
-              )}
+            {summaries.length > 0 && (
+              <div className="space-y-4">
+                {summaries.map(([round, summary]) => (
+                  <div
+                    key={round}
+                    className="bg-surface border border-border-dim rounded-lg px-5 py-4"
+                  >
+                    <h3 className="font-display font-semibold text-sm text-accent tracking-wider mb-2">
+                      ROUND {round} &mdash;{" "}
+                      {ROUND_LABELS[round] ?? `Round ${round}`}
+                    </h3>
+                    <p className="text-text font-body text-sm whitespace-pre-wrap leading-relaxed">
+                      {summary}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
 
-            {(!session.summaries ||
-              Object.keys(session.summaries).length === 0) && (
+            {summaries.length === 0 && (
               <p className="text-subtle font-body">
                 No round summaries available.
               </p>

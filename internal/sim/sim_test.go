@@ -160,11 +160,8 @@ func assertSimArtifacts(t *testing.T, result sim.SimResult) {
 	require.NotEmpty(t, files, "simulation should capture FS artifacts")
 	root := result.FinalState.SessionDir
 	require.NotEmpty(t, root)
-	assert.Contains(t, files, root+"/topic.txt")
-	assert.Contains(t, files, root+"/anonymization_map.json")
-	assert.Contains(t, files, root+"/round_0.json")
-	assert.Contains(t, files, root+"/round_5.json")
-	assert.Contains(t, files, root+"/VERDICT.md")
+	// New format: single session.json contains all data.
+	assert.Contains(t, files, root+"/session.json")
 }
 
 func TestMemFS_BasicOperations(t *testing.T) {

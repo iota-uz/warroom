@@ -11,6 +11,7 @@ import (
 	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/iota-uz/warroom/internal/tui"
+	"github.com/iota-uz/warroom/internal/web"
 	"github.com/spf13/cobra"
 )
 
@@ -30,6 +31,8 @@ var (
 	headless    bool
 	snapshotDir string
 	presetFlag  string
+	webMode     bool
+	webPort     int
 )
 
 var rootCmd = &cobra.Command{
@@ -49,6 +52,8 @@ func init() {
 	rootCmd.Flags().BoolVar(&headless, "headless", false, "Run headless replay (no TUI, prints view snapshots)")
 	rootCmd.Flags().StringVar(&snapshotDir, "snapshot-dir", "", "Save headless snapshots as files (with --headless)")
 	rootCmd.Flags().StringVar(&presetFlag, "preset", "", "Debate mode: strategy, creative, lifestyle, or polymarket (default: strategy)")
+	rootCmd.Flags().BoolVar(&webMode, "web", false, "Start HTTP server with web UI instead of TUI")
+	rootCmd.Flags().IntVar(&webPort, "port", 8080, "Port for web server (with --web)")
 }
 
 func run(cmd *cobra.Command, args []string) error {
@@ -61,6 +66,19 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 	if snapshotDir != "" && !headless {
 		return fmt.Errorf("--snapshot-dir requires --headless")
+	}
+	if webMode && replayPath != "" {
+		return fmt.Errorf("--web and --replay are mutually exclusive")
+	}
+
+	// --- Web server mode ---
+	if webMode {
+		return web.Serve(web.Options{
+			Port:        webPort,
+			CheapMode:   cheapMode,
+			PresetID:    presetFlag,
+			NoDiscovery: noDiscovery,
+		})
 	}
 
 	opts := tui.ModelOpts{

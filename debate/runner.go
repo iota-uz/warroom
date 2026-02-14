@@ -398,7 +398,8 @@ func ExecutePersist(a PersistAction, session SessionWriter, state *State, agents
 	// Auto-create session directory on first persist.
 	state.Mu().Lock()
 	if state.SessionDir == "" {
-		dir, err := session.EnsureDir()
+		topic := state.Topic
+		dir, err := session.EnsureDir(topic)
 		if err != nil {
 			state.Mu().Unlock()
 			return PersistResult{Err: err}

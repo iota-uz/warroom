@@ -455,6 +455,10 @@ func (m *mockAPI) CallDiscoveryStep(_ []openrouter.DiscoveryMessage, _ []openai.
 	return m.discoveryResult.content, m.discoveryResult.toolCalls, m.discoveryResult.prompt, m.discoveryResult.complete, m.discoveryResult.err
 }
 
+func (m *mockAPI) CallWithResponseFormat(_ string, _ []openrouter.Message, _ int, _ interface{}) (string, int, int, error) {
+	return m.callResult.content, m.callResult.prompt, m.callResult.complete, m.callResult.err
+}
+
 func (m *mockAPI) CallWithTools(_ string, _ []openrouter.Message, _ int, _ int, _ openrouter.ToolExecutor, _ bool, _ *openrouter.CostTracker, _ func(int, string, int, int)) (string, string, error) {
 	return m.toolResult.content, m.toolResult.reasoning, m.toolResult.err
 }
@@ -485,6 +489,10 @@ func (s *sequentialMockAPI) CallDiscoveryStep(_ []openrouter.DiscoveryMessage, _
 	r := s.discoveries[s.discIdx]
 	s.discIdx++
 	return r.content, r.toolCalls, r.prompt, r.complete, r.err
+}
+
+func (s *sequentialMockAPI) CallWithResponseFormat(_ string, _ []openrouter.Message, _ int, _ interface{}) (string, int, int, error) {
+	return s.Call("", nil, 0)
 }
 
 func (s *sequentialMockAPI) CallWithTools(_ string, _ []openrouter.Message, _ int, _ int, _ openrouter.ToolExecutor, _ bool, _ *openrouter.CostTracker, _ func(int, string, int, int)) (string, string, error) {

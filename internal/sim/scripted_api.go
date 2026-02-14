@@ -151,6 +151,10 @@ func (s *ScriptedAPI) Call(modelKey string, messages []openrouter.Message, _ int
 	return s.FallbackContent, 10, 10, nil
 }
 
+func (s *ScriptedAPI) CallWithResponseFormat(modelKey string, messages []openrouter.Message, maxTokens int, _ interface{}) (string, int, int, error) {
+	return s.Call(modelKey, messages, maxTokens)
+}
+
 func (s *ScriptedAPI) CallDiscoveryStep(_ []openrouter.DiscoveryMessage, _ []openai.Tool, _ int) (string, []openai.ToolCall, int, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

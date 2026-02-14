@@ -1,2 +1,0 @@
-datasets>=2.14
-sympy>=1.12
