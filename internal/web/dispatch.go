@@ -9,10 +9,10 @@ import (
 	"github.com/iota-uz/warroom/debate"
 )
 
-// dispatchAction executes a debate.Action synchronously and returns the Result.
+// DispatchAction executes a debate.Action synchronously and returns the Result.
 // If eventCh is non-nil and the provider implements StreamingProvider,
 // streaming variants are used so partial content events are forwarded.
-func dispatchAction(ctx context.Context, action debate.Action, cfg debate.RunConfig, state *debate.State, eventCh chan<- debate.StreamEvent) debate.Result {
+func DispatchAction(ctx context.Context, action debate.Action, cfg debate.RunConfig, state *debate.State, eventCh chan<- debate.StreamEvent) debate.Result {
 	switch a := action.(type) {
 	case debate.CallLLMAction:
 		if cfg.Provider == nil {
@@ -96,7 +96,7 @@ func dispatchAction(ctx context.Context, action debate.Action, cfg debate.RunCon
 				defer wg.Done()
 				// All sub-actions share the same eventCh — events carry ModelKey
 				// so the receiver can distinguish which model is streaming.
-				results[idx] = dispatchAction(ctx, act, cfg, state, eventCh)
+				results[idx] = DispatchAction(ctx, act, cfg, state, eventCh)
 			}(i, sub)
 		}
 		wg.Wait()

@@ -145,7 +145,7 @@ func (ds *debateSession) sendState() {
 
 	// Hold read lock while building the snapshot from state fields.
 	state.Mu().RLock()
-	snap := snapshotFromState(state)
+	snap := SnapshotFromState(state)
 
 	// Discovery progress
 	snap.DiscoveryTurn = state.DiscoveryTurns
@@ -213,7 +213,7 @@ func (ds *debateSession) eventLoop(ctx context.Context, topic, presetID string, 
 	})
 	agents := prompt.BuildAgentSet(p)
 
-	basePath := sessionsBasePath()
+	basePath := SessionsBasePath()
 	fs := sim.OSFS{}
 	clock := sim.WallClock{}
 	sw := session.NewWriter(fs, clock, basePath)
@@ -356,7 +356,7 @@ func (ds *debateSession) driveDebate(ctx context.Context, action debate.Action) 
 			resultCh := make(chan debate.Result, 1)
 			eventCh := make(chan debate.StreamEvent, 32)
 			go func() {
-				result := dispatchAction(ctx, action, ds.runner.Config(), ds.runner.State(), eventCh)
+				result := DispatchAction(ctx, action, ds.runner.Config(), ds.runner.State(), eventCh)
 				close(eventCh)
 				resultCh <- result
 			}()
@@ -378,7 +378,7 @@ func (ds *debateSession) driveDebate(ctx context.Context, action debate.Action) 
 						// Send lightweight stream message.
 						ds.send(ServerMsg{Type: "stream", Data: StreamData{
 							ModelKey:   ev.ModelKey,
-							Excerpt:    truncateExcerpt(ev.Content, 200),
+							Excerpt:    TruncateExcerpt(ev.Content, 200),
 							CharCount:  len(ev.Content),
 							StreamType: "content",
 						}})
@@ -451,15 +451,15 @@ func (ds *debateSession) updateActivityExcerpt(modelKey, content string) {
 	for i := len(state.Activities) - 1; i >= 0; i-- {
 		a := &state.Activities[i]
 		if a.ModelKey == modelKey && a.Status == "calling" {
-			a.Excerpt = truncateExcerpt(content, 200)
+			a.Excerpt = TruncateExcerpt(content, 200)
 			a.CharCount = len(content)
 			return
 		}
 	}
 }
 
-// truncateExcerpt returns the last n characters of s, prepended with "…" if truncated.
-func truncateExcerpt(s string, n int) string {
+// TruncateExcerpt returns the last n characters of s, prepended with "…" if truncated.
+func TruncateExcerpt(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}

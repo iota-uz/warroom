@@ -102,29 +102,55 @@ eval-nocache *args='--benchmark decisions':
 score path:
   python .eval/scoring/score.py {{ path }}
 
-# Install web dependencies
-web-install:
-  cd web && npm install
-
-# Build React app for production
-web-build:
-  cd web && npm run build
-
 # Run in web server dev mode (Go manages Vite)
 web *args='--cheap':
   go run ./cmd/warroom --web {{ args }}
 
 # Build production binary with embedded web UI
-build-web: web-build
+build-web:
+  cd web && npm install && npm run build
   rm -rf internal/web/dist
   cp -r web/dist internal/web/dist
   go build -tags embed -o warroom ./cmd/warroom
+
+# --- Electron desktop app ---
+
+# Install Electron app dependencies
+electron-install:
+  cd electron && npm install
+
+# Run Electron app in dev mode (requires `just build` first for Go binary)
+electron-dev: build electron-install
+  cd electron && npm start
+
+# Cross-compile Go binaries for Electron packaging
+electron-bins:
+  GOOS=darwin GOARCH=arm64 go build -o electron/resources/bin/darwin-arm64/warroom ./cmd/warroom
+  GOOS=darwin GOARCH=amd64 go build -o electron/resources/bin/darwin-amd64/warroom ./cmd/warroom
+  mkdir -p electron/resources/bin/darwin-universal
+  lipo -create -output electron/resources/bin/darwin-universal/warroom \
+    electron/resources/bin/darwin-arm64/warroom electron/resources/bin/darwin-amd64/warroom
+  GOOS=windows GOARCH=amd64 go build -o electron/resources/bin/windows-amd64/warroom.exe ./cmd/warroom
+
+# Package Electron app (macOS)
+electron-make-mac: electron-bins electron-install
+  cd electron && npm run make -- --platform darwin
+
+# Package Electron app (Windows)
+electron-make-win: electron-install
+  GOOS=windows GOARCH=amd64 go build -o electron/resources/bin/windows-amd64/warroom.exe ./cmd/warroom
+  cd electron && npm run make -- --platform win32
+
+# Publish Electron app to GitHub Releases
+electron-publish: electron-bins electron-install
+  cd electron && npm run publish
 
 # Remove build artifacts
 clean:
   rm -f warroom
   rm -rf dist
   rm -rf web/dist web/node_modules
+  rm -rf electron/resources/bin electron/out electron/node_modules
 
 # Default: show recipes
 default:

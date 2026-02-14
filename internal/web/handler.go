@@ -56,7 +56,7 @@ func handleConfig(w http.ResponseWriter, _ *http.Request) {
 
 // handleSessions lists available session directories.
 func handleSessions(w http.ResponseWriter, _ *http.Request) {
-	basePath := sessionsBasePath()
+	basePath := SessionsBasePath()
 	entries, err := os.ReadDir(basePath)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -123,7 +123,7 @@ func handleSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid session id"})
 		return
 	}
-	basePath := sessionsBasePath()
+	basePath := SessionsBasePath()
 	dir := filepath.Join(basePath, id)
 	fs := sim.OSFS{}
 
@@ -152,8 +152,8 @@ func handleSession(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// sessionsBasePath resolves the sessions directory.
-func sessionsBasePath() string {
+// SessionsBasePath resolves the sessions directory.
+func SessionsBasePath() string {
 	if dir := os.Getenv("WARROOM_DIR"); dir != "" {
 		return dir
 	}

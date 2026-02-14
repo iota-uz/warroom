@@ -1,0 +1,99 @@
+name: Electron Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build-go:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goos: darwin
+            goarch: arm64
+            artifact: darwin-arm64
+          - goos: darwin
+            goarch: amd64
+            artifact: darwin-amd64
+          - goos: windows
+            goarch: amd64
+            artifact: windows-amd64
+            ext: .exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p bin
+          go build -o bin/warroom${{ matrix.ext }} ./cmd/warroom
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go-${{ matrix.artifact }}
+          path: bin/
+
+  build-mac:
+    needs: build-go
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download Go binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: go-darwin-*
+          path: go-bins/
+      - name: Create universal binary
+        run: |
+          mkdir -p electron/resources/bin/darwin-universal
+          chmod +x go-bins/go-darwin-arm64/warroom go-bins/go-darwin-amd64/warroom
+          lipo -create -output electron/resources/bin/darwin-universal/warroom \
+            go-bins/go-darwin-arm64/warroom go-bins/go-darwin-amd64/warroom
+          chmod +x electron/resources/bin/darwin-universal/warroom
+      - name: Install & build
+        working-directory: electron
+        run: npm install
+      - name: Make
+        working-directory: electron
+        run: npm run make -- --platform darwin
+      - name: Publish
+        working-directory: electron
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run publish
+
+  build-windows:
+    needs: build-go
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download Go binary
+        uses: actions/download-artifact@v4
+        with:
+          name: go-windows-amd64
+          path: electron/resources/bin/windows-amd64/
+      - name: Install & build
+        working-directory: electron
+        run: npm install
+      - name: Make
+        working-directory: electron
+        run: npm run make -- --platform win32
+      - name: Publish
+        working-directory: electron
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run publish
