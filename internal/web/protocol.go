@@ -94,6 +94,7 @@ type StreamData struct {
 }
 
 // snapshotFromState builds a StateSnapshot from runner state.
+// The caller must hold state.Mu().RLock() (or Lock()) before calling.
 func snapshotFromState(state *debate.State) StateSnapshot {
 	activities := make([]ActivityJSON, len(state.Activities))
 	for i, a := range state.Activities {

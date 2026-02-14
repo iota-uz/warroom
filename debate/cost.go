@@ -2,6 +2,7 @@ package debate
 
 import (
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"sync"
@@ -30,6 +31,9 @@ type CostTracker struct {
 	// Aggregate token counts (replaces old openrouter.CostTracker).
 	totalPromptTokens     int
 	totalCompletionTokens int
+
+	// Track models that have already been warned about pricing fallback.
+	warnedModels map[string]struct{}
 }
 
 // NewCostTracker creates a new CostTracker.
@@ -85,7 +89,18 @@ func (c *CostTracker) getCost(modelID string, pt, ct int) float64 {
 	}
 	inputPerM, outputPerM := 2.0, 10.0
 	if c.Pricing != nil {
-		inputPerM, outputPerM = c.Pricing.PriceForModel(modelID)
+		in, out := c.Pricing.PriceForModel(modelID)
+		if in == 2.0 && out == 10.0 {
+			// Pricing returned defaults — likely an unknown model.
+			if c.warnedModels == nil {
+				c.warnedModels = make(map[string]struct{})
+			}
+			if _, seen := c.warnedModels[modelID]; !seen {
+				c.warnedModels[modelID] = struct{}{}
+				log.Printf("cost: unknown model %q — using default pricing ($2/$10 per 1M tokens)", modelID)
+			}
+		}
+		inputPerM, outputPerM = in, out
 	}
 	return float64(pt)/1e6*inputPerM + float64(ct)/1e6*outputPerM
 }

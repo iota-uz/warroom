@@ -1,5 +1,7 @@
 package debate
 
+import "sync"
+
 // Phase represents the current stage of a debate.
 type Phase string
 
@@ -39,8 +41,12 @@ type Activity struct {
 }
 
 // State is the single source of truth for a debate run.
-// Steps mutate it directly. The TUI reads it via pointer. No copies, no sync.
+// Steps mutate it directly. The TUI reads it via pointer.
+// The mu mutex protects concurrent access in the web handler's goroutine model.
+// In Bubble Tea's single-threaded Update() loop, the mutex never contends.
 type State struct {
+	mu sync.RWMutex
+
 	Phase      Phase
 	Topic      string
 	SessionDir string
@@ -87,25 +93,41 @@ func NewState() *State {
 	}
 }
 
+// --- Mutex accessor ---
+
+// Mu returns the state's RWMutex for external callers (e.g. web handler)
+// that need to hold a lock while reading or writing multiple fields atomically.
+func (s *State) Mu() *sync.RWMutex {
+	return &s.mu
+}
+
 // --- Logging helpers ---
 
-// Log appends a log line.
+// Log appends a log line. Safe for concurrent use.
 func (s *State) Log(line string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.LogLines = append(s.LogLines, line)
 }
 
-// AddActivity appends a structured activity entry.
+// AddActivity appends a structured activity entry. Safe for concurrent use.
 func (s *State) AddActivity(entry Activity) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.Activities = append(s.Activities, entry)
 }
 
-// AddSystemActivity appends a system activity entry.
+// AddSystemActivity appends a system activity entry. Safe for concurrent use.
 func (s *State) AddSystemActivity(label string) {
-	s.AddActivity(Activity{IsSystem: true, Label: label})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Activities = append(s.Activities, Activity{IsSystem: true, Label: label})
 }
 
-// AddModelActivity appends or updates a model activity entry.
+// AddModelActivity appends or updates a model activity entry. Safe for concurrent use.
 func (s *State) AddModelActivity(round int, modelKey, content, status string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	excerpt := firstLine(content, 60)
 	entry := Activity{
 		Round:     round,
@@ -121,11 +143,13 @@ func (s *State) AddModelActivity(round int, modelKey, content, status string) {
 			return
 		}
 	}
-	s.AddActivity(entry)
+	s.Activities = append(s.Activities, entry)
 }
 
-// SetError transitions to the error phase.
+// SetError transitions to the error phase. Safe for concurrent use.
 func (s *State) SetError(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.Phase = PhaseError
 	s.Err = err
 }

@@ -324,6 +324,71 @@ func ExecuteToolLoop(ctx context.Context, provider Provider, action CallLLMWithT
 	return LLMWithToolsResult{Err: fmt.Errorf("max tool iterations reached")}
 }
 
+// ExecuteToolLoopStreaming is like ExecuteToolLoop but uses StreamingProvider
+// to forward partial content events on eventCh. If the provider does not
+// implement StreamingProvider, it falls back to ExecuteToolLoop.
+func ExecuteToolLoopStreaming(ctx context.Context, provider Provider, action CallLLMWithToolsAction, tools *ToolRegistry, state *State, eventCh chan<- StreamEvent) LLMWithToolsResult {
+	sp, ok := provider.(StreamingProvider)
+	if !ok {
+		return ExecuteToolLoop(ctx, provider, action, tools, state)
+	}
+
+	const maxIter = 3
+	const maxCallsPerResponse = 3
+
+	msgs := action.Messages
+	var totalPT, totalCT int
+	var finalReasoning string
+
+	for iter := 0; iter <= maxIter; iter++ {
+		var schemas []ToolSchema
+		if iter < maxIter && tools != nil && len(action.Tools) > 0 {
+			schemas = action.Tools
+		}
+
+		tcr, err := sp.CallWithToolsStreaming(ctx, action.ModelID, msgs, action.MaxTokens, schemas, eventCh)
+		if err != nil {
+			return LLMWithToolsResult{Err: err}
+		}
+		totalPT += tcr.PromptTokens
+		totalCT += tcr.CompletionTokens
+		if tcr.Reasoning != "" {
+			finalReasoning = tcr.Reasoning
+		}
+
+		if len(tcr.ToolCalls) == 0 || iter >= maxIter || tools == nil {
+			return LLMWithToolsResult{
+				Content:          tcr.Content,
+				Reasoning:        finalReasoning,
+				PromptTokens:     totalPT,
+				CompletionTokens: totalCT,
+			}
+		}
+
+		tcs := tcr.ToolCalls
+		if len(tcs) > maxCallsPerResponse {
+			tcs = tcs[:maxCallsPerResponse]
+		}
+
+		// Append assistant message with tool calls.
+		assistantMsg := Message{Role: "assistant", Content: tcr.Content}
+		msgs = append(msgs, assistantMsg)
+
+		// Execute tools and append results.
+		for _, tc := range tcs {
+			tctx := ToolContext{
+				Round:       0,
+				SourceModel: action.Tag,
+				State:       state,
+			}
+			result, _ := tools.Execute(ctx, tctx, tc.Name, []byte(tc.Arguments))
+			msgs = append(msgs, Message{Role: "tool", Content: result})
+		}
+	}
+
+	return LLMWithToolsResult{Err: fmt.Errorf("max tool iterations reached")}
+}
+
 // ExecutePersist dispatches a PersistAction to the SessionWriter.
 // It auto-creates the session directory on the first persist operation.
 func ExecutePersist(a PersistAction, session SessionWriter, state *State, agents *AgentSet) PersistResult {
@@ -331,16 +396,24 @@ func ExecutePersist(a PersistAction, session SessionWriter, state *State, agents
 		return PersistResult{}
 	}
 	// Auto-create session directory on first persist.
+	state.Mu().Lock()
 	if state.SessionDir == "" {
 		dir, err := session.EnsureDir()
 		if err != nil {
+			state.Mu().Unlock()
 			return PersistResult{Err: err}
 		}
 		state.SessionDir = dir
 	}
+	state.Mu().Unlock()
+
+	// Read fields under read lock for persist operations that need them.
 	switch a.Op {
 	case PersistTopic:
-		return PersistResult{Err: session.WriteTopic(state.Topic)}
+		state.Mu().RLock()
+		topic := state.Topic
+		state.Mu().RUnlock()
+		return PersistResult{Err: session.WriteTopic(topic)}
 	case PersistAnonymization:
 		return PersistResult{Err: session.WriteAnonymization(state.Anon.MasterMap, state.Anon.ReverseMap, state.Anon.GetMappingText())}
 	case PersistRoundModel:
@@ -349,11 +422,14 @@ func ExecutePersist(a PersistAction, session SessionWriter, state *State, agents
 		}
 	case PersistRound:
 		if d, ok := a.Data.(PersistRoundData); ok {
+			state.Mu().RLock()
+			topic := state.Topic
+			state.Mu().RUnlock()
 			var order [][]string
 			if agents != nil {
 				order = agents.SpeakingOrderMatrix()
 			}
-			return PersistResult{Err: session.WriteRound(d.Round, d.Name, state.Topic, d.Results, order)}
+			return PersistResult{Err: session.WriteRound(d.Round, d.Name, topic, d.Results, order)}
 		}
 	case PersistRoundSummary:
 		if d, ok := a.Data.(PersistRoundSummaryData); ok {
@@ -361,8 +437,12 @@ func ExecutePersist(a PersistAction, session SessionWriter, state *State, agents
 		}
 	case PersistVerdict:
 		if d, ok := a.Data.(PersistVerdictData); ok {
+			state.Mu().RLock()
+			topic := state.Topic
+			mappingText := state.Anon.GetMappingText()
+			state.Mu().RUnlock()
 			return PersistResult{Err: session.WriteVerdict(
-				state.Topic, state.Anon.GetMappingText(),
+				topic, mappingText,
 				d.R4, d.R5, d.TotalCost, d.VoteDetails,
 				d.VerdictTitle, d.SynthLabel, d.VoteLabel,
 			)}

@@ -142,12 +142,10 @@ func (ds *debateSession) send(msg ServerMsg) {
 // sendState sends a full state snapshot.
 func (ds *debateSession) sendState() {
 	state := ds.runner.State()
-	snap := snapshotFromState(state)
 
-	// Timing
-	if !ds.startedAt.IsZero() {
-		snap.StartedAtUnix = ds.startedAt.UnixMilli()
-	}
+	// Hold read lock while building the snapshot from state fields.
+	state.Mu().RLock()
+	snap := snapshotFromState(state)
 
 	// Discovery progress
 	snap.DiscoveryTurn = state.DiscoveryTurns
@@ -165,8 +163,14 @@ func (ds *debateSession) sendState() {
 		}
 	}
 	snap.ModelsDone = len(doneSet)
+	state.Mu().RUnlock()
 
-	// Per-model costs
+	// Timing
+	if !ds.startedAt.IsZero() {
+		snap.StartedAtUnix = ds.startedAt.UnixMilli()
+	}
+
+	// Per-model costs (CostTracker has its own mutex, no state lock needed)
 	modelKeys := cfg.Agents.SpeakingOrderForRound(0) // all agent keys from round 0
 	if len(modelKeys) > 0 {
 		costs := make(map[string]float64, len(modelKeys))
@@ -442,6 +446,8 @@ func (ds *debateSession) waitForAnswer(ctx context.Context, toolCallID string) s
 // what the client sees via stream messages.
 func (ds *debateSession) updateActivityExcerpt(modelKey, content string) {
 	state := ds.runner.State()
+	state.Mu().Lock()
+	defer state.Mu().Unlock()
 	for i := len(state.Activities) - 1; i >= 0; i-- {
 		a := &state.Activities[i]
 		if a.ModelKey == modelKey && a.Status == "calling" {
