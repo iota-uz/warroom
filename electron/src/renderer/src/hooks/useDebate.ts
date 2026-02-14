@@ -16,20 +16,23 @@ export interface DebateState {
 
 interface UseDebateOptions {
   preset?: string;
+  cheap?: boolean;
 }
 
+const INITIAL_STATE: DebateState = {
+  connected: false,
+  snapshot: null,
+  askUser: null,
+  complete: null,
+  error: null,
+};
+
 export function useDebate(opts: UseDebateOptions = {}) {
-  const [state, setState] = useState<DebateState>({
-    connected: false,
-    snapshot: null,
-    askUser: null,
-    complete: null,
-    error: null,
-  });
+  const [state, setState] = useState<DebateState>(INITIAL_STATE);
   const cleanupRef = useRef<(() => void) | null>(null);
 
   const connect = useCallback(
-    async (topic?: string) => {
+    async (topic?: string, sessionId?: string) => {
       cleanupRef.current?.();
 
       try {
@@ -41,6 +44,8 @@ export function useDebate(opts: UseDebateOptions = {}) {
         const result = (await window.electronAPI.debate.initialize({
           topic,
           preset: opts.preset,
+          cheap: opts.cheap,
+          sessionId,
         })) as { state: StateSnapshot };
 
         setState((s) => ({
@@ -56,7 +61,7 @@ export function useDebate(opts: UseDebateOptions = {}) {
         }));
       }
     },
-    [opts.preset],
+    [opts.preset, opts.cheap],
   );
 
   const submitTopic = useCallback((topic: string) => {
@@ -76,9 +81,24 @@ export function useDebate(opts: UseDebateOptions = {}) {
     return window.electronAPI.debate.operatorMessage(message);
   }, []);
 
-  const disconnect = useCallback(() => {
+  const shutdown = useCallback(async () => {
+    try {
+      await window.electronAPI.debate.shutdown();
+    } catch {
+      // ignore — process may already be gone
+    }
     cleanupRef.current?.();
     cleanupRef.current = null;
+  }, []);
+
+  const reset = useCallback(() => {
+    cleanupRef.current?.();
+    cleanupRef.current = null;
+    setState(INITIAL_STATE);
+  }, []);
+
+  const dismissError = useCallback(() => {
+    setState((s) => ({ ...s, error: null }));
   }, []);
 
   useEffect(() => {
@@ -94,6 +114,8 @@ export function useDebate(opts: UseDebateOptions = {}) {
     answerUser,
     forceVote,
     operatorMessage,
-    disconnect,
+    shutdown,
+    reset,
+    dismissError,
   };
 }

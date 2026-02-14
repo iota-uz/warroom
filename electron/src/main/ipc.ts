@@ -23,6 +23,10 @@ export function setupIPC(bridge: GoBridge, getWindow: () => BrowserWindow | null
     return bridge.request("operatorMessage", { message });
   });
 
+  ipcMain.handle("debate:shutdown", async () => {
+    return bridge.request("shutdown");
+  });
+
   // Config/sessions
   ipcMain.handle("config:get", async () => {
     return bridge.request("getConfig");

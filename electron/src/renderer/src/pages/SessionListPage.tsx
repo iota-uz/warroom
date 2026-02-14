@@ -1,10 +1,17 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { PageShell } from "../layouts/PageShell";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useSessionList } from "../hooks/useSessions";
 
 export function SessionListPage() {
   const { sessions, loading, error } = useSessionList();
+  const [, navigate] = useLocation();
+
+  const handleResume = (e: React.MouseEvent, sessionId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    navigate(`/debate?resume=${encodeURIComponent(sessionId)}`);
+  };
 
   return (
     <PageShell>
@@ -49,7 +56,15 @@ export function SessionListPage() {
                     {s.id}
                   </p>
                 </div>
-                <div className="ml-4">
+                <div className="ml-4 flex items-center gap-3">
+                  {s.status === "in_progress" && (
+                    <button
+                      onClick={(e) => handleResume(e, s.id)}
+                      className="text-[10px] font-display tracking-wider text-accent hover:text-accent-dim transition-colors px-3 py-1.5 border border-accent/30 hover:border-accent/60 rounded-md cursor-pointer"
+                    >
+                      RESUME
+                    </button>
+                  )}
                   <StatusBadge status={s.status} />
                 </div>
               </div>

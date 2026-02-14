@@ -55,7 +55,7 @@ func newSession(server *Server, opts SessionOpts) *Session {
 }
 
 // Initialize sets up the debate runner and starts the event loop.
-func (s *Session) Initialize(ctx context.Context, topic, presetID string, cheap bool) (web.StateSnapshot, error) {
+func (s *Session) Initialize(ctx context.Context, topic, presetID, sessionID string, cheap bool) (web.StateSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -80,9 +80,10 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID string, cheap 
 	}
 
 	pipeline := prompt.BuildPipeline(prompt.PipelineOpts{
-		Preset:       p,
-		InitialTopic: topic,
-		ToolSchemas:  openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools),
+		Preset:        p,
+		InitialTopic:  topic,
+		ResumeSession: sessionID,
+		ToolSchemas:   openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools),
 	})
 	agents := prompt.BuildAgentSet(p)
 
@@ -122,6 +123,12 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID string, cheap 
 	s.forceVoteCh = make(chan struct{}, 1)
 	s.operatorMsgCh = make(chan string, 8)
 
+	// When resuming, the topic comes from the loaded session — treat it as provided.
+	effectiveTopic := topic
+	if sessionID != "" {
+		effectiveTopic = sessionID // non-empty signals "don't wait for topic"
+	}
+
 	// Start the event loop in a goroutine.
 	// Capture runner as a local variable to avoid races on s.runner.
 	loopCtx, cancel := context.WithCancel(ctx)
@@ -129,7 +136,7 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID string, cheap 
 	s.done = make(chan struct{})
 	go func() {
 		defer close(s.done)
-		s.eventLoop(loopCtx, runner, topic)
+		s.eventLoop(loopCtx, runner, effectiveTopic)
 	}()
 
 	return snap, nil

@@ -15,6 +15,8 @@ interface DashboardHeaderProps {
   topic: string;
   statusLine: string;
   startedAtUnix?: number;
+  onShutdown?: () => void;
+  shutdownPending?: boolean;
 }
 
 function formatTimer(seconds: number): string {
@@ -35,6 +37,8 @@ export function DashboardHeader({
   topic,
   statusLine,
   startedAtUnix,
+  onShutdown,
+  shutdownPending,
 }: DashboardHeaderProps) {
   const phaseLabel = PHASE_LABELS[phase] ?? phase.toUpperCase();
   const badgeVariant = phase === "complete" ? "success" : phase === "error" ? "error" : "accent";
@@ -72,6 +76,15 @@ export function DashboardHeader({
           <span className="font-mono text-xs text-muted">
             ${totalCost.toFixed(4)}
           </span>
+          {onShutdown && (
+            <button
+              onClick={onShutdown}
+              disabled={shutdownPending}
+              className="text-[10px] font-display tracking-wider text-error/70 hover:text-error transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              {shutdownPending ? "STOPPING..." : "CANCEL"}
+            </button>
+          )}
           <GlowDot
             active={connected}
             color={connected ? "var(--color-success)" : "var(--color-error)"}

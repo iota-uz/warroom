@@ -129,9 +129,10 @@ func (s *Server) sendNotification(method string, params any) {
 
 func (s *Server) handleInitialize(ctx context.Context, req Request) {
 	var params struct {
-		Topic  string `json:"topic"`
-		Preset string `json:"preset"`
-		Cheap  bool   `json:"cheap"`
+		Topic     string `json:"topic"`
+		Preset    string `json:"preset"`
+		Cheap     bool   `json:"cheap"`
+		SessionID string `json:"sessionId"`
 	}
 	if req.Params != nil {
 		if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -140,7 +141,7 @@ func (s *Server) handleInitialize(ctx context.Context, req Request) {
 		}
 	}
 
-	snap, err := s.session.Initialize(ctx, params.Topic, params.Preset, params.Cheap)
+	snap, err := s.session.Initialize(ctx, params.Topic, params.Preset, params.SessionID, params.Cheap)
 	if err != nil {
 		s.sendResponse(newErrorResponse(req.ID, CodeInternalError, err.Error()))
 		return

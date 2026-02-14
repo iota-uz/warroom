@@ -13,6 +13,9 @@ interface DebateDashboardProps {
   onAnswer: (toolCallID: string, answer: string) => void;
   onForceVote: () => Promise<void>;
   onOperatorMessage: (message: string) => Promise<void>;
+  onShutdown: () => Promise<void>;
+  onGoHome: () => void;
+  onDismissError: () => void;
 }
 
 function roleBadge(role: string) {
@@ -39,15 +42,102 @@ function renderActivityLine(activity: Activity): string {
   return `[${activity.modelKey}] ${status}${excerpt}`;
 }
 
-function renderTranscriptContent(event: TranscriptEvent): string {
-  const content = (event.content ?? "").trim();
-  if (content !== "") {
-    return content;
+function transcriptToMarkdown(
+  transcript: TranscriptEvent[],
+  topic?: string,
+): string {
+  const lines: string[] = [];
+  if (topic) {
+    lines.push(`# War Room: ${topic}`, "");
   }
-  if (event.toolName) {
-    return `${event.toolName} executed`;
+  for (const ev of transcript) {
+    const actor = ev.actor || ev.role;
+    const content = (ev.content ?? "").trim();
+    const prefix = ev.toolName ? `[${ev.toolName}] ` : "";
+    lines.push(`**${actor.toUpperCase()}** (turn ${ev.turn})${prefix}`);
+    if (content) lines.push(content);
+    lines.push("");
   }
-  return "(empty)";
+  return lines.join("\n");
+}
+
+/** Renders inline markdown: **bold**, *italic*, `code`, and ### headings */
+function renderMarkdownContent(text: string): React.ReactNode[] {
+  const lines = text.split("\n");
+  const result: React.ReactNode[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    // Headings
+    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const cls =
+        level === 1
+          ? "text-base font-display font-bold text-text"
+          : level === 2
+            ? "text-sm font-display font-semibold text-text"
+            : "text-sm font-display font-medium text-muted";
+      result.push(
+        <div key={i} className={`${cls} mt-2 mb-1`}>
+          {headingMatch[2]}
+        </div>,
+      );
+      continue;
+    }
+
+    // Regular lines with inline formatting
+    result.push(
+      <span key={i}>
+        {renderInlineMarkdown(line)}
+        {i < lines.length - 1 ? "\n" : ""}
+      </span>,
+    );
+  }
+  return result;
+}
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  // Match **bold**, *italic*, `code`
+  const regex = /(\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`)/g;
+  let last = 0;
+  let match;
+  let key = 0;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > last) {
+      parts.push(text.slice(last, match.index));
+    }
+    if (match[2]) {
+      parts.push(
+        <strong key={key++} className="font-semibold text-text-bright">
+          {match[2]}
+        </strong>,
+      );
+    } else if (match[3]) {
+      parts.push(
+        <em key={key++} className="italic text-muted">
+          {match[3]}
+        </em>,
+      );
+    } else if (match[4]) {
+      parts.push(
+        <code
+          key={key++}
+          className="bg-surface-2 px-1 py-0.5 rounded text-[0.85em] font-mono text-accent"
+        >
+          {match[4]}
+        </code>,
+      );
+    }
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) {
+    parts.push(text.slice(last));
+  }
+  return parts;
 }
 
 export function DebateDashboard({
@@ -55,13 +145,20 @@ export function DebateDashboard({
   onAnswer,
   onForceVote,
   onOperatorMessage,
+  onShutdown,
+  onGoHome,
+  onDismissError,
 }: DebateDashboardProps) {
   const { snapshot, askUser, complete, error, connected } = state;
 
   const phase = snapshot?.phase ?? "init";
   const activities = snapshot?.activities ?? [];
   const transcript = snapshot?.transcript ?? [];
-  const isBootstrapping = phase === "init" || phase === "api_key_setup" || phase === "loading_topic";
+  const isBootstrapping =
+    phase === "init" ||
+    phase === "api_key_setup" ||
+    phase === "loading_topic" ||
+    phase === "resume_loading";
   const isTerminal = phase === "complete" || phase === "error";
   const canOperate = connected && !isTerminal && phase !== "topic_input";
   const voteInFlight = snapshot?.votingStarted ?? false;
@@ -70,6 +167,8 @@ export function DebateDashboard({
   const [controlError, setControlError] = useState<string | null>(null);
   const [messagePending, setMessagePending] = useState(false);
   const [forceVotePending, setForceVotePending] = useState(false);
+  const [shutdownPending, setShutdownPending] = useState(false);
+  const [exportFlash, setExportFlash] = useState(false);
 
   const transcriptRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
@@ -90,7 +189,8 @@ export function DebateDashboard({
     if (!el) {
       return;
     }
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const distanceFromBottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight;
     stickToBottomRef.current = distanceFromBottom < 64;
   };
 
@@ -105,7 +205,9 @@ export function DebateDashboard({
       await onOperatorMessage(text);
       setOperatorInput("");
     } catch (err) {
-      setControlError(err instanceof Error ? err.message : "failed to send operator message");
+      setControlError(
+        err instanceof Error ? err.message : "failed to send operator message",
+      );
     } finally {
       setMessagePending(false);
     }
@@ -120,10 +222,90 @@ export function DebateDashboard({
     try {
       await onForceVote();
     } catch (err) {
-      setControlError(err instanceof Error ? err.message : "failed to force vote");
+      setControlError(
+        err instanceof Error ? err.message : "failed to force vote",
+      );
     } finally {
       setForceVotePending(false);
     }
+  };
+
+  const handleShutdown = async () => {
+    if (shutdownPending) return;
+    setShutdownPending(true);
+    try {
+      await onShutdown();
+    } catch {
+      setShutdownPending(false);
+    }
+  };
+
+  const handleExport = async () => {
+    const md = transcriptToMarkdown(transcript, snapshot?.topic);
+    try {
+      await navigator.clipboard.writeText(md);
+      setExportFlash(true);
+      setTimeout(() => setExportFlash(false), 2000);
+    } catch {
+      // Fallback: create a blob download
+      const blob = new Blob([md], { type: "text/markdown" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `warroom-${snapshot?.sessionDir || "transcript"}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const renderTranscriptEvent = (event: TranscriptEvent) => {
+    const badge = roleBadge(event.role);
+    const actor = event.actor || event.role;
+    const content = (event.content ?? "").trim();
+    const isTool = event.role === "tool";
+    const isVote = event.role === "vote";
+
+    // Visual differentiation by role
+    const borderClass = isTool
+      ? "border-border-dim/60 bg-surface/40"
+      : isVote
+        ? "border-accent/30 bg-accent/5"
+        : "border-border-dim bg-surface/70";
+
+    return (
+      <article
+        key={event.id}
+        className={`rounded-lg border px-4 py-3 animate-fade-in ${borderClass}`}
+      >
+        <div className="flex flex-wrap items-center gap-2 mb-2">
+          <Badge label={badge.label} variant={badge.variant} />
+          <span className="font-display text-xs tracking-wider text-accent">
+            {actor}
+          </span>
+          <span className="text-subtle text-[11px] font-mono">
+            turn {event.turn}
+          </span>
+          {event.toolName && (
+            <Badge
+              label={event.toolName}
+              variant="default"
+              className="text-[10px]"
+            />
+          )}
+        </div>
+        <div
+          className={`text-sm leading-relaxed font-body whitespace-pre-wrap break-words ${
+            isTool ? "text-muted font-mono text-xs" : "text-text"
+          }`}
+        >
+          {content
+            ? renderMarkdownContent(content)
+            : event.toolName
+              ? `${event.toolName} executed`
+              : "(empty)"}
+        </div>
+      </article>
+    );
   };
 
   return (
@@ -140,6 +322,8 @@ export function DebateDashboard({
         topic={snapshot?.topic ?? ""}
         statusLine={snapshot?.statusLine ?? ""}
         startedAtUnix={snapshot?.startedAtUnix}
+        onShutdown={canOperate ? handleShutdown : undefined}
+        shutdownPending={shutdownPending}
       />
 
       <div className="flex-1 flex min-h-0">
@@ -151,6 +335,9 @@ export function DebateDashboard({
             phase={phase}
             agentCount={snapshot?.agentCount ?? 6}
             totalCost={snapshot?.totalCost ?? 0}
+            modelCosts={snapshot?.modelCosts}
+            voteBallots={snapshot?.voteBallots}
+            votingStarted={snapshot?.votingStarted ?? false}
           />
         )}
 
@@ -161,36 +348,13 @@ export function DebateDashboard({
             className="flex-1 overflow-y-auto min-h-0 px-4 py-3 space-y-3"
           >
             {complete ? (
-              <CompletionSummary complete={complete} snapshot={snapshot} />
+              <CompletionSummary
+                complete={complete}
+                snapshot={snapshot}
+                onGoHome={onGoHome}
+              />
             ) : transcript.length > 0 ? (
-              transcript.map((event) => {
-                const badge = roleBadge(event.role);
-                const actor = event.actor || event.role;
-                return (
-                  <article
-                    key={event.id}
-                    className="rounded-lg border border-border-dim bg-surface/70 px-4 py-3 animate-fade-in"
-                  >
-                    <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <Badge label={badge.label} variant={badge.variant} />
-                      <span className="font-display text-xs tracking-wider text-accent">
-                        {actor}
-                      </span>
-                      <span className="text-subtle text-[11px] font-mono">
-                        turn {event.turn}
-                      </span>
-                      {event.toolName && (
-                        <span className="text-subtle text-[11px] font-mono">
-                          {event.toolName}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-sm leading-relaxed text-text font-body whitespace-pre-wrap break-words">
-                      {renderTranscriptContent(event)}
-                    </div>
-                  </article>
-                );
-              })
+              transcript.map(renderTranscriptEvent)
             ) : activities.length > 0 ? (
               <div className="space-y-2">
                 {activities.slice(-14).map((activity, idx) => (
@@ -204,7 +368,9 @@ export function DebateDashboard({
               </div>
             ) : (
               <div className="flex items-center justify-center h-full text-subtle text-sm italic font-body">
-                {isBootstrapping ? "Initializing room..." : "Waiting for first turn..."}
+                {isBootstrapping
+                  ? "Initializing room..."
+                  : "Waiting for first turn..."}
               </div>
             )}
           </div>
@@ -227,6 +393,14 @@ export function DebateDashboard({
               {voteInFlight && (
                 <Badge label="VOTING IN PROGRESS" variant="accent" />
               )}
+              {transcript.length > 0 && (
+                <button
+                  onClick={() => void handleExport()}
+                  className="ml-auto text-[10px] font-display tracking-wider text-subtle hover:text-muted transition-colors cursor-pointer"
+                >
+                  {exportFlash ? "COPIED!" : "EXPORT MD"}
+                </button>
+              )}
             </div>
             <div className="flex items-end gap-2">
               <textarea
@@ -245,7 +419,11 @@ export function DebateDashboard({
               />
               <button
                 onClick={() => void submitOperatorMessage()}
-                disabled={!canOperate || messagePending || operatorInput.trim() === ""}
+                disabled={
+                  !canOperate ||
+                  messagePending ||
+                  operatorInput.trim() === ""
+                }
                 className="h-10 px-4 rounded-md bg-accent text-base font-display text-xs tracking-wider font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {messagePending ? "SENDING..." : "SEND"}
@@ -259,11 +437,19 @@ export function DebateDashboard({
               </button>
             </div>
             {controlError && (
-              <p className="mt-2 text-xs text-error font-mono">{controlError}</p>
+              <p className="mt-2 text-xs text-error font-mono">
+                {controlError}
+              </p>
             )}
           </div>
 
-          {error && <ErrorBanner message={error} />}
+          {error && (
+            <ErrorBanner
+              message={error}
+              onDismiss={onDismissError}
+              onGoHome={onGoHome}
+            />
+          )}
         </main>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { GlowDot } from "../ui/GlowDot";
+import type { VoteBallot } from "../../types/protocol";
 
 interface ModelCardProps {
   alias: string;
@@ -6,9 +7,11 @@ interface ModelCardProps {
   status: "calling" | "done" | "idle";
   voteReady?: boolean;
   excerpt?: string;
+  cost?: number;
+  ballot?: VoteBallot;
 }
 
-export function ModelCard({ alias, color, status, voteReady, excerpt }: ModelCardProps) {
+export function ModelCard({ alias, color, status, voteReady, excerpt, cost, ballot }: ModelCardProps) {
   const isActive = status === "calling";
 
   return (
@@ -34,20 +37,53 @@ export function ModelCard({ alias, color, status, voteReady, excerpt }: ModelCar
         >
           {alias.toUpperCase()}
         </span>
-        {voteReady && (
+        {ballot ? (
+          <span className="text-success text-[10px] font-mono ml-auto tracking-wider">
+            VOTED
+          </span>
+        ) : voteReady ? (
           <span className="text-subtle text-[10px] font-mono ml-auto tracking-wider">
             READY
           </span>
-        )}
+        ) : null}
       </div>
-      {excerpt && (
+
+      {/* Ballot display when voted */}
+      {ballot && (
+        <div className="mt-1 space-y-1">
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-success/70 rounded-full transition-all duration-700"
+                style={{ width: `${ballot.confidence}%` }}
+              />
+            </div>
+            <span className="text-[10px] font-mono text-muted tabular-nums">
+              {ballot.confidence}%
+            </span>
+          </div>
+          <p className="text-[10px] text-muted font-mono truncate" title={ballot.vote}>
+            {ballot.vote}
+          </p>
+        </div>
+      )}
+
+      {/* Streaming excerpt */}
+      {!ballot && excerpt && (
         <p className="text-[11px] text-muted leading-snug truncate font-mono">
           {excerpt}
         </p>
       )}
-      {isActive && !excerpt && (
+      {!ballot && isActive && !excerpt && (
         <p className="text-[11px] text-subtle italic">
           Processing...
+        </p>
+      )}
+
+      {/* Per-model cost */}
+      {cost != null && cost > 0 && !ballot && (
+        <p className="text-[10px] text-subtle font-mono mt-1">
+          ${cost.toFixed(4)}
         </p>
       )}
     </div>

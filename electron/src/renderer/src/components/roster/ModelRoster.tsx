@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { ModelCard } from "./ModelCard";
-import type { Activity, TranscriptEvent } from "../../types/protocol";
+import type { Activity, TranscriptEvent, VoteBallot } from "../../types/protocol";
 
 interface ModelRosterProps {
   activities: Activity[];
@@ -9,6 +9,9 @@ interface ModelRosterProps {
   phase: string;
   agentCount: number;
   totalCost: number;
+  modelCosts?: Record<string, number>;
+  voteBallots?: Record<string, VoteBallot>;
+  votingStarted: boolean;
 }
 
 interface ModelStatus {
@@ -94,6 +97,9 @@ export function ModelRoster({
   phase,
   agentCount,
   totalCost,
+  modelCosts,
+  voteBallots,
+  votingStarted,
 }: ModelRosterProps) {
   const statuses = useMemo(
     () => deriveModelStatuses(activities, transcript, phase, currentSpeaker),
@@ -103,6 +109,9 @@ export function ModelRoster({
     () => collectAgents(activities, transcript, currentSpeaker),
     [activities, transcript, currentSpeaker],
   );
+
+  const isVoting = votingStarted || phase === "voting";
+  const ballotCount = Object.keys(voteBallots ?? {}).length;
 
   return (
     <aside className="w-60 border-r border-border-dim flex flex-col bg-surface/50">
@@ -116,6 +125,8 @@ export function ModelRoster({
         {aliases.map((alias, index) => {
           const s = statuses.get(alias);
           const color = AGENT_COLORS[index % AGENT_COLORS.length];
+          const cost = modelCosts?.[alias];
+          const ballot = voteBallots?.[alias];
           return (
             <ModelCard
               key={alias}
@@ -124,6 +135,8 @@ export function ModelRoster({
               status={s?.status ?? "idle"}
               voteReady={s?.voteReady}
               excerpt={s?.excerpt}
+              cost={cost}
+              ballot={isVoting ? ballot : undefined}
             />
           );
         })}
@@ -132,19 +145,31 @@ export function ModelRoster({
         )}
       </div>
 
-      <div className="px-4 py-3 border-t border-border-dim">
+      <div className="px-4 py-3 border-t border-border-dim space-y-1">
         <div className="flex items-center justify-between text-xs">
           <span className="text-subtle">Roster</span>
           <span className="font-mono text-muted">{aliases.length || 0}/{agentCount}</span>
         </div>
-        <div className="flex items-center justify-between text-xs mt-1">
-          <span className="text-subtle">{phase === "voting" ? "Status" : "Total Cost"}</span>
-          {phase === "voting" ? (
-            <span className="font-mono text-muted">Voting</span>
-          ) : (
-          <span className="font-mono text-muted">${totalCost.toFixed(4)}</span>
-          )}
-        </div>
+        {isVoting ? (
+          <>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-subtle">Voted</span>
+              <span className="font-mono text-accent">{ballotCount}/{agentCount}</span>
+            </div>
+            {/* Voting progress bar */}
+            <div className="h-1 bg-surface-2 rounded-full overflow-hidden mt-1">
+              <div
+                className="h-full bg-accent transition-all duration-500 rounded-full"
+                style={{ width: `${agentCount > 0 ? (ballotCount / agentCount) * 100 : 0}%` }}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-subtle">Total Cost</span>
+            <span className="font-mono text-muted">${totalCost.toFixed(4)}</span>
+          </div>
+        )}
       </div>
     </aside>
   );
