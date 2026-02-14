@@ -23,6 +23,7 @@ type Usage struct {
 type CostTracker struct {
 	mu             sync.Mutex
 	Pricing        PricingProvider
+	ModelIDLookup  func(string) string // converts model key → model ID for pricing
 	usage          map[int]map[string]Usage // round -> modelKey -> usage
 	ToolCallsCount int
 
@@ -138,7 +139,11 @@ func (c *CostTracker) totalCostLocked() float64 {
 		sort.Strings(keys)
 		for _, modelKey := range keys {
 			u := models[modelKey]
-			total += c.getCost(modelKey, u.PromptTokens, u.CompletionTokens)
+			modelID := modelKey
+			if c.ModelIDLookup != nil {
+				modelID = c.ModelIDLookup(modelKey)
+			}
+			total += c.getCost(modelID, u.PromptTokens, u.CompletionTokens)
 		}
 	}
 	total += float64(c.ToolCallsCount) * 5 / 1000 * 4 // estimated web search

@@ -23,6 +23,16 @@ import (
 	"github.com/iota-uz/warroom/internal/sim"
 )
 
+// configPricingAdapter implements debate.PricingProvider using config.ModelPricing.
+type configPricingAdapter struct{}
+
+func (configPricingAdapter) PriceForModel(modelID string) (float64, float64) {
+	if p, ok := config.ModelPricing[modelID]; ok {
+		return p[0], p[1]
+	}
+	return 2.0, 10.0
+}
+
 // Model is the Bubble Tea model for the War Room TUI.
 // All debate state is read from Runner.State(); the Model only holds TUI-specific fields.
 type Model struct {
@@ -139,6 +149,8 @@ func newModel(opts ModelOpts, env *sim.Env, provider debate.Provider, live bool)
 	sw := session.NewWriter(env.FS, env.Clock, basePath)
 
 	state := debate.NewState()
+	state.Cost.Pricing = configPricingAdapter{}
+	state.Cost.ModelIDLookup = func(k string) string { return config.Models[k] }
 	if opts.InitialTopic != "" {
 		state.Topic = opts.InitialTopic
 	}
