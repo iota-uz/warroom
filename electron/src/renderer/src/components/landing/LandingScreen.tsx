@@ -12,10 +12,6 @@ export function LandingScreen() {
     }
   };
 
-  const handleDiscovery = () => {
-    navigate("/debate");
-  };
-
   return (
     <PageShell maxWidth="2xl" centered>
       <div className="w-full animate-fade-in">
@@ -25,7 +21,7 @@ export function LandingScreen() {
             WAR ROOM
           </h1>
           <p className="font-body text-muted text-lg tracking-wide">
-            Six models. Six rounds. One verdict.
+            Six equal agents. One shared room. One final vote.
           </p>
         </div>
 
@@ -52,12 +48,6 @@ export function LandingScreen() {
           >
             START
           </button>
-          <button
-            onClick={handleDiscovery}
-            className="border border-border-bright text-muted hover:text-text hover:border-accent/50 font-display font-semibold tracking-wider px-6 py-3 rounded-lg transition-all duration-200 cursor-pointer"
-          >
-            DISCOVERY MODE
-          </button>
         </div>
 
         {/* Sessions link */}
@@ -72,7 +62,7 @@ export function LandingScreen() {
 
         {/* Subtle footer */}
         <p className="text-center text-subtle text-xs mt-12 tracking-wide">
-          MULTI-LLM STRATEGY DEBATE ENGINE
+          CHAT-ROOM MULTI-LLM DECISION ENGINE
         </p>
       </div>
     </PageShell>

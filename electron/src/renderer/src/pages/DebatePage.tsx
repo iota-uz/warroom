@@ -8,7 +8,7 @@ export function DebatePage() {
   const params = new URLSearchParams(searchString);
   const topic = params.get("topic") ?? undefined;
 
-  const { state, connect, answerUser } = useDebate();
+  const { state, connect, answerUser, forceVote, operatorMessage } = useDebate();
   const connectedRef = useRef(false);
 
   useEffect(() => {
@@ -17,5 +17,12 @@ export function DebatePage() {
     connect(topic);
   }, [topic, connect]);
 
-  return <DebateDashboard state={state} onAnswer={answerUser} />;
+  return (
+    <DebateDashboard
+      state={state}
+      onAnswer={answerUser}
+      onForceVote={forceVote}
+      onOperatorMessage={operatorMessage}
+    />
+  );
 }

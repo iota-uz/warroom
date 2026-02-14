@@ -1,10 +1,11 @@
 // Mirrors internal/web/protocol.go
 
 export interface ClientMsg {
-  type: "submit_topic" | "answer_user" | "force_vote";
+  type: "submit_topic" | "answer_user" | "force_vote" | "operator_message";
   topic?: string;
   toolCallID?: string;
   answer?: string;
+  message?: string;
 }
 
 export interface ServerMsg {

@@ -429,9 +429,10 @@ func (ds *debateSession) updateActivityExcerpt(modelKey, content string) {
 	state := ds.runner.State()
 	state.Mu().Lock()
 	defer state.Mu().Unlock()
+	alias := state.Anon.GetCodename(modelKey)
 	for i := len(state.Activities) - 1; i >= 0; i-- {
 		a := &state.Activities[i]
-		if a.ModelKey == modelKey && a.Status == "calling" {
+		if (a.ModelKey == alias || a.ModelKey == modelKey) && a.Status == "calling" {
 			a.Excerpt = TruncateExcerpt(content, 200)
 			a.CharCount = len(content)
 			return

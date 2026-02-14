@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"strings"
 	"sync"
 )
 
@@ -76,6 +77,8 @@ func (s *Server) dispatch(ctx context.Context, req Request) {
 		s.handleAnswerUser(req)
 	case "forceVote":
 		s.handleForceVote(req)
+	case "operatorMessage":
+		s.handleOperatorMessage(req)
 	case "getConfig":
 		s.handleGetConfig(req)
 	case "listSessions":
@@ -186,6 +189,27 @@ func (s *Server) handleAnswerUser(req Request) {
 
 func (s *Server) handleForceVote(req Request) {
 	if err := s.session.ForceVote(); err != nil {
+		s.sendResponse(newErrorResponse(req.ID, CodeInternalError, err.Error()))
+		return
+	}
+	s.sendResponse(newResponse(req.ID, map[string]bool{"ok": true}))
+}
+
+func (s *Server) handleOperatorMessage(req Request) {
+	var params struct {
+		Message string `json:"message"`
+	}
+	if req.Params != nil {
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			s.sendResponse(newErrorResponse(req.ID, CodeInvalidParams, "invalid params: "+err.Error()))
+			return
+		}
+	}
+	if strings.TrimSpace(params.Message) == "" {
+		s.sendResponse(newErrorResponse(req.ID, CodeInvalidParams, "message is required"))
+		return
+	}
+	if err := s.session.OperatorMessage(params.Message); err != nil {
 		s.sendResponse(newErrorResponse(req.ID, CodeInternalError, err.Error()))
 		return
 	}

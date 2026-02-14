@@ -10,6 +10,7 @@ export interface ElectronAPI {
     submitTopic(topic: string): Promise<void>;
     answerUser(toolCallID: string, answer: string): Promise<void>;
     forceVote(): Promise<void>;
+    operatorMessage(message: string): Promise<void>;
     onNotification(callback: (method: string, params: unknown) => void): () => void;
   };
   getConfig(): Promise<unknown>;
@@ -29,6 +30,7 @@ const electronAPI: ElectronAPI = {
     answerUser: (toolCallID, answer) =>
       ipcRenderer.invoke("debate:answerUser", toolCallID, answer),
     forceVote: () => ipcRenderer.invoke("debate:forceVote"),
+    operatorMessage: (message) => ipcRenderer.invoke("debate:operatorMessage", message),
     onNotification: (callback) => {
       const handler = (
         _event: Electron.IpcRendererEvent,

@@ -15,7 +15,6 @@ interface DashboardHeaderProps {
   topic: string;
   statusLine: string;
   startedAtUnix?: number;
-  isInterviewPhase?: boolean;
 }
 
 function formatTimer(seconds: number): string {
@@ -36,7 +35,6 @@ export function DashboardHeader({
   topic,
   statusLine,
   startedAtUnix,
-  isInterviewPhase,
 }: DashboardHeaderProps) {
   const phaseLabel = PHASE_LABELS[phase] ?? phase.toUpperCase();
   const badgeVariant = phase === "complete" ? "success" : phase === "error" ? "error" : "accent";
@@ -55,7 +53,7 @@ export function DashboardHeader({
   return (
     <header className="border-b border-border-dim pt-9">
       {/* Top bar */}
-      <div className={`flex items-center justify-between px-4 py-3 ${isInterviewPhase ? "max-w-2xl mx-auto w-full" : ""}`}>
+      <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-4">
           <span className="font-display font-bold text-accent tracking-[0.2em] text-sm">
             WAR ROOM
@@ -66,18 +64,14 @@ export function DashboardHeader({
               {formatTimer(elapsed)}
             </span>
           )}
-          {!isInterviewPhase && (
-            <span className="text-muted text-xs font-mono">
-              {progressText}
-            </span>
-          )}
+          <span className="text-muted text-xs font-mono">
+            {progressText}
+          </span>
         </div>
         <div className="flex items-center gap-4">
-          {!isInterviewPhase && (
-            <span className="font-mono text-xs text-muted">
-              ${totalCost.toFixed(4)}
-            </span>
-          )}
+          <span className="font-mono text-xs text-muted">
+            ${totalCost.toFixed(4)}
+          </span>
           <GlowDot
             active={connected}
             color={connected ? "var(--color-success)" : "var(--color-error)"}
@@ -87,7 +81,7 @@ export function DashboardHeader({
 
       {/* Subtitle row */}
       {(topic || statusLine) && (
-        <div className={`px-4 pb-2 flex items-center gap-3 text-xs ${isInterviewPhase ? "max-w-2xl mx-auto w-full" : ""}`}>
+        <div className="px-4 pb-2 flex items-center gap-3 text-xs">
           {topic && (
             <span className="text-muted truncate max-w-md" title={topic}>
               {topic}

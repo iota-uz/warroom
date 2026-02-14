@@ -36,9 +36,10 @@ type Session struct {
 
 	// Channels for communicating with the event loop.
 	// Recreated on each Initialize call to avoid cross-session races.
-	topicCh     chan string
-	answerCh    chan answerMsg
-	forceVoteCh chan struct{}
+	topicCh       chan string
+	answerCh      chan answerMsg
+	forceVoteCh   chan struct{}
+	operatorMsgCh chan string
 }
 
 type answerMsg struct {
@@ -119,6 +120,7 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID string, cheap 
 	s.topicCh = make(chan string, 1)
 	s.answerCh = make(chan answerMsg, 1)
 	s.forceVoteCh = make(chan struct{}, 1)
+	s.operatorMsgCh = make(chan string, 8)
 
 	// Start the event loop in a goroutine.
 	// Capture runner as a local variable to avoid races on s.runner.
@@ -162,6 +164,20 @@ func (s *Session) ForceVote() error {
 		return nil
 	default:
 		return fmt.Errorf("force vote already requested or session not ready")
+	}
+}
+
+// OperatorMessage injects an operator note into the room transcript.
+func (s *Session) OperatorMessage(message string) error {
+	msg := strings.TrimSpace(message)
+	if msg == "" {
+		return fmt.Errorf("operator message is empty")
+	}
+	select {
+	case s.operatorMsgCh <- msg:
+		return nil
+	default:
+		return fmt.Errorf("operator message queue full")
 	}
 }
 
@@ -408,6 +424,11 @@ func (s *Session) applyPendingControls(runner *debate.Runner, action debate.Acti
 	case <-s.forceVoteCh:
 		return runner.Handle(debate.ForceVoteResult{ByUser: true})
 	default:
+	}
+	select {
+	case msg := <-s.operatorMsgCh:
+		return runner.Handle(debate.OperatorMessageResult{Message: msg})
+	default:
 		return action
 	}
 }
@@ -467,9 +488,10 @@ func (s *Session) updateActivityExcerpt(runner *debate.Runner, modelKey, content
 	state := runner.State()
 	state.Mu().Lock()
 	defer state.Mu().Unlock()
+	alias := state.Anon.GetCodename(modelKey)
 	for i := len(state.Activities) - 1; i >= 0; i-- {
 		a := &state.Activities[i]
-		if a.ModelKey == modelKey && a.Status == "calling" {
+		if (a.ModelKey == alias || a.ModelKey == modelKey) && a.Status == "calling" {
 			a.Excerpt = web.TruncateExcerpt(content, 200)
 			a.CharCount = len(content)
 			return

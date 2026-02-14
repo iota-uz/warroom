@@ -34,7 +34,6 @@ func (b *safeBuffer) Lines() []string {
 	return lines
 }
 
-
 func TestProtocolTypes(t *testing.T) {
 	t.Run("Response serialization", func(t *testing.T) {
 		resp := newResponse(json.RawMessage(`1`), map[string]bool{"ok": true})
@@ -247,6 +246,55 @@ func TestServerDispatch(t *testing.T) {
 		// Should return error since no session has been initialized
 		if resp.Error == nil {
 			t.Fatal("expected error response when session not initialized")
+		}
+	})
+
+	t.Run("operatorMessage without session returns error", func(t *testing.T) {
+		input := `{"jsonrpc":"2.0","id":1,"method":"operatorMessage","params":{"message":"note"}}` + "\n"
+		reader := strings.NewReader(input)
+		output := &safeBuffer{}
+
+		srv := NewServer(reader, output, SessionOpts{})
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = srv.Run(ctx)
+
+		lines := output.Lines()
+		if len(lines) == 0 {
+			t.Fatal("no output")
+		}
+		var resp Response
+		if err := json.Unmarshal([]byte(lines[0]), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.Error == nil {
+			t.Fatal("expected error response when session not initialized")
+		}
+	})
+
+	t.Run("operatorMessage with empty message returns invalid params", func(t *testing.T) {
+		input := `{"jsonrpc":"2.0","id":1,"method":"operatorMessage","params":{"message":""}}` + "\n"
+		reader := strings.NewReader(input)
+		output := &safeBuffer{}
+
+		srv := NewServer(reader, output, SessionOpts{})
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = srv.Run(ctx)
+
+		lines := output.Lines()
+		if len(lines) == 0 {
+			t.Fatal("no output")
+		}
+		var resp Response
+		if err := json.Unmarshal([]byte(lines[0]), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.Error == nil {
+			t.Fatal("expected error for empty message")
+		}
+		if resp.Error.Code != CodeInvalidParams {
+			t.Fatalf("error code = %d, want %d", resp.Error.Code, CodeInvalidParams)
 		}
 	})
 

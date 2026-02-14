@@ -1,17 +1,15 @@
 import { GlowDot } from "../ui/GlowDot";
-import type { ModelMeta } from "../../lib/models";
 
 interface ModelCardProps {
-  model: ModelMeta;
+  alias: string;
+  color: string;
   status: "calling" | "done" | "idle";
+  voteReady?: boolean;
   excerpt?: string;
-  cost?: number;
-  streamType?: "content" | "tool";
 }
 
-export function ModelCard({ model, status, excerpt, cost, streamType }: ModelCardProps) {
+export function ModelCard({ alias, color, status, voteReady, excerpt }: ModelCardProps) {
   const isActive = status === "calling";
-  const isToolCall = isActive && streamType === "tool";
 
   return (
     <div
@@ -21,24 +19,24 @@ export function ModelCard({ model, status, excerpt, cost, streamType }: ModelCar
           : "bg-transparent hover:bg-surface-2/40"
       }`}
       style={{
-        borderLeftColor: model.color,
-        ["--glow-color" as string]: isActive ? model.glowColor + "40" : "transparent",
+        borderLeftColor: color,
+        ["--glow-color" as string]: isActive ? `${color}44` : "transparent",
       }}
     >
       <div className="flex items-center gap-2 mb-1">
         <GlowDot
           active={isActive}
-          color={isActive ? model.glowColor : "var(--color-subtle)"}
+          color={isActive ? color : "var(--color-subtle)"}
         />
         <span
           className="font-display font-semibold text-xs tracking-wider"
-          style={{ color: model.color }}
+          style={{ color }}
         >
-          {model.name.toUpperCase()}
+          {alias.toUpperCase()}
         </span>
-        {cost != null && cost > 0 && (
-          <span className="text-subtle text-[10px] font-mono ml-auto">
-            ${cost.toFixed(4)}
+        {voteReady && (
+          <span className="text-subtle text-[10px] font-mono ml-auto tracking-wider">
+            READY
           </span>
         )}
       </div>
@@ -49,7 +47,7 @@ export function ModelCard({ model, status, excerpt, cost, streamType }: ModelCar
       )}
       {isActive && !excerpt && (
         <p className="text-[11px] text-subtle italic">
-          {isToolCall ? "Executing tool..." : "Processing..."}
+          Processing...
         </p>
       )}
     </div>

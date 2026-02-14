@@ -12,7 +12,6 @@ export interface DebateState {
   askUser: AskUserData | null;
   complete: CompleteData | null;
   error: string | null;
-  streamTypes: Record<string, "content" | "tool">;
 }
 
 interface UseDebateOptions {
@@ -26,7 +25,6 @@ export function useDebate(opts: UseDebateOptions = {}) {
     askUser: null,
     complete: null,
     error: null,
-    streamTypes: {},
   });
   const cleanupRef = useRef<(() => void) | null>(null);
 
@@ -66,12 +64,16 @@ export function useDebate(opts: UseDebateOptions = {}) {
   }, []);
 
   const answerUser = useCallback((toolCallID: string, answer: string) => {
-    window.electronAPI.debate.answerUser(toolCallID, answer);
+    void window.electronAPI.debate.answerUser(toolCallID, answer);
     setState((s) => ({ ...s, askUser: null }));
   }, []);
 
   const forceVote = useCallback(() => {
-    window.electronAPI.debate.forceVote();
+    return window.electronAPI.debate.forceVote();
+  }, []);
+
+  const operatorMessage = useCallback((message: string) => {
+    return window.electronAPI.debate.operatorMessage(message);
   }, []);
 
   const disconnect = useCallback(() => {
@@ -85,5 +87,13 @@ export function useDebate(opts: UseDebateOptions = {}) {
     };
   }, []);
 
-  return { state, connect, submitTopic, answerUser, forceVote, disconnect };
+  return {
+    state,
+    connect,
+    submitTopic,
+    answerUser,
+    forceVote,
+    operatorMessage,
+    disconnect,
+  };
 }

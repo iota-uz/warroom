@@ -15,19 +15,9 @@ export function createNotificationListener(setState: SetState) {
       case "state": {
         const snap = params as StateSnapshot;
         setState((s) => {
-          const callingKeys = new Set(
-            snap.activities
-              .filter((a) => a.status === "calling")
-              .map((a) => a.modelKey),
-          );
-          const streamTypes: Record<string, "content" | "tool"> = {};
-          for (const [k, v] of Object.entries(s.streamTypes)) {
-            if (callingKeys.has(k)) streamTypes[k] = v;
-          }
           return {
             ...s,
             snapshot: snap,
-            streamTypes,
             ...(s.askUser ? {} : { askUser: null }),
           };
         });
@@ -49,9 +39,6 @@ export function createNotificationListener(setState: SetState) {
         const sd = params as StreamData;
         setState((s) => {
           if (!s.snapshot) return s;
-          const streamTypes = sd.streamType
-            ? { ...s.streamTypes, [sd.modelKey]: sd.streamType }
-            : s.streamTypes;
           const activities = s.snapshot.activities.map((a, i, arr) => {
             const isLast =
               a.modelKey === sd.modelKey &&
@@ -74,7 +61,6 @@ export function createNotificationListener(setState: SetState) {
           return {
             ...s,
             snapshot: { ...s.snapshot, activities },
-            streamTypes,
           };
         });
         break;
