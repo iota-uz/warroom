@@ -17,7 +17,6 @@ export interface DebateState {
 
 interface UseDebateOptions {
   preset?: string;
-  noDiscovery?: boolean;
 }
 
 export function useDebate(opts: UseDebateOptions = {}) {
@@ -44,7 +43,6 @@ export function useDebate(opts: UseDebateOptions = {}) {
         const result = (await window.electronAPI.debate.initialize({
           topic,
           preset: opts.preset,
-          noDiscovery: opts.noDiscovery,
         })) as { state: StateSnapshot };
 
         setState((s) => ({
@@ -60,7 +58,7 @@ export function useDebate(opts: UseDebateOptions = {}) {
         }));
       }
     },
-    [opts.preset, opts.noDiscovery],
+    [opts.preset],
   );
 
   const submitTopic = useCallback((topic: string) => {
@@ -70,6 +68,10 @@ export function useDebate(opts: UseDebateOptions = {}) {
   const answerUser = useCallback((toolCallID: string, answer: string) => {
     window.electronAPI.debate.answerUser(toolCallID, answer);
     setState((s) => ({ ...s, askUser: null }));
+  }, []);
+
+  const forceVote = useCallback(() => {
+    window.electronAPI.debate.forceVote();
   }, []);
 
   const disconnect = useCallback(() => {
@@ -83,5 +85,5 @@ export function useDebate(opts: UseDebateOptions = {}) {
     };
   }, []);
 
-  return { state, connect, submitTopic, answerUser, disconnect };
+  return { state, connect, submitTopic, answerUser, forceVote, disconnect };
 }

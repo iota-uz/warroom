@@ -7,10 +7,13 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/iota-uz/warroom/debate"
 )
 
 // SessionData is the single-file JSON representation of a debate session.
 type SessionData struct {
+	Schema    string    `json:"schema,omitempty"` // "chat_v2"
 	ID        string    `json:"id"`
 	Topic     string    `json:"topic"`
 	Preset    string    `json:"preset,omitempty"`
@@ -24,6 +27,7 @@ type SessionData struct {
 	Verdict       string                    `json:"verdict,omitempty"`
 	CostReport    string                    `json:"cost_report,omitempty"`
 	KnowledgeBase map[string]any            `json:"knowledge_base,omitempty"`
+	Chat          *ChatData                 `json:"chat,omitempty"`
 }
 
 // DiscoveryMessage is a single message in the discovery conversation.
@@ -44,6 +48,22 @@ type RoundData struct {
 	Results   map[string]string `json:"results,omitempty"`
 	Reasoning map[string]string `json:"reasoning,omitempty"`
 	Summary   string            `json:"summary,omitempty"`
+}
+
+// ChatData is the transcript-first session payload for single-room mode.
+type ChatData struct {
+	Phase            string                        `json:"phase"`
+	CurrentTurn      int                           `json:"current_turn"`
+	CurrentSpeaker   string                        `json:"current_speaker,omitempty"`
+	CurrentSpeakerIx int                           `json:"current_speaker_ix"`
+	Transcript       []debate.TranscriptEvent      `json:"transcript,omitempty"`
+	Anchor           debate.AnchorNotes            `json:"anchor"`
+	VoteIntents      map[string]bool               `json:"vote_intents,omitempty"`
+	VotingStarted    bool                          `json:"voting_started,omitempty"`
+	VoteBallots      map[string]debate.VoteBallot  `json:"vote_ballots,omitempty"`
+	FinalOutcome     string                        `json:"final_outcome,omitempty"`
+	TotalCost        float64                       `json:"total_cost"`
+	LogLines         []string                      `json:"log_lines,omitempty"`
 }
 
 var nonAlphaNum = regexp.MustCompile(`[^a-z0-9]+`)

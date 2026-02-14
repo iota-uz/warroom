@@ -6,30 +6,26 @@ import (
 	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/debate/steps"
 	"github.com/iota-uz/warroom/internal/config"
-	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/preset"
 )
 
 // PipelineOpts configures pipeline construction.
 type PipelineOpts struct {
 	Preset        *preset.Preset
-	NoDiscovery   bool
 	TopicFilePath string
 	ResumeSession string
 	InitialTopic  string
-	ToolSchemas   []debate.ToolSchema // debate tool schemas (warroom_search, calculate, warroom_recall)
+	ToolSchemas   []debate.ToolSchema
 }
 
 // BuildPipeline constructs a debate.Pipeline from the given options.
-// This is the entry point that replaces the old engine.startPhase() routing.
+// Single-room only: load optional source topic/session, then run chat room.
 func BuildPipeline(opts PipelineOpts) debate.Pipeline {
 	agents := BuildAgentSet(opts.Preset)
 	prompter := buildPrompter(opts.Preset)
-	discoveryModel := config.Models["opus"]
 
 	p := debate.Pipeline{}
 
-	// Phase 1: Topic acquisition.
 	if opts.ResumeSession != "" {
 		p.Append(debate.StepDef{
 			StepName: "load-session",
@@ -44,118 +40,23 @@ func BuildPipeline(opts PipelineOpts) debate.Pipeline {
 		})
 	}
 
-	// Discovery (skip if --no-discovery, or resuming, or topic loaded from file).
-	discoveryTools := openrouter.ToolSchemasFromOpenAI(openrouter.DiscoveryTools)
-	p.Append(debate.StepDef{
-		StepName: "discovery",
-		New: func() debate.Step {
-			return steps.NewDiscovery(discoveryModel, prompter, discoveryTools, 5)
-		},
-		Skip: func(s *debate.State) bool {
-			return opts.NoDiscovery || opts.ResumeSession != "" || opts.TopicFilePath != ""
-		},
-	})
-
-	// Smoke test.
-	smokeModel := config.Models["opus"]
-	p.Append(debate.StepDef{
-		StepName: "smoke-test",
-		New:      func() debate.Step { return steps.NewSmoke(smokeModel) },
-		Skip: func(s *debate.State) bool {
-			return opts.ResumeSession != "" // skip smoke on resume
-		},
-	})
-
-	// Setup (persist topic + anonymization).
+	// Setup initializes pseudonyms and persists initial state.
 	debaterKeys := agents.DebaterKeys()
 	p.Append(debate.StepDef{
 		StepName: "setup",
 		New:      func() debate.Step { return steps.NewSetup(debaterKeys) },
-		Skip: func(s *debate.State) bool {
-			return opts.ResumeSession != "" // skip setup on resume (already loaded)
-		},
+		Skip:     func(s *debate.State) bool { return opts.ResumeSession != "" },
 	})
 
-	// Rounds + summary + automod.
-	moderatorID := agents.ModeratorModelID
-	summarizerID := agents.SummarizerModelID
-	roundCount := agents.RoundCount()
-
-	for i := 0; i < roundCount; i++ {
-		round := i
-		roundName := agents.RoundName(round)
-		order := agents.SpeakingOrderForRound(round)
-		useTools := agents.UseTools(round)
-		maxTokens := agents.MaxTokens(round)
-
-		modelIDs := make(map[string]string)
-		for _, key := range order {
-			modelIDs[key] = agents.ModelID(key)
-		}
-
-		var schemas []debate.ToolSchema
-		if useTools {
-			schemas = opts.ToolSchemas
-		}
-
-		// Rounds 1 (Pitch) and the last round (Vote) have same-round
-		// dependencies: later models see earlier models' outputs.
-		// All other rounds only use prior-round data and can run in parallel.
-		parallel := round != 1 && round != roundCount-1
-
-		p.Append(debate.StepDef{
-			StepName: "round-" + roundName,
-			New: func() debate.Step {
-				return steps.NewRound(steps.RoundConfig{
-					Round:       round,
-					Name:        roundName,
-					Order:       order,
-					Tools:       useTools,
-					ModelIDs:    modelIDs,
-					MaxTokens:   maxTokens,
-					Prompter:    prompter,
-					Agents:      agents,
-					ToolSchemas: schemas,
-					Parallel:    parallel,
-				})
-			},
-			Skip: func(s *debate.State) bool {
-				// On resume, skip rounds already completed.
-				if opts.ResumeSession != "" && s.CurrentRound > round {
-					return true
-				}
-				return false
-			},
-		})
-
-		// Summary + AutoMod after each round except the last.
-		if round < roundCount-1 {
-			p.Append(debate.StepDef{
-				StepName: "summary-" + roundName,
-				New: func() debate.Step {
-					return steps.NewSummary(round, summarizerID, prompter, agents)
-				},
-				Skip: func(s *debate.State) bool {
-					return opts.ResumeSession != "" && s.CurrentRound > round
-				},
-			})
-			p.Append(debate.StepDef{
-				StepName: "automod-" + roundName,
-				New: func() debate.Step {
-					return steps.NewAutoMod(round, moderatorID, prompter, agents)
-				},
-				Skip: func(s *debate.State) bool {
-					return opts.ResumeSession != "" && s.CurrentRound > round
-				},
-			})
-		}
-	}
-
-	// Verdict.
-	modelIDLookup := func(key string) string { return agents.ModelID(key) }
 	p.Append(debate.StepDef{
-		StepName: "verdict",
-		New:      func() debate.Step { return steps.NewVote(agents, modelIDLookup) },
+		StepName: "chat-room",
+		New: func() debate.Step {
+			return steps.NewChatRoom(steps.ChatRoomConfig{
+				Agents:      agents,
+				Prompter:    prompter,
+				ToolSchemas: opts.ToolSchemas,
+			})
+		},
 	})
 
 	return p

@@ -71,7 +71,6 @@ type Model struct {
 
 // ModelOpts configures TUI model construction.
 type ModelOpts struct {
-	NoDiscovery     bool
 	TopicFile       string
 	ResumeSession   string
 	CheapMode       bool
@@ -131,10 +130,10 @@ func newModel(opts ModelOpts, env *sim.Env, provider debate.Provider, live bool)
 
 	pipeline := prompt.BuildPipeline(prompt.PipelineOpts{
 		Preset:        p,
-		NoDiscovery:   opts.NoDiscovery,
 		TopicFilePath: opts.TopicFile,
 		ResumeSession: opts.ResumeSession,
 		InitialTopic:  opts.InitialTopic,
+		ToolSchemas:   openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools),
 	})
 	agents := prompt.BuildAgentSet(p)
 
@@ -265,6 +264,22 @@ func (m *Model) toCmd(action debate.Action) tea.Cmd {
 			result := debate.ExecuteToolLoop(context.Background(), cfg.Provider, a, cfg.Tools, state)
 			return ActionResultMsg{Result: result}
 		})
+	case debate.CallModelTurnAction:
+		if m.LiveTicks {
+			m.ModelCallStart = m.Env.Clock.Now()
+		}
+		provider := m.Runner.Config().Provider
+		return m.batchWithSpinner(func() tea.Msg {
+			tcr, err := provider.CallWithTools(context.Background(), a.ModelID, a.Messages, a.MaxTokens, a.Tools)
+			return ActionResultMsg{Result: debate.LLMWithToolsResult{
+				Content:          tcr.Content,
+				Reasoning:        tcr.Reasoning,
+				ToolCalls:        tcr.ToolCalls,
+				PromptTokens:     tcr.PromptTokens,
+				CompletionTokens: tcr.CompletionTokens,
+				Err:              err,
+			}}
+		})
 	case debate.CallDiscoveryAction:
 		if m.LiveTicks {
 			m.ModelCallStart = m.Env.Clock.Now()
@@ -302,17 +317,11 @@ func (m *Model) toCmd(action debate.Action) tea.Cmd {
 			if loader == nil {
 				return ActionResultMsg{Result: debate.SessionResult{Err: fmt.Errorf("no session loader configured")}}
 			}
-			dir, topic, master, reverse, hist, sums, resumeRound, err := loader.Load(a.SessionID)
-			return ActionResultMsg{Result: debate.SessionResult{
-				SessionDir:  dir,
-				Topic:       topic,
-				MasterMap:   master,
-				ReverseMap:  reverse,
-				History:     hist,
-				Summaries:   sums,
-				ResumeRound: resumeRound,
-				Err:         err,
-			}}
+			chat, err := loader.LoadChat(a.SessionID)
+			if err != nil {
+				return ActionResultMsg{Result: debate.SessionResult{Err: err}}
+			}
+			return ActionResultMsg{Result: debate.SessionResult{SessionDir: chat.SessionDir, Topic: chat.Topic, Chat: chat}}
 		}
 	case debate.BatchAction:
 		cfg := m.Runner.Config()
@@ -647,6 +656,19 @@ func dispatchTUIAction(action debate.Action, cfg debate.RunConfig, state *debate
 			return debate.LLMWithToolsResult{Err: fmt.Errorf("no provider configured")}
 		}
 		return debate.ExecuteToolLoop(context.Background(), cfg.Provider, a, cfg.Tools, state)
+	case debate.CallModelTurnAction:
+		if cfg.Provider == nil {
+			return debate.LLMWithToolsResult{Err: fmt.Errorf("no provider configured")}
+		}
+		tcr, err := cfg.Provider.CallWithTools(context.Background(), a.ModelID, a.Messages, a.MaxTokens, a.Tools)
+		return debate.LLMWithToolsResult{
+			Content:          tcr.Content,
+			Reasoning:        tcr.Reasoning,
+			ToolCalls:        tcr.ToolCalls,
+			PromptTokens:     tcr.PromptTokens,
+			CompletionTokens: tcr.CompletionTokens,
+			Err:              err,
+		}
 	case debate.PersistAction:
 		return debate.ExecutePersist(a, cfg.Session, state, cfg.Agents)
 	default:

@@ -21,7 +21,6 @@ type Options struct {
 	Port        int
 	CheapMode   bool
 	PresetID    string
-	NoDiscovery bool
 }
 
 // Serve starts the HTTP server with REST + WebSocket + static file serving.

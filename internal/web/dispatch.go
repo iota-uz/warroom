@@ -36,6 +36,20 @@ func DispatchAction(ctx context.Context, action debate.Action, cfg debate.RunCon
 		}
 		return debate.ExecuteToolLoop(ctx, cfg.Provider, a, cfg.Tools, state)
 
+	case debate.CallModelTurnAction:
+		if cfg.Provider == nil {
+			return debate.LLMWithToolsResult{Err: fmt.Errorf("no provider configured")}
+		}
+		tcr, err := cfg.Provider.CallWithTools(ctx, a.ModelID, a.Messages, a.MaxTokens, a.Tools)
+		return debate.LLMWithToolsResult{
+			Content:          tcr.Content,
+			Reasoning:        tcr.Reasoning,
+			ToolCalls:        tcr.ToolCalls,
+			PromptTokens:     tcr.PromptTokens,
+			CompletionTokens: tcr.CompletionTokens,
+			Err:              err,
+		}
+
 	case debate.CallDiscoveryAction:
 		if cfg.Provider == nil {
 			return debate.DiscoveryResult{Err: fmt.Errorf("no provider configured")}
@@ -75,16 +89,14 @@ func DispatchAction(ctx context.Context, action debate.Action, cfg debate.RunCon
 		if cfg.Loader == nil {
 			return debate.SessionResult{Err: fmt.Errorf("no session loader configured")}
 		}
-		dir, topic, master, reverse, hist, sums, resumeRound, err := cfg.Loader.Load(a.SessionID)
+		chat, err := cfg.Loader.LoadChat(a.SessionID)
+		if err != nil {
+			return debate.SessionResult{Err: err}
+		}
 		return debate.SessionResult{
-			SessionDir:  dir,
-			Topic:       topic,
-			MasterMap:   master,
-			ReverseMap:  reverse,
-			History:     hist,
-			Summaries:   sums,
-			ResumeRound: resumeRound,
-			Err:         err,
+			SessionDir: chat.SessionDir,
+			Topic:      chat.Topic,
+			Chat:       chat,
 		}
 
 	case debate.BatchAction:

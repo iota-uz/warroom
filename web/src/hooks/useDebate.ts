@@ -3,7 +3,6 @@ import type {
   AskUserData,
   CompleteData,
   ErrorData,
-  RoundCompleteData,
   ServerMsg,
   StateSnapshot,
   StreamData,
@@ -20,7 +19,6 @@ export interface DebateState {
 
 interface UseDebateOptions {
   preset?: string;
-  noDiscovery?: boolean;
 }
 
 export function useDebate(opts: UseDebateOptions = {}) {
@@ -43,7 +41,6 @@ export function useDebate(opts: UseDebateOptions = {}) {
       const params = new URLSearchParams();
       if (topic) params.set("topic", topic);
       if (opts.preset) params.set("preset", opts.preset);
-      if (opts.noDiscovery) params.set("noDiscovery", "true");
 
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const url = `${protocol}//${window.location.host}/ws?${params}`;
@@ -98,21 +95,6 @@ export function useDebate(opts: UseDebateOptions = {}) {
           case "ask_user":
             setState((s) => ({ ...s, askUser: msg.data as AskUserData }));
             break;
-          case "round_complete": {
-            const rc = msg.data as RoundCompleteData;
-            setState((s) => {
-              if (!s.snapshot) return s;
-              const roundResults = { ...s.snapshot.roundResults, [rc.round]: rc.results };
-              const roundSummaries = rc.summary
-                ? { ...s.snapshot.roundSummaries, [rc.round]: rc.summary }
-                : s.snapshot.roundSummaries;
-              return {
-                ...s,
-                snapshot: { ...s.snapshot, roundResults, roundSummaries },
-              };
-            });
-            break;
-          }
           case "complete":
             setState((s) => ({
               ...s,
@@ -157,7 +139,7 @@ export function useDebate(opts: UseDebateOptions = {}) {
         }
       };
     },
-    [opts.preset, opts.noDiscovery],
+    [opts.preset],
   );
 
   const submitTopic = useCallback((topic: string) => {
@@ -171,6 +153,10 @@ export function useDebate(opts: UseDebateOptions = {}) {
     setState((s) => ({ ...s, askUser: null }));
   }, []);
 
+  const forceVote = useCallback(() => {
+    wsRef.current?.send(JSON.stringify({ type: "force_vote" }));
+  }, []);
+
   const disconnect = useCallback(() => {
     wsRef.current?.close();
     wsRef.current = null;
@@ -182,5 +168,5 @@ export function useDebate(opts: UseDebateOptions = {}) {
     };
   }, []);
 
-  return { state, connect, submitTopic, answerUser, disconnect };
+  return { state, connect, submitTopic, answerUser, forceVote, disconnect };
 }

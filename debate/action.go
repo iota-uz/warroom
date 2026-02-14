@@ -49,6 +49,19 @@ type CallLLMWithToolsAction struct {
 
 func (CallLLMWithToolsAction) debateAction() {}
 
+// CallModelTurnAction requests one room-turn model call with tools.
+// Unlike CallLLMWithToolsAction, this action does not run an automatic tool loop.
+// The step handles tool execution and follow-up calls explicitly.
+type CallModelTurnAction struct {
+	ModelID   string
+	Messages  []Message
+	MaxTokens int
+	Tools     []ToolSchema
+	Tag       string
+}
+
+func (CallModelTurnAction) debateAction() {}
+
 // CallDiscoveryAction requests a discovery-phase LLM call with tool definitions.
 type CallDiscoveryAction struct {
 	ModelID   string
@@ -86,6 +99,7 @@ const (
 	PersistVerdict
 	PersistCostReport
 	PersistKnowledgeBase
+	PersistChatState
 )
 
 func (PersistAction) debateAction() {}
@@ -142,6 +156,7 @@ func (LLMResult) debateResult() {}
 type LLMWithToolsResult struct {
 	Content          string
 	Reasoning        string
+	ToolCalls        []ToolCall
 	PromptTokens     int
 	CompletionTokens int
 	Err              error
@@ -186,14 +201,10 @@ func (FileResult) debateResult() {}
 
 // SessionResult is the result of a LoadSessionAction.
 type SessionResult struct {
-	SessionDir  string
-	Topic       string
-	MasterMap   map[string]string
-	ReverseMap  map[string]string
-	History     map[int]map[string]string
-	Summaries   map[int]string
-	ResumeRound int
-	Err         error
+	SessionDir string
+	Topic      string
+	Chat       ChatSessionSnapshot
+	Err        error
 }
 
 func (SessionResult) debateResult() {}
@@ -205,3 +216,10 @@ type BatchResult struct {
 }
 
 func (BatchResult) debateResult() {}
+
+// ForceVoteResult is an external control signal from the operator.
+type ForceVoteResult struct {
+	ByUser bool
+}
+
+func (ForceVoteResult) debateResult() {}

@@ -256,3 +256,52 @@ func lookupCodename(codenames map[string]string, key string) string {
 	}
 	return key
 }
+
+func (b DefaultBuilder) RoomSystemPrompt(modelKey string, alias string, topic string) string {
+	persona := prompts.GetPersonaBlock(modelKey)
+	return strings.TrimSpace(
+		"You are " + alias + " in a live multi-agent room.\n" +
+			"You are equal to every other participant. No moderator exists.\n" +
+			"Use available tools only when they materially improve decision quality.\n" +
+			"Do not reveal your underlying model identity.\n\n" +
+			"TOPIC:\n" + strings.TrimSpace(topic) + "\n\n" +
+			persona,
+	)
+}
+
+func (b DefaultBuilder) RoomUserPrompt(_ string, ctx debate.RoomPromptContext) string {
+	var transcript strings.Builder
+	for _, ev := range ctx.RecentEvents {
+		actor := ev.Actor
+		if actor == "" {
+			actor = string(ev.Role)
+		}
+		if ev.ToolName != "" {
+			transcript.WriteString(fmt.Sprintf("[%d] %s (%s): %s\n", ev.Turn, actor, ev.ToolName, ev.Content))
+			continue
+		}
+		transcript.WriteString(fmt.Sprintf("[%d] %s: %s\n", ev.Turn, actor, ev.Content))
+	}
+	if transcript.Len() == 0 {
+		transcript.WriteString("(no prior events)\n")
+	}
+	return fmt.Sprintf(
+		"DETERMINISTIC ANCHOR:\n%s\n\nRECENT ROOM EVENTS:\n%s\n"+
+			"You are speaking now as %s.\n"+
+			"If the room has enough evidence and convergence, you may signal vote readiness.",
+		ctx.AnchorText,
+		strings.TrimSpace(transcript.String()),
+		ctx.SpeakerAlias,
+	)
+}
+
+func (b DefaultBuilder) VotePrompt(_ string, alias string, ctx debate.RoomPromptContext) []debate.Message {
+	return []debate.Message{
+		{Role: "system", Content: "You are " + alias + ". Cast a final hidden ballot in JSON with keys vote, confidence, reasoning."},
+		{Role: "user", Content: "Topic:\n" + ctx.Topic + "\n\nAnchor:\n" + ctx.AnchorText + "\n\nReturn JSON only. vote must be YES or NO."},
+	}
+}
+
+func (b DefaultBuilder) VoteOptions() (string, string) {
+	return "YES", "NO"
+}

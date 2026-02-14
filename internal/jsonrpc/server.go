@@ -74,6 +74,8 @@ func (s *Server) dispatch(ctx context.Context, req Request) {
 		s.handleSubmitTopic(req)
 	case "answerUser":
 		s.handleAnswerUser(req)
+	case "forceVote":
+		s.handleForceVote(req)
 	case "getConfig":
 		s.handleGetConfig(req)
 	case "listSessions":
@@ -124,10 +126,9 @@ func (s *Server) sendNotification(method string, params any) {
 
 func (s *Server) handleInitialize(ctx context.Context, req Request) {
 	var params struct {
-		Topic       string `json:"topic"`
-		Preset      string `json:"preset"`
-		NoDiscovery bool   `json:"noDiscovery"`
-		Cheap       bool   `json:"cheap"`
+		Topic  string `json:"topic"`
+		Preset string `json:"preset"`
+		Cheap  bool   `json:"cheap"`
 	}
 	if req.Params != nil {
 		if err := json.Unmarshal(req.Params, &params); err != nil {
@@ -136,7 +137,7 @@ func (s *Server) handleInitialize(ctx context.Context, req Request) {
 		}
 	}
 
-	snap, err := s.session.Initialize(ctx, params.Topic, params.Preset, params.NoDiscovery, params.Cheap)
+	snap, err := s.session.Initialize(ctx, params.Topic, params.Preset, params.Cheap)
 	if err != nil {
 		s.sendResponse(newErrorResponse(req.ID, CodeInternalError, err.Error()))
 		return
@@ -177,6 +178,14 @@ func (s *Server) handleAnswerUser(req Request) {
 		}
 	}
 	if err := s.session.AnswerUser(params.ToolCallID, params.Answer); err != nil {
+		s.sendResponse(newErrorResponse(req.ID, CodeInternalError, err.Error()))
+		return
+	}
+	s.sendResponse(newResponse(req.ID, map[string]bool{"ok": true}))
+}
+
+func (s *Server) handleForceVote(req Request) {
+	if err := s.session.ForceVote(); err != nil {
 		s.sendResponse(newErrorResponse(req.ID, CodeInternalError, err.Error()))
 		return
 	}

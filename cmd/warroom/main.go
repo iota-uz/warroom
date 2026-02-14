@@ -23,7 +23,6 @@ func main() {
 
 var (
 	topicFile   string
-	noDiscovery bool
 	resume      string
 	cheapMode   bool
 	recordPath  string
@@ -44,7 +43,6 @@ var rootCmd = &cobra.Command{
 
 func init() {
 	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load debate brief from file (skip discovery)")
-	rootCmd.Flags().BoolVar(&noDiscovery, "no-discovery", false, "Use topic as-is without Opus interview")
 	rootCmd.Flags().StringVar(&resume, "resume", "", "Resume session: session ID (e.g. 20260209_123456) or 'latest'")
 	rootCmd.Flags().BoolVar(&cheapMode, "cheap", false, "Use cheaper models for local testing")
 	rootCmd.Flags().StringVar(&recordPath, "record", "", "Record API responses to cassette JSONL file")
@@ -77,12 +75,10 @@ func run(cmd *cobra.Command, args []string) error {
 			Port:        webPort,
 			CheapMode:   cheapMode,
 			PresetID:    presetFlag,
-			NoDiscovery: noDiscovery,
 		})
 	}
 
 	opts := tui.ModelOpts{
-		NoDiscovery:   noDiscovery,
 		TopicFile:     topicFile,
 		ResumeSession: resume,
 		CheapMode:     cheapMode,
@@ -111,19 +107,12 @@ func run(cmd *cobra.Command, args []string) error {
 		}
 
 		// Force no-discovery for headless; for interactive, allow discovery
-		// replay if cassette has discovery entries.
 		if headless {
-			opts.NoDiscovery = true
 			return runHeadless(opts, HeadlessConfig{
 				SnapshotDir: snapshotDir,
 				Width:       120,
 				Height:      40,
 			})
-		}
-
-		// Interactive replay — keep discovery if cassette has it.
-		if !playbackAPI.HasDiscovery() {
-			opts.NoDiscovery = true
 		}
 
 		model := tui.NewModel(opts)

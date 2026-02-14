@@ -16,6 +16,8 @@ type ClientMsg struct {
 	// answer_user
 	ToolCallID string `json:"toolCallID,omitempty"`
 	Answer     string `json:"answer,omitempty"`
+	// force_vote
+	Reason string `json:"reason,omitempty"`
 }
 
 // --- Server → Client messages ---
@@ -28,26 +30,24 @@ type ServerMsg struct {
 
 // StateSnapshot is the full state sent on connect and phase changes.
 type StateSnapshot struct {
-	Phase          string                       `json:"phase"`
-	StatusLine     string                       `json:"statusLine"`
-	Topic          string                       `json:"topic"`
-	CurrentRound   int                          `json:"currentRound"`
-	CurrentModelIx int                          `json:"currentModelIx"`
-	SessionDir     string                       `json:"sessionDir"`
-	Activities     []ActivityJSON               `json:"activities"`
-	RoundResults   map[int]map[string]string    `json:"roundResults,omitempty"`
-	RoundSummaries map[int]string               `json:"roundSummaries,omitempty"`
-	TotalCost      float64                      `json:"totalCost"`
-	LogLines       []string                     `json:"logLines,omitempty"`
-
-	// Progress fields
-	StartedAtUnix     int64              `json:"startedAtUnix,omitempty"`
-	DiscoveryTurn     int                `json:"discoveryTurn,omitempty"`
-	MaxDiscoveryTurns int                `json:"maxDiscoveryTurns,omitempty"`
-	ModelsTotal       int                `json:"modelsTotal,omitempty"`
-	ModelsDone        int                `json:"modelsDone,omitempty"`
-	ModelCosts        map[string]float64 `json:"modelCosts,omitempty"`
-	RoundCount        int                `json:"roundCount,omitempty"`
+	Phase           string                       `json:"phase"`
+	StatusLine      string                       `json:"statusLine"`
+	Topic           string                       `json:"topic"`
+	SessionDir      string                       `json:"sessionDir"`
+	Activities      []ActivityJSON               `json:"activities"`
+	Transcript      []debate.TranscriptEvent     `json:"transcript,omitempty"`
+	TurnIndex       int                          `json:"turnIndex"`
+	CurrentSpeaker  string                       `json:"currentSpeaker,omitempty"`
+	VoteIntentCount int                          `json:"voteIntentCount"`
+	AgentCount      int                          `json:"agentCount"`
+	VotingStarted   bool                         `json:"votingStarted"`
+	ForceVote       bool                         `json:"forceVote"`
+	VoteBallots     map[string]debate.VoteBallot `json:"voteBallots,omitempty"`
+	FinalOutcome    string                       `json:"finalOutcome,omitempty"`
+	TotalCost       float64                      `json:"totalCost"`
+	LogLines        []string                     `json:"logLines,omitempty"`
+	StartedAtUnix   int64                        `json:"startedAtUnix,omitempty"`
+	ModelCosts      map[string]float64           `json:"modelCosts,omitempty"`
 }
 
 // ActivityJSON is the JSON representation of a debate activity.
@@ -65,13 +65,6 @@ type ActivityJSON struct {
 type AskUserData struct {
 	ToolCallID string `json:"toolCallID"`
 	ArgsJSON   string `json:"argsJSON"`
-}
-
-// RoundCompleteData is sent when a round finishes.
-type RoundCompleteData struct {
-	Round   int               `json:"round"`
-	Results map[string]string `json:"results"`
-	Summary string            `json:"summary,omitempty"`
 }
 
 // CompleteData is sent when the debate finishes.
@@ -114,16 +107,38 @@ func SnapshotFromState(state *debate.State) StateSnapshot {
 		sessionID = ""
 	}
 	return StateSnapshot{
-		Phase:          string(state.Phase),
-		StatusLine:     state.StatusLine,
-		Topic:          state.Topic,
-		CurrentRound:   state.CurrentRound,
-		CurrentModelIx: state.CurrentModelIx,
-		SessionDir:     sessionID,
-		Activities:     activities,
-		RoundResults:   state.RoundResults,
-		RoundSummaries: state.RoundSummaries,
-		TotalCost:      state.TotalCost(),
-		LogLines:       state.LogLines,
+		Phase:           string(state.Phase),
+		StatusLine:      state.StatusLine,
+		Topic:           state.Topic,
+		SessionDir:      sessionID,
+		Activities:      activities,
+		Transcript:      append([]debate.TranscriptEvent(nil), state.Transcript...),
+		TurnIndex:       state.CurrentTurn,
+		CurrentSpeaker:  state.CurrentSpeaker,
+		VoteIntentCount: len(activeVoteIntents(state.VoteIntents)),
+		VotingStarted:   state.VotingStarted,
+		ForceVote:       state.ForceVote,
+		VoteBallots:     copyBallots(state.VoteBallots),
+		FinalOutcome:    state.FinalOutcome,
+		TotalCost:       state.TotalCost(),
+		LogLines:        append([]string(nil), state.LogLines...),
 	}
+}
+
+func activeVoteIntents(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k, v := range m {
+		if v {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func copyBallots(m map[string]debate.VoteBallot) map[string]debate.VoteBallot {
+	out := make(map[string]debate.VoteBallot, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }

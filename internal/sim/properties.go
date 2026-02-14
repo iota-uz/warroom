@@ -36,12 +36,9 @@ var ValidPhases = map[string]bool{
 	"init":           true,
 	"api_key_setup":  true,
 	"topic_input":    true,
-	"discovery":      true,
+	"chat_room":      true,
 	"ask_user":       true,
-	"smoke_test":     true,
-	"round":          true,
-	"round_summary":  true,
-	"round_automod":  true,
+	"voting":         true,
 	"complete":       true,
 	"error":          true,
 	"resume_loading": true,
@@ -62,37 +59,13 @@ func CheckSafetyProperties(state ModelState, step int) []PropertyViolation {
 	check("valid_phase", ValidPhases[state.Phase],
 		fmt.Sprintf("unknown phase: %q", state.Phase))
 
-	// 2. CurrentRound in [0, 6] (6 indicates "past the last round" for resume)
-	check("round_bounds", state.CurrentRound >= 0 && state.CurrentRound <= 6,
-		fmt.Sprintf("round out of bounds: %d", state.CurrentRound))
-
-	// 3. RoundResults keys are subset of {0..5}
-	for k := range state.RoundResults {
-		check("round_result_key", k >= 0 && k <= 5,
-			fmt.Sprintf("unexpected round result key: %d", k))
-	}
-
-	// 4. No round has more results than its speaking order allows
-	speakingOrderLengths := map[int]int{0: 6, 1: 6, 2: 6, 3: 6, 4: 2, 5: 6}
-	for r, results := range state.RoundResults {
-		maxExpected, ok := speakingOrderLengths[r]
-		if ok {
-			check("round_result_count", len(results) <= maxExpected,
-				fmt.Sprintf("round %d has %d results, max %d", r, len(results), maxExpected))
-		}
-	}
-
-	// 5. Discovery turns never exceed cap + 1 (cap is 5; +1 for the finalization turn)
-	check("discovery_turn_cap", state.DiscoveryTurns <= 6,
-		fmt.Sprintf("discovery turns: %d (max 6)", state.DiscoveryTurns))
-
-	// 6. Error phase must have non-nil Err
+	// 2. Error phase must have non-nil Err.
 	if state.Phase == "error" {
 		check("error_has_err", state.Err != nil,
 			"phase is 'error' but Err is nil")
 	}
 
-	// 7. If session dir is set, it should look sane.
+	// 3. If session dir is set, it should look sane.
 	if state.SessionDir != "" {
 		check("session_dir_nonempty", strings.TrimSpace(state.SessionDir) != "", "SessionDir is whitespace")
 		check("session_dir_no_trailing_sep", !strings.HasSuffix(state.SessionDir, string(os.PathSeparator)), "SessionDir ends with path separator")
@@ -131,26 +104,6 @@ func CheckLivenessProperties(state ModelState, totalSteps int, maxSteps int, fau
 		check("liveness_core_completes",
 			state.Phase == "complete",
 			fmt.Sprintf("liveness mode ended in %q: %v", state.Phase, state.Err))
-	}
-
-	// 4. If complete → all 6 rounds have expected speaker count.
-	// In liveness mode, permanently crashed models are skipped, so check for a quorum.
-	if state.Phase == "complete" {
-		speakingOrderLengths := map[int]int{0: 6, 1: 6, 2: 6, 3: 6, 4: 2, 5: 6}
-		for r, expected := range speakingOrderLengths {
-			results := state.RoundResults[r]
-			if faultCfg.Mode == FaultModeLiveness {
-				// Quorum: at least half (rounded up) of expected speakers.
-				minQuorum := (expected + 1) / 2
-				check("all_speakers",
-					len(results) >= minQuorum,
-					fmt.Sprintf("round %d: expected >= %d results (quorum), got %d", r, minQuorum, len(results)))
-			} else {
-				check("all_speakers",
-					len(results) == expected,
-					fmt.Sprintf("round %d: expected %d results, got %d", r, expected, len(results)))
-			}
-		}
 	}
 
 	return violations
@@ -200,26 +153,16 @@ func CheckViewProperties(phase string, viewOutput string, state ModelState, step
 
 	lower := strings.ToLower(stripped)
 	switch phase {
-	case "init", "api_key_setup", "smoke_test", "resume_loading", "loading_topic":
+	case "init", "api_key_setup", "resume_loading", "loading_topic":
 		// No phase-specific view assertions; view_nonempty and view_multiline still apply.
 	case "topic_input":
 		check("view_topic_prompt",
 			strings.Contains(lower, "topic") || strings.Contains(lower, "mission"),
 			"topic_input view should mention topic or mission")
-	case "discovery", "ask_user":
-		check("view_discovery_panel",
-			strings.Contains(stripped, "DISCOVERY"),
-			"discovery view should contain DISCOVERY panel title")
-	case "round", "round_summary", "round_automod":
+	case "chat_room", "ask_user", "voting":
 		check("view_dashboard_header",
 			strings.Contains(stripped, "WAR ROOM"),
 			"dashboard view should contain WAR ROOM header")
-		check("view_roster_panel",
-			strings.Contains(stripped, "MODELS"),
-			"dashboard view should contain MODELS panel")
-		check("view_stats_panel",
-			strings.Contains(stripped, "Rounds"),
-			"dashboard view should contain Rounds in stats panel")
 	case "complete":
 		check("view_complete_status",
 			strings.Contains(lower, "complete") || strings.Contains(lower, "exit"),

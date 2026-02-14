@@ -229,6 +229,20 @@ func dispatchSync(ctx context.Context, action Action, runner *Runner, config Run
 		result := ExecuteToolLoop(ctx, config.Provider, a, config.Tools, runner.state)
 		return result
 
+	case CallModelTurnAction:
+		if config.Provider == nil {
+			return LLMWithToolsResult{Err: fmt.Errorf("no provider configured")}
+		}
+		tcr, err := config.Provider.CallWithTools(ctx, a.ModelID, a.Messages, a.MaxTokens, a.Tools)
+		return LLMWithToolsResult{
+			Content:          tcr.Content,
+			Reasoning:        tcr.Reasoning,
+			ToolCalls:        tcr.ToolCalls,
+			PromptTokens:     tcr.PromptTokens,
+			CompletionTokens: tcr.CompletionTokens,
+			Err:              err,
+		}
+
 	case CallDiscoveryAction:
 		return DiscoveryResult{Err: fmt.Errorf("discovery not supported in Run() mode")}
 
@@ -242,7 +256,14 @@ func dispatchSync(ctx context.Context, action Action, runner *Runner, config Run
 		return FileResult{Err: fmt.Errorf("file loading not supported in Run() mode")}
 
 	case LoadSessionAction:
-		return SessionResult{Err: fmt.Errorf("session loading not supported in Run() mode")}
+		if config.Loader == nil {
+			return SessionResult{Err: fmt.Errorf("no session loader configured")}
+		}
+		chat, err := config.Loader.LoadChat(a.SessionID)
+		if err != nil {
+			return SessionResult{Err: err}
+		}
+		return SessionResult{SessionDir: chat.SessionDir, Topic: chat.Topic, Chat: chat}
 
 	case ErrorAction:
 		runner.state.SetError(a.Err)
@@ -295,6 +316,7 @@ func ExecuteToolLoop(ctx context.Context, provider Provider, action CallLLMWithT
 			return LLMWithToolsResult{
 				Content:          tcr.Content,
 				Reasoning:        finalReasoning,
+				ToolCalls:        tcr.ToolCalls,
 				PromptTokens:     totalPT,
 				CompletionTokens: totalCT,
 			}
@@ -306,7 +328,7 @@ func ExecuteToolLoop(ctx context.Context, provider Provider, action CallLLMWithT
 		}
 
 		// Append assistant message with tool calls.
-		assistantMsg := Message{Role: "assistant", Content: tcr.Content}
+		assistantMsg := Message{Role: "assistant", Content: tcr.Content, ToolCalls: tcs}
 		msgs = append(msgs, assistantMsg)
 
 		// Execute tools and append results.
@@ -317,7 +339,7 @@ func ExecuteToolLoop(ctx context.Context, provider Provider, action CallLLMWithT
 				State:       state,
 			}
 			result, _ := tools.Execute(ctx, tctx, tc.Name, []byte(tc.Arguments))
-			msgs = append(msgs, Message{Role: "tool", Content: result})
+			msgs = append(msgs, Message{Role: "tool", Content: result, ToolCallID: tc.ID})
 		}
 	}
 
@@ -360,6 +382,7 @@ func ExecuteToolLoopStreaming(ctx context.Context, provider Provider, action Cal
 			return LLMWithToolsResult{
 				Content:          tcr.Content,
 				Reasoning:        finalReasoning,
+				ToolCalls:        tcr.ToolCalls,
 				PromptTokens:     totalPT,
 				CompletionTokens: totalCT,
 			}
@@ -371,7 +394,7 @@ func ExecuteToolLoopStreaming(ctx context.Context, provider Provider, action Cal
 		}
 
 		// Append assistant message with tool calls.
-		assistantMsg := Message{Role: "assistant", Content: tcr.Content}
+		assistantMsg := Message{Role: "assistant", Content: tcr.Content, ToolCalls: tcs}
 		msgs = append(msgs, assistantMsg)
 
 		// Execute tools and append results.
@@ -382,7 +405,7 @@ func ExecuteToolLoopStreaming(ctx context.Context, provider Provider, action Cal
 				State:       state,
 			}
 			result, _ := tools.Execute(ctx, tctx, tc.Name, []byte(tc.Arguments))
-			msgs = append(msgs, Message{Role: "tool", Content: result})
+			msgs = append(msgs, Message{Role: "tool", Content: result, ToolCallID: tc.ID})
 		}
 	}
 
@@ -456,8 +479,44 @@ func ExecutePersist(a PersistAction, session SessionWriter, state *State, agents
 		if d, ok := a.Data.(PersistKBData); ok {
 			return PersistResult{Err: session.WriteKnowledgeBase(d.Data)}
 		}
+	case PersistChatState:
+		state.Mu().RLock()
+		snap := ChatSessionSnapshot{
+			SessionDir:       state.SessionDir,
+			Topic:            state.Topic,
+			Phase:            state.Phase,
+			CurrentTurn:      state.CurrentTurn,
+			CurrentSpeaker:   state.CurrentSpeaker,
+			CurrentSpeakerIx: state.CurrentSpeakerIx,
+			Transcript:       append([]TranscriptEvent(nil), state.Transcript...),
+			Anchor:           state.Anchor,
+			VoteIntents:      make(map[string]bool, len(state.VoteIntents)),
+			VotingStarted:    state.VotingStarted,
+			VoteBallots:      make(map[string]VoteBallot, len(state.VoteBallots)),
+			FinalOutcome:     state.FinalOutcome,
+			TotalCost:        state.TotalCost(),
+			LogLines:         append([]string(nil), state.LogLines...),
+			MasterMap:        copyStringMap(state.Anon.MasterMap),
+			ReverseMap:       copyStringMap(state.Anon.ReverseMap),
+		}
+		for k, v := range state.VoteIntents {
+			snap.VoteIntents[k] = v
+		}
+		for k, v := range state.VoteBallots {
+			snap.VoteBallots[k] = v
+		}
+		state.Mu().RUnlock()
+		return PersistResult{Err: session.WriteChatState(snap)}
 	}
 	return PersistResult{}
+}
+
+func copyStringMap(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 
 // --- Persist data types ---

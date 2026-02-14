@@ -7,9 +7,8 @@ export function DebatePage() {
   const searchString = useSearch();
   const params = new URLSearchParams(searchString);
   const topic = params.get("topic") ?? undefined;
-  const noDiscovery = params.get("noDiscovery") === "true";
 
-  const { state, connect, answerUser } = useDebate({ noDiscovery });
+  const { state, connect, answerUser } = useDebate();
   const connectedRef = useRef(false);
 
   useEffect(() => {

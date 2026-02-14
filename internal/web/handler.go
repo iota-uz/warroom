@@ -79,30 +79,14 @@ func handleSessions(w http.ResponseWriter, _ *http.Request) {
 		}
 		dir := filepath.Join(basePath, e.Name())
 
-		// Try new session.json format first.
-		if sd := session.LoadSessionData(dir, fs); sd != nil {
+		if sd := session.LoadSessionData(dir, fs); sd != nil && sd.Schema == "chat_v2" && sd.Chat != nil {
 			sessions = append(sessions, sessionInfo{
 				ID:        sd.ID,
 				Topic:     sd.Topic,
 				Status:    sd.Status,
 				CreatedAt: sd.CreatedAt.Format("2006-01-02T15:04:05Z"),
 			})
-			continue
 		}
-
-		// Legacy fallback.
-		topic, _, _, _, _, resumeRound, loadErr := session.LoadState(dir, fs)
-		status := "in_progress"
-		if loadErr != nil {
-			status = "error"
-		} else if resumeRound >= 6 {
-			status = "complete"
-		}
-		sessions = append(sessions, sessionInfo{
-			ID:     e.Name(),
-			Topic:  topic,
-			Status: status,
-		})
 	}
 	// Sort by created_at desc, falling back to ID desc.
 	sort.Slice(sessions, func(i, j int) bool {
@@ -127,29 +111,11 @@ func handleSession(w http.ResponseWriter, r *http.Request) {
 	dir := filepath.Join(basePath, id)
 	fs := sim.OSFS{}
 
-	// Try new session.json format first.
-	if sd := session.LoadSessionData(dir, fs); sd != nil {
+	if sd := session.LoadSessionData(dir, fs); sd != nil && sd.Schema == "chat_v2" && sd.Chat != nil {
 		writeJSON(w, http.StatusOK, sd)
 		return
 	}
-
-	// Legacy fallback.
-	topic, _, _, history, summaries, resumeRound, err := session.LoadState(dir, fs)
-	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-		return
-	}
-	status := "in_progress"
-	if resumeRound >= 6 {
-		status = "complete"
-	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"id":        id,
-		"topic":     topic,
-		"status":    status,
-		"rounds":    history,
-		"summaries": summaries,
-	})
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "session not found"})
 }
 
 // SessionsBasePath resolves the sessions directory.

@@ -35,25 +35,48 @@ type SessionWriter interface {
 
 	// WriteKnowledgeBase persists the knowledge base JSON.
 	WriteKnowledgeBase(data []byte) error
+	// WriteChatState persists the single-room transcript-first session state.
+	WriteChatState(snapshot ChatSessionSnapshot) error
 }
 
 // SessionLoader loads session state for resume.
 type SessionLoader interface {
-	Load(sessionID string) (sessionDir, topic string, masterMap, reverseMap map[string]string, history map[int]map[string]string, summaries map[int]string, resumeRound int, err error)
+	LoadChat(sessionID string) (ChatSessionSnapshot, error)
+}
+
+// ChatSessionSnapshot is the transcript-first persisted state for room sessions.
+type ChatSessionSnapshot struct {
+	SessionDir       string
+	Topic            string
+	Phase            Phase
+	CurrentTurn      int
+	CurrentSpeaker   string
+	CurrentSpeakerIx int
+	Transcript       []TranscriptEvent
+	Anchor           AnchorNotes
+	VoteIntents      map[string]bool
+	VotingStarted    bool
+	VoteBallots      map[string]VoteBallot
+	FinalOutcome     string
+	TotalCost        float64
+	LogLines         []string
+	MasterMap        map[string]string
+	ReverseMap       map[string]string
 }
 
 // NullSession is a no-op SessionWriter for headless/eval mode.
 type NullSession struct{}
 
-func (NullSession) EnsureDir(string) (string, error)                            { return "/dev/null", nil }
-func (NullSession) Dir() string                                                  { return "/dev/null" }
-func (NullSession) WriteTopic(string) error                                      { return nil }
-func (NullSession) WriteRound(int, string, string, map[string]string, [][]string) error { return nil }
-func (NullSession) WriteRoundModel(int, string, string, string) error            { return nil }
-func (NullSession) WriteRoundSummary(int, string) error                          { return nil }
+func (NullSession) EnsureDir(string) (string, error)                                      { return "/dev/null", nil }
+func (NullSession) Dir() string                                                           { return "/dev/null" }
+func (NullSession) WriteTopic(string) error                                               { return nil }
+func (NullSession) WriteRound(int, string, string, map[string]string, [][]string) error   { return nil }
+func (NullSession) WriteRoundModel(int, string, string, string) error                     { return nil }
+func (NullSession) WriteRoundSummary(int, string) error                                   { return nil }
 func (NullSession) WriteAnonymization(map[string]string, map[string]string, string) error { return nil }
 func (NullSession) WriteVerdict(string, string, map[string]string, map[string]string, float64, []string, string, string, string) error {
 	return nil
 }
-func (NullSession) WriteCostReport(string) error     { return nil }
-func (NullSession) WriteKnowledgeBase([]byte) error  { return nil }
+func (NullSession) WriteCostReport(string) error             { return nil }
+func (NullSession) WriteKnowledgeBase([]byte) error          { return nil }
+func (NullSession) WriteChatState(ChatSessionSnapshot) error { return nil }

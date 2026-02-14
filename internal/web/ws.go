@@ -70,14 +70,13 @@ func handleWS(w http.ResponseWriter, r *http.Request, opts Options) {
 	query := r.URL.Query()
 	topic := query.Get("topic")
 	presetID := query.Get("preset")
-	noDiscovery := query.Get("noDiscovery") == "true" || opts.NoDiscovery
 
 	// Start pumps.
 	go ds.readPump(ctx)
 	go ds.writePump(ctx)
 
 	// Run the event loop (blocks until done).
-	ds.eventLoop(ctx, topic, presetID, noDiscovery)
+	ds.eventLoop(ctx, topic, presetID)
 }
 
 // readPump reads messages from the WebSocket and sends them to recvCh.
@@ -147,22 +146,8 @@ func (ds *debateSession) sendState() {
 	state.Mu().RLock()
 	snap := SnapshotFromState(state)
 
-	// Discovery progress
-	snap.DiscoveryTurn = state.DiscoveryTurns
-	snap.MaxDiscoveryTurns = state.MaxDiscoveryTurns
-
-	// Round progress
 	cfg := ds.runner.Config()
-	snap.RoundCount = cfg.Agents.RoundCount()
-	order := cfg.Agents.SpeakingOrderForRound(state.CurrentRound)
-	snap.ModelsTotal = len(order)
-	doneSet := make(map[string]struct{})
-	for _, a := range state.Activities {
-		if a.Round == state.CurrentRound && a.Status == "done" && !a.IsSystem {
-			doneSet[a.ModelKey] = struct{}{}
-		}
-	}
-	snap.ModelsDone = len(doneSet)
+	snap.AgentCount = len(cfg.Agents.DebaterKeys())
 	state.Mu().RUnlock()
 
 	// Timing
@@ -171,7 +156,7 @@ func (ds *debateSession) sendState() {
 	}
 
 	// Per-model costs (CostTracker has its own mutex, no state lock needed)
-	modelKeys := cfg.Agents.SpeakingOrderForRound(0) // all agent keys from round 0
+	modelKeys := cfg.Agents.DebaterKeys()
 	if len(modelKeys) > 0 {
 		costs := make(map[string]float64, len(modelKeys))
 		lookup := func(k string) string { return config.Models[k] }
@@ -190,7 +175,7 @@ func (ds *debateSession) sendState() {
 }
 
 // eventLoop is the single-threaded event loop that drives the debate.
-func (ds *debateSession) eventLoop(ctx context.Context, topic, presetID string, noDiscovery bool) {
+func (ds *debateSession) eventLoop(ctx context.Context, topic, presetID string) {
 	defer close(ds.sendCh)
 
 	// Build the runner.
@@ -208,8 +193,8 @@ func (ds *debateSession) eventLoop(ctx context.Context, topic, presetID string, 
 
 	pipeline := prompt.BuildPipeline(prompt.PipelineOpts{
 		Preset:       p,
-		NoDiscovery:  noDiscovery,
 		InitialTopic: topic,
+		ToolSchemas:  openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools),
 	})
 	agents := prompt.BuildAgentSet(p)
 
@@ -322,11 +307,13 @@ func (ds *debateSession) driveDebate(ctx context.Context, action debate.Action) 
 			// This shouldn't happen in the main loop if we handled topic.
 			// Wait for any client message.
 			select {
-			case _, ok := <-ds.recvCh:
+			case msg, ok := <-ds.recvCh:
 				if !ok {
 					return
 				}
-				// Ignore unexpected messages during NoneAction.
+				if msg.Type == "force_vote" {
+					action = ds.runner.Handle(debate.ForceVoteResult{ByUser: true})
+				}
 				continue
 			case <-ctx.Done():
 				return
@@ -339,9 +326,14 @@ func (ds *debateSession) driveDebate(ctx context.Context, action debate.Action) 
 				ArgsJSON:   a.ArgsJSON,
 			}})
 			// Wait for answer.
-			answer := ds.waitForAnswer(ctx, a.ToolCallID)
+			answer, forced := ds.waitForAnswer(ctx, a.ToolCallID)
 			if ctx.Err() != nil {
 				return
+			}
+			if forced {
+				action = ds.runner.Handle(debate.ForceVoteResult{ByUser: true})
+				ds.sendState()
+				continue
 			}
 			result := debate.UserAnswerResult{
 				ToolCallID: a.ToolCallID,
@@ -365,6 +357,16 @@ func (ds *debateSession) driveDebate(ctx context.Context, action debate.Action) 
 			dispatching := true
 			for dispatching {
 				select {
+				case msg, ok := <-ds.recvCh:
+					if !ok {
+						return
+					}
+					if msg.Type == "force_vote" {
+						action = ds.runner.Handle(debate.ForceVoteResult{ByUser: true})
+						ds.sendState()
+						dispatching = false
+					}
+
 				case ev, ok := <-eventCh:
 					if !ok {
 						// eventCh closed — result will arrive on resultCh next.
@@ -391,25 +393,11 @@ func (ds *debateSession) driveDebate(ctx context.Context, action debate.Action) 
 
 				case result := <-resultCh:
 					// Feed result back to runner.
-					prevRound := state.CurrentRound
 					action = ds.runner.Handle(result)
 
 					// Send activity updates.
 					ds.sendState()
 
-					// Check for round completion.
-					newState := ds.runner.State()
-					if newState.CurrentRound > prevRound || (newState.Phase == debate.PhaseRoundSummary && prevPhase == debate.PhaseRound) {
-						summary := ""
-						if s, ok := newState.RoundSummaries[prevRound]; ok {
-							summary = s
-						}
-						ds.send(ServerMsg{Type: "round_complete", Data: RoundCompleteData{
-							Round:   prevRound,
-							Results: newState.RoundResults[prevRound],
-							Summary: summary,
-						}})
-					}
 					dispatching = false
 
 				case <-ctx.Done():
@@ -422,21 +410,24 @@ func (ds *debateSession) driveDebate(ctx context.Context, action debate.Action) 
 }
 
 // waitForAnswer blocks until the client sends an answer_user message for the given tool call.
-func (ds *debateSession) waitForAnswer(ctx context.Context, toolCallID string) string {
+func (ds *debateSession) waitForAnswer(ctx context.Context, toolCallID string) (string, bool) {
 	timeout := time.After(5 * time.Minute)
 	for {
 		select {
 		case msg, ok := <-ds.recvCh:
 			if !ok {
-				return ""
+				return "", false
 			}
 			if msg.Type == "answer_user" && msg.ToolCallID == toolCallID {
-				return msg.Answer
+				return msg.Answer, false
+			}
+			if msg.Type == "force_vote" {
+				return "", true
 			}
 		case <-timeout:
-			return ""
+			return "", false
 		case <-ctx.Done():
-			return ""
+			return "", false
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/config"
@@ -273,7 +274,11 @@ func forwardStreamEvents(src <-chan StreamEvent, dst chan<- debate.StreamEvent) 
 func debateMessagesToOpenAI(msgs []debate.Message) []openai.ChatCompletionMessage {
 	out := make([]openai.ChatCompletionMessage, len(msgs))
 	for i, m := range msgs {
-		out[i] = openai.ChatCompletionMessage{Role: m.Role, Content: m.Content}
+		msg := openai.ChatCompletionMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID}
+		if len(m.ToolCalls) > 0 {
+			msg.ToolCalls = debateToolCallsToOpenAI(m.ToolCalls)
+		}
+		out[i] = msg
 	}
 	return out
 }
@@ -369,11 +374,45 @@ func (b *APIBridge) Call(_ context.Context, modelID string, messages []debate.Me
 	}, err
 }
 
-// CallWithTools delegates to the live client (not the legacy API).
+// CallWithTools delegates to the configured API bridge implementation.
 func (b *APIBridge) CallWithTools(ctx context.Context, modelID string, messages []debate.Message, maxTokens int, tools []debate.ToolSchema) (debate.ToolCallResult, error) {
-	// Use the new Provider path for tool calls.
-	p := &Provider{}
-	return p.CallWithTools(ctx, modelID, messages, maxTokens, tools)
+	modelKey := modelKeyForID(modelID)
+	orMsgs := make([]Message, len(messages))
+	for i, m := range messages {
+		orMsgs[i] = Message{
+			Role:    m.Role,
+			Content: m.Content,
+		}
+	}
+	content, _, err := b.API.CallWithTools(modelKey, orMsgs, maxTokens, 0, nil, len(tools) > 0, nil, nil)
+	_ = ctx
+	toolCalls, cleaned := parseScriptedToolCalls(content)
+	return debate.ToolCallResult{
+		Content:          cleaned,
+		ToolCalls:        toolCalls,
+		PromptTokens:     0,
+		CompletionTokens: 0,
+	}, err
+}
+
+func parseScriptedToolCalls(content string) ([]debate.ToolCall, string) {
+	trimmed := strings.TrimSpace(content)
+	if !strings.HasPrefix(trimmed, "__tool:") {
+		return nil, content
+	}
+	rest := strings.TrimPrefix(trimmed, "__tool:")
+	rest = strings.TrimSuffix(rest, "__")
+	parts := strings.SplitN(rest, " ", 2)
+	name := strings.TrimSpace(parts[0])
+	args := "{}"
+	if len(parts) == 2 && strings.TrimSpace(parts[1]) != "" {
+		args = strings.TrimSpace(parts[1])
+	}
+	return []debate.ToolCall{{
+		ID:        "tc_scripted_" + name,
+		Name:      name,
+		Arguments: args,
+	}}, ""
 }
 
 // CallDiscovery delegates to the legacy API.

@@ -46,8 +46,9 @@ type Session struct {
 
 	// Channels for communicating with the event loop.
 	// Recreated on each Initialize call to avoid cross-session races.
-	topicCh  chan string
-	answerCh chan answerMsg
+	topicCh     chan string
+	answerCh    chan answerMsg
+	forceVoteCh chan struct{}
 }
 
 type answerMsg struct {
@@ -63,7 +64,7 @@ func newSession(server *Server, opts SessionOpts) *Session {
 }
 
 // Initialize sets up the debate runner and starts the event loop.
-func (s *Session) Initialize(ctx context.Context, topic, presetID string, noDiscovery, cheap bool) (web.StateSnapshot, error) {
+func (s *Session) Initialize(ctx context.Context, topic, presetID string, cheap bool) (web.StateSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -89,8 +90,8 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID string, noDisc
 
 	pipeline := prompt.BuildPipeline(prompt.PipelineOpts{
 		Preset:       p,
-		NoDiscovery:  noDiscovery,
 		InitialTopic: topic,
+		ToolSchemas:  openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools),
 	})
 	agents := prompt.BuildAgentSet(p)
 
@@ -127,6 +128,7 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID string, noDisc
 	// Recreate channels to ensure clean state (no stale data from previous session).
 	s.topicCh = make(chan string, 1)
 	s.answerCh = make(chan answerMsg, 1)
+	s.forceVoteCh = make(chan struct{}, 1)
 
 	// Start the event loop in a goroutine.
 	// Capture runner as a local variable to avoid races on s.runner.
@@ -160,6 +162,16 @@ func (s *Session) AnswerUser(toolCallID, answer string) error {
 		return nil
 	default:
 		return fmt.Errorf("answer not expected or already submitted")
+	}
+}
+
+// ForceVote requests an immediate transition to voting.
+func (s *Session) ForceVote() error {
+	select {
+	case s.forceVoteCh <- struct{}{}:
+		return nil
+	default:
+		return fmt.Errorf("force vote already requested or session not ready")
 	}
 }
 
@@ -211,28 +223,14 @@ func (s *Session) ListSessions() []map[string]string {
 		}
 		dir := filepath.Join(basePath, e.Name())
 
-		if sd := session.LoadSessionData(dir, fs); sd != nil {
+		if sd := session.LoadSessionData(dir, fs); sd != nil && sd.Schema == "chat_v2" && sd.Chat != nil {
 			sessions = append(sessions, map[string]string{
 				"id":        sd.ID,
 				"topic":     sd.Topic,
 				"status":    sd.Status,
 				"createdAt": sd.CreatedAt.Format("2006-01-02T15:04:05Z"),
 			})
-			continue
 		}
-
-		topic, _, _, _, _, resumeRound, loadErr := session.LoadState(dir, fs)
-		status := "in_progress"
-		if loadErr != nil {
-			status = "error"
-		} else if resumeRound >= 6 {
-			status = "complete"
-		}
-		sessions = append(sessions, map[string]string{
-			"id":     e.Name(),
-			"topic":  topic,
-			"status": status,
-		})
 	}
 
 	sort.Slice(sessions, func(i, j int) bool {
@@ -254,25 +252,10 @@ func (s *Session) GetSession(id string) (any, error) {
 	dir := filepath.Join(basePath, id)
 	fs := sim.OSFS{}
 
-	if sd := session.LoadSessionData(dir, fs); sd != nil {
+	if sd := session.LoadSessionData(dir, fs); sd != nil && sd.Schema == "chat_v2" && sd.Chat != nil {
 		return sd, nil
 	}
-
-	topic, _, _, history, summaries, resumeRound, err := session.LoadState(dir, fs)
-	if err != nil {
-		return nil, &Error{Code: CodeInternalError, Message: err.Error()}
-	}
-	status := "in_progress"
-	if resumeRound >= 6 {
-		status = "complete"
-	}
-	return map[string]any{
-		"id":        id,
-		"topic":     topic,
-		"status":    status,
-		"rounds":    history,
-		"summaries": summaries,
-	}, nil
+	return nil, &Error{Code: CodeInternalError, Message: "session not found"}
 }
 
 // Shutdown cancels the running debate session and waits for it to exit.
@@ -322,6 +305,7 @@ func (s *Session) driveDebate(ctx context.Context, runner *debate.Runner, action
 		}
 
 		state := runner.State()
+		action = s.applyPendingControls(runner, action)
 
 		// Phase change notification.
 		if state.Phase != prevPhase {
@@ -364,9 +348,14 @@ func (s *Session) driveDebate(ctx context.Context, runner *debate.Runner, action
 				ToolCallID: a.ToolCallID,
 				ArgsJSON:   a.ArgsJSON,
 			})
-			answer := s.waitForAnswer(ctx, a.ToolCallID)
+			answer, forced := s.waitForAnswer(ctx, a.ToolCallID)
 			if ctx.Err() != nil {
 				return
+			}
+			if forced {
+				action = runner.Handle(debate.ForceVoteResult{ByUser: true})
+				s.sendState(runner, startedAt)
+				continue
 			}
 			action = runner.Handle(debate.UserAnswerResult{
 				ToolCallID: a.ToolCallID,
@@ -388,6 +377,11 @@ func (s *Session) driveDebate(ctx context.Context, runner *debate.Runner, action
 			dispatching := true
 			for dispatching {
 				select {
+				case <-s.forceVoteCh:
+					action = runner.Handle(debate.ForceVoteResult{ByUser: true})
+					s.sendState(runner, startedAt)
+					dispatching = false
+
 				case ev, ok := <-eventCh:
 					if !ok {
 						eventCh = nil
@@ -410,22 +404,8 @@ func (s *Session) driveDebate(ctx context.Context, runner *debate.Runner, action
 					}
 
 				case result := <-resultCh:
-					prevRound := state.CurrentRound
 					action = runner.Handle(result)
 					s.sendState(runner, startedAt)
-
-					newState := runner.State()
-					if newState.CurrentRound > prevRound || (newState.Phase == debate.PhaseRoundSummary && prevPhase == debate.PhaseRound) {
-						summary := ""
-						if sm, ok := newState.RoundSummaries[prevRound]; ok {
-							summary = sm
-						}
-						s.server.sendNotification("roundComplete", web.RoundCompleteData{
-							Round:   prevRound,
-							Results: newState.RoundResults[prevRound],
-							Summary: summary,
-						})
-					}
 					dispatching = false
 
 				case <-ctx.Done():
@@ -437,32 +417,28 @@ func (s *Session) driveDebate(ctx context.Context, runner *debate.Runner, action
 	}
 }
 
+func (s *Session) applyPendingControls(runner *debate.Runner, action debate.Action) debate.Action {
+	select {
+	case <-s.forceVoteCh:
+		return runner.Handle(debate.ForceVoteResult{ByUser: true})
+	default:
+		return action
+	}
+}
+
 // sendState sends a full state snapshot notification.
 func (s *Session) sendState(runner *debate.Runner, startedAt time.Time) {
 	state := runner.State()
 	state.Mu().RLock()
 	snap := web.SnapshotFromState(state)
-	snap.DiscoveryTurn = state.DiscoveryTurns
-	snap.MaxDiscoveryTurns = state.MaxDiscoveryTurns
-
-	cfg := runner.Config()
-	snap.RoundCount = cfg.Agents.RoundCount()
-	order := cfg.Agents.SpeakingOrderForRound(state.CurrentRound)
-	snap.ModelsTotal = len(order)
-	doneSet := make(map[string]struct{})
-	for _, a := range state.Activities {
-		if a.Round == state.CurrentRound && a.Status == "done" && !a.IsSystem {
-			doneSet[a.ModelKey] = struct{}{}
-		}
-	}
-	snap.ModelsDone = len(doneSet)
+	snap.AgentCount = len(runner.Config().Agents.DebaterKeys())
 	state.Mu().RUnlock()
 
 	if !startedAt.IsZero() {
 		snap.StartedAtUnix = startedAt.UnixMilli()
 	}
 
-	modelKeys := cfg.Agents.SpeakingOrderForRound(0)
+	modelKeys := runner.Config().Agents.DebaterKeys()
 	if len(modelKeys) > 0 {
 		costs := make(map[string]float64, len(modelKeys))
 		lookup := func(k string) string { return config.Models[k] }
@@ -481,18 +457,20 @@ func (s *Session) sendState(runner *debate.Runner, startedAt time.Time) {
 }
 
 // waitForAnswer blocks until a matching answer arrives or context is cancelled.
-func (s *Session) waitForAnswer(ctx context.Context, toolCallID string) string {
+func (s *Session) waitForAnswer(ctx context.Context, toolCallID string) (string, bool) {
 	timeout := time.After(5 * time.Minute)
 	for {
 		select {
 		case msg := <-s.answerCh:
 			if msg.ToolCallID == toolCallID {
-				return msg.Answer
+				return msg.Answer, false
 			}
+		case <-s.forceVoteCh:
+			return "", true
 		case <-timeout:
-			return ""
+			return "", false
 		case <-ctx.Done():
-			return ""
+			return "", false
 		}
 	}
 }

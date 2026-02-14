@@ -2,7 +2,6 @@ import type {
   AskUserData,
   CompleteData,
   ErrorData,
-  RoundCompleteData,
   StateSnapshot,
   StreamData,
 } from "../types/protocol";
@@ -40,24 +39,6 @@ export function createNotificationListener(setState: SetState) {
       case "askUser":
         setState((s) => ({ ...s, askUser: params as AskUserData }));
         break;
-      case "roundComplete": {
-        const rc = params as RoundCompleteData;
-        setState((s) => {
-          if (!s.snapshot) return s;
-          const roundResults = {
-            ...s.snapshot.roundResults,
-            [rc.round]: rc.results,
-          };
-          const roundSummaries = rc.summary
-            ? { ...s.snapshot.roundSummaries, [rc.round]: rc.summary }
-            : s.snapshot.roundSummaries;
-          return {
-            ...s,
-            snapshot: { ...s.snapshot, roundResults, roundSummaries },
-          };
-        });
-        break;
-      }
       case "complete":
         setState((s) => ({
           ...s,

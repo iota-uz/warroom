@@ -15,6 +15,10 @@ export function setupIPC(bridge: GoBridge, getWindow: () => BrowserWindow | null
     return bridge.request("answerUser", { toolCallID, answer });
   });
 
+  ipcMain.handle("debate:forceVote", async () => {
+    return bridge.request("forceVote");
+  });
+
   // Config/sessions
   ipcMain.handle("config:get", async () => {
     return bridge.request("getConfig");

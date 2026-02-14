@@ -146,3 +146,39 @@ func presetSetupBlock(topic, infraBlock, toolsBlock string, roundN int) string {
 	}
 	return infraBlock + "\n\n" + topic + "\n\n" + toolsBlock
 }
+
+func (b *PresetBuilder) RoomSystemPrompt(modelKey string, alias string, topic string) string {
+	persona := ""
+	if b.Preset != nil {
+		persona = b.Preset.GetPersonaBlock(modelKey)
+	}
+	if persona == "" {
+		persona = DefaultBuilder{}.RoomSystemPrompt(modelKey, alias, topic)
+	}
+	return strings.TrimSpace(
+		"You are " + alias + " in a live multi-agent room.\n" +
+			"You are equal to every other participant. No moderator exists.\n" +
+			"Use available tools only when they materially improve decision quality.\n" +
+			"Use pseudonyms only.\n\nTOPIC:\n" + strings.TrimSpace(topic) + "\n\n" +
+			persona,
+	)
+}
+
+func (b *PresetBuilder) RoomUserPrompt(modelKey string, ctx debate.RoomPromptContext) string {
+	return DefaultBuilder{}.RoomUserPrompt(modelKey, ctx)
+}
+
+func (b *PresetBuilder) VotePrompt(modelKey string, alias string, ctx debate.RoomPromptContext) []debate.Message {
+	yes, no := b.VoteOptions()
+	return []debate.Message{
+		{Role: "system", Content: "You are " + alias + ". Cast a final hidden ballot in JSON with keys vote, confidence, reasoning."},
+		{Role: "user", Content: fmt.Sprintf("Topic:\n%s\n\nAnchor:\n%s\n\nReturn JSON only. vote must be %s or %s.", ctx.Topic, ctx.AnchorText, yes, no)},
+	}
+}
+
+func (b *PresetBuilder) VoteOptions() (string, string) {
+	if b.Preset != nil && b.Preset.ID == preset.Polymarket {
+		return "BET", "PASS"
+	}
+	return "YES", "NO"
+}

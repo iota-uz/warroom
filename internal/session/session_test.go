@@ -2,13 +2,13 @@ package session
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -258,147 +258,20 @@ func TestWriter_WriteVerdict(t *testing.T) {
 	assert.Equal(t, "complete", sd.Status)
 }
 
-// --- LoadState tests (new format) ---
-
-func TestLoadState_NewFormat(t *testing.T) {
-	dir := t.TempDir()
-	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
-	root, err := w.EnsureDir("test topic")
-	require.NoError(t, err)
-
-	// Write some round data.
-	for _, model := range []string{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"} {
-		require.NoError(t, w.WriteRoundModel(0, model, "r0-"+model, ""))
-	}
-	require.NoError(t, w.WriteRoundSummary(0, "round 0 summary"))
-
-	topic, master, reverse, history, summaries, resumeRound, err := LoadState(root, sim.OSFS{})
-	require.NoError(t, err)
-	assert.Equal(t, "test topic", topic)
-	assert.NotNil(t, master)
-	assert.NotNil(t, reverse)
-	assert.Len(t, history[0], 6)
-	assert.Equal(t, "round 0 summary", summaries[0])
-	assert.Equal(t, 1, resumeRound, "should resume from round 1")
-}
-
-func TestLoadState_NonUniformRounds(t *testing.T) {
-	// Strategy preset: round 4 has only 2 models (gpt, opus).
-	// Verify resume detection respects per-round model counts.
-	dir := t.TempDir()
-	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
-	root, err := w.EnsureDir("non-uniform test")
-	require.NoError(t, err)
-	require.NoError(t, w.WritePreset("strategy"))
-
-	speakingOrder := [][]string{
-		{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
-		{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
-		{"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
-		{"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
-		{"gpt", "opus"},
-		{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
-	}
-
-	// Complete rounds 0-4 (including the 2-model round 4).
-	for r := 0; r <= 4; r++ {
-		for _, model := range speakingOrder[r] {
-			require.NoError(t, w.WriteRoundModel(r, model, fmt.Sprintf("r%d-%s", r, model), ""))
-		}
-	}
-
-	_, _, _, _, _, resumeRound, err := LoadState(root, sim.OSFS{})
-	require.NoError(t, err)
-	assert.Equal(t, 5, resumeRound, "should resume from round 5 after completing 0-4")
-}
-
-func TestLoadState_LegacyFormat(t *testing.T) {
-	dir := t.TempDir()
-	// Write legacy files directly.
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "topic.txt"), []byte("legacy topic"), 0644))
-	round0Results := map[string]string{
-		"gemini": "r0", "deepseek": "r0", "kimi": "r0", "gpt": "r0", "opus": "r0", "grok": "r0",
-	}
-	payload0 := map[string]interface{}{"round": 0, "results": round0Results}
-	jb, _ := json.MarshalIndent(payload0, "", "  ")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "round_0.json"), jb, 0644))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "round_1_kimi.txt"), []byte("r1"), 0644))
-
-	topic, _, _, history, _, resumeRound, err := LoadState(dir, sim.OSFS{})
-	require.NoError(t, err)
-	assert.Equal(t, "legacy topic", topic)
-	assert.Equal(t, 1, resumeRound)
-	assert.Len(t, history[0], 6)
-	assert.Equal(t, "r1", history[1]["kimi"])
-}
-
-func TestLoadState_TopicAndAnonymization(t *testing.T) {
-	dir := t.TempDir()
-	// Create a session.json with anonymization.
-	sd := SessionData{
-		ID:     "test-id",
-		Topic:  "my debate",
-		Status: "in_progress",
-		Anonymization: &AnonymizationData{
-			MasterMap:  map[string]string{"gpt": "Alpha"},
-			ReverseMap: map[string]string{"Alpha": "gpt"},
-		},
-		Rounds:    make(map[string]*RoundData),
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
-	}
-	b, _ := json.Marshal(sd)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "session.json"), b, 0644))
-
-	topic, master, reverse, _, _, resumeRound, err := LoadState(dir, sim.OSFS{})
-	require.NoError(t, err)
-	assert.Equal(t, "my debate", topic)
-	assert.Equal(t, "Alpha", master["gpt"])
-	assert.Equal(t, "gpt", reverse["Alpha"])
-	assert.Equal(t, 0, resumeRound)
-}
-
-func TestLoadState_Adversarial(t *testing.T) {
-	t.Run("missing directory", func(t *testing.T) {
-		_, _, _, _, _, _, err := LoadState("/nonexistent/path/12345", sim.OSFS{})
-		require.NoError(t, err)
-	})
-	t.Run("corrupt session.json falls back to legacy", func(t *testing.T) {
-		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "session.json"), []byte("not json"), 0644))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "topic.txt"), []byte("fallback topic"), 0644))
-		topic, _, _, _, _, _, err := LoadState(dir, sim.OSFS{})
-		require.NoError(t, err)
-		assert.Equal(t, "fallback topic", topic)
-	})
-}
-
-func TestReadPreset(t *testing.T) {
-	t.Run("from session.json", func(t *testing.T) {
-		dir := t.TempDir()
-		sd := SessionData{ID: "test", Preset: "polymarket", Status: "in_progress", Rounds: make(map[string]*RoundData)}
-		b, _ := json.Marshal(sd)
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "session.json"), b, 0644))
-		assert.Equal(t, "polymarket", ReadPreset(dir, sim.OSFS{}))
-	})
-	t.Run("legacy preset.txt", func(t *testing.T) {
-		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "preset.txt"), []byte("polymarket"), 0644))
-		assert.Equal(t, "polymarket", ReadPreset(dir, sim.OSFS{}))
-	})
-	t.Run("default", func(t *testing.T) {
-		dir := t.TempDir()
-		assert.Equal(t, "strategy", ReadPreset(dir, sim.OSFS{}))
-	})
-}
-
-func TestDefaultLoader_Load(t *testing.T) {
+func TestDefaultLoader_LoadChat(t *testing.T) {
 	dir := t.TempDir()
 	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
 	root, err := w.EnsureDir("resume topic")
 	require.NoError(t, err)
+	require.NoError(t, w.WriteChatState(debate.ChatSessionSnapshot{
+		Topic:       "resume topic",
+		Phase:       debate.PhaseChatRoom,
+		CurrentTurn: 3,
+		Transcript: []debate.TranscriptEvent{
+			{Turn: 0, Role: debate.TranscriptRoleSystem, Content: "started"},
+		},
+	}))
 
-	name := filepath.Base(root)
 	loader := DefaultLoader{
 		FS: sim.OSFS{},
 		Getenv: func(key string) string {
@@ -409,15 +282,58 @@ func TestDefaultLoader_Load(t *testing.T) {
 		},
 		Getwd: os.Getwd,
 	}
-	sessionDir, topic, master, reverse, history, summaries, resumeRound, loadErr := loader.Load(name)
+
+	snap, loadErr := loader.LoadChat(filepath.Base(root))
 	require.NoError(t, loadErr)
-	assert.Equal(t, root, sessionDir)
-	assert.Equal(t, "resume topic", topic)
-	assert.NotNil(t, master)
-	assert.NotNil(t, reverse)
-	assert.NotNil(t, history)
-	assert.NotNil(t, summaries)
-	assert.Equal(t, 0, resumeRound)
+	assert.Equal(t, root, snap.SessionDir)
+	assert.Equal(t, "resume topic", snap.Topic)
+	assert.Equal(t, debate.PhaseChatRoom, snap.Phase)
+	assert.Equal(t, 3, snap.CurrentTurn)
+	require.Len(t, snap.Transcript, 1)
+}
+
+func TestDefaultLoader_LoadChat_RejectsLegacy(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "legacy")
+	require.NoError(t, os.MkdirAll(root, 0755))
+	sd := SessionData{
+		ID:        "legacy",
+		Topic:     "legacy",
+		Status:    "in_progress",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+	b, _ := json.Marshal(sd)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "session.json"), b, 0644))
+
+	loader := DefaultLoader{
+		FS: sim.OSFS{},
+		Getenv: func(key string) string {
+			if key == "WARROOM_DIR" {
+				return dir
+			}
+			return ""
+		},
+		Getwd: os.Getwd,
+	}
+
+	_, err := loader.LoadChat("legacy")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "chat_v2")
+}
+
+func TestReadPreset(t *testing.T) {
+	t.Run("from session.json", func(t *testing.T) {
+		dir := t.TempDir()
+		sd := SessionData{ID: "test", Preset: "polymarket", Status: "in_progress", Rounds: make(map[string]*RoundData)}
+		b, _ := json.Marshal(sd)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "session.json"), b, 0644))
+		assert.Equal(t, "polymarket", ReadPreset(dir, sim.OSFS{}))
+	})
+	t.Run("default", func(t *testing.T) {
+		dir := t.TempDir()
+		assert.Equal(t, "strategy", ReadPreset(dir, sim.OSFS{}))
+	})
 }
 
 func TestLoadSessionData(t *testing.T) {

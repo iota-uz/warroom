@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/sim"
 )
 
@@ -49,6 +50,7 @@ func (w *Writer) EnsureDir(topic string) (string, error) {
 	}
 	now := w.clock.Now().UTC()
 	w.data = &SessionData{
+		Schema:    "chat_v2",
 		ID:        id,
 		Topic:     topic,
 		Status:    "in_progress",
@@ -93,6 +95,7 @@ func (w *Writer) SetDir(dir string) {
 func (w *Writer) ensureDataLocked() {
 	if w.data == nil {
 		w.data = &SessionData{
+			Schema:    "chat_v2",
 			Status:    "in_progress",
 			CreatedAt: w.clock.Now().UTC(),
 			UpdatedAt: w.clock.Now().UTC(),
@@ -223,6 +226,43 @@ func (w *Writer) WriteKnowledgeBase(data []byte) error {
 	return w.flushLocked()
 }
 
+func (w *Writer) WriteChatState(snapshot debate.ChatSessionSnapshot) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.ensureDataLocked()
+	w.data.Schema = "chat_v2"
+	if snapshot.Topic != "" {
+		w.data.Topic = snapshot.Topic
+	}
+	if w.data.Anonymization == nil {
+		w.data.Anonymization = &AnonymizationData{}
+	}
+	w.data.Anonymization.MasterMap = snapshot.MasterMap
+	w.data.Anonymization.ReverseMap = snapshot.ReverseMap
+	w.data.Chat = &ChatData{
+		Phase:            snapshot.Phase.String(),
+		CurrentTurn:      snapshot.CurrentTurn,
+		CurrentSpeaker:   snapshot.CurrentSpeaker,
+		CurrentSpeakerIx: snapshot.CurrentSpeakerIx,
+		Transcript:       append([]debate.TranscriptEvent(nil), snapshot.Transcript...),
+		Anchor:           snapshot.Anchor,
+		VoteIntents:      copyBoolMap(snapshot.VoteIntents),
+		VotingStarted:    snapshot.VotingStarted,
+		VoteBallots:      copyBallotMap(snapshot.VoteBallots),
+		FinalOutcome:     snapshot.FinalOutcome,
+		TotalCost:        snapshot.TotalCost,
+		LogLines:         append([]string(nil), snapshot.LogLines...),
+	}
+	if snapshot.Phase == debate.PhaseComplete {
+		w.data.Status = "complete"
+	} else if snapshot.Phase == debate.PhaseError {
+		w.data.Status = "error"
+	} else {
+		w.data.Status = "in_progress"
+	}
+	return w.flushLocked()
+}
+
 // Data returns a snapshot of the current session data.
 // The returned copy is safe to read without holding the writer's lock.
 func (w *Writer) Data() SessionData {
@@ -234,3 +274,18 @@ func (w *Writer) Data() SessionData {
 	return *w.data
 }
 
+func copyBoolMap(in map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func copyBallotMap(in map[string]debate.VoteBallot) map[string]debate.VoteBallot {
+	out := make(map[string]debate.VoteBallot, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}

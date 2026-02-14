@@ -1,7 +1,7 @@
 // Mirrors internal/web/protocol.go
 
 export interface ClientMsg {
-  type: "submit_topic" | "answer_user";
+  type: "submit_topic" | "answer_user" | "force_vote";
   topic?: string;
   toolCallID?: string;
   answer?: string;
@@ -12,7 +12,6 @@ export interface ServerMsg {
     | "state"
     | "phase_change"
     | "ask_user"
-    | "round_complete"
     | "complete"
     | "error"
     | "stream";
@@ -23,23 +22,22 @@ export interface StateSnapshot {
   phase: string;
   statusLine: string;
   topic: string;
-  currentRound: number;
-  currentModelIx: number;
   sessionDir: string;
   activities: Activity[];
-  roundResults?: Record<number, Record<string, string>>;
-  roundSummaries?: Record<number, string>;
+  transcript?: TranscriptEvent[];
+  turnIndex: number;
+  currentSpeaker?: string;
+  voteIntentCount: number;
+  agentCount: number;
+  votingStarted: boolean;
+  forceVote: boolean;
+  voteBallots?: Record<string, VoteBallot>;
+  finalOutcome?: string;
   totalCost: number;
   logLines?: string[];
 
-  // Progress fields
   startedAtUnix?: number;
-  discoveryTurn: number;
-  maxDiscoveryTurns: number;
-  modelsTotal: number;
-  modelsDone: number;
   modelCosts?: Record<string, number>;
-  roundCount: number;
 }
 
 export interface Activity {
@@ -69,12 +67,6 @@ export interface AskUserQuestion {
   multiSelect: boolean;
 }
 
-export interface RoundCompleteData {
-  round: number;
-  results: Record<string, string>;
-  summary?: string;
-}
-
 export interface CompleteData {
   sessionDir: string;
   totalCost: number;
@@ -89,4 +81,21 @@ export interface StreamData {
   excerpt: string;
   charCount: number;
   streamType?: "content" | "tool";
+}
+
+export interface TranscriptEvent {
+  id: string;
+  turn: number;
+  role: string;
+  actor?: string;
+  content?: string;
+  toolName?: string;
+  toolCallID?: string;
+  createdAt: string;
+}
+
+export interface VoteBallot {
+  vote: string;
+  confidence: number;
+  reasoning?: string;
 }
