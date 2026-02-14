@@ -1,0 +1,42 @@
+{
+  "name": "warroom",
+  "version": "1.0.0",
+  "description": "War Room — Multi-LLM Debate Arena",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --mac",
+    "build-linux": "electron-builder --linux"
+  },
+  "author": "IOTA",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.iota.warroom",
+    "productName": "War Room",
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Utility"
+    },
+    "extraResources": [
+      {
+        "from": "../warroom-server",
+        "to": "warroom-server"
+      }
+    ],
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.html",
+      "renderer.js",
+      "renderer.css"
+    ]
+  }
+}

@@ -102,10 +102,26 @@ score path:
 eval-curate:
   uv run --with-requirements .eval/requirements.txt python .eval/scripts/curate_warroom.py
 
+# Build the warroom-server binary for Electron
+build-server:
+  go build -o warroom-server ./cmd/warroom-server
+
+# Install Electron dependencies
+electron-deps:
+  cd electron && npm install
+
+# Run the Electron app in development (builds server first)
+electron: build-server electron-deps
+  cd electron && npm start
+
+# Build the Electron app for distribution (macOS DMG)
+electron-build: build-server electron-deps
+  cd electron && npm run build
+
 # Remove build artifacts
 clean:
-  rm -f warroom
-  rm -rf dist
+  rm -f warroom warroom-server
+  rm -rf dist electron/dist electron/node_modules
 
 # Default: show recipes
 default:

@@ -1,5 +1,6 @@
-# Binaries (binary at repo root only; cmd/warroom is source)
+# Binaries (binary at repo root only; cmd/* is source)
 /warroom
+/warroom-server
 /eval
 
 # Project-local tools (go install GOBIN=.bin)
@@ -52,6 +53,11 @@ Thumbs.db
 # Eval framework — ephemeral data (datasets are committed)
 .eval/cache/
 .eval/results/
+
+# Electron
+electron/node_modules/
+electron/dist/
+electron/package-lock.json
 
 # Misc
 VERDICT_*.md
