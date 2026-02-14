@@ -348,7 +348,7 @@ func (m Model) renderRosterContent(maxW int) string {
 
 		b.WriteString(fmt.Sprintf(" %s %s", indicator, nameStyle.Render(key)))
 		if m.CheapMode {
-			if cl := config.CheapDisplayLabels[key]; cl != "" {
+			if cl := config.CheapLabelForKey(key); cl != "" {
 				b.WriteString(" " + dimStyle.Render("("+cl+")"))
 			}
 		}
@@ -409,7 +409,7 @@ func (m Model) renderFeedContent(maxW int) string {
 		nameStyle := lipgloss.NewStyle().Foreground(modelColor(entry.ModelKey))
 		name := nameStyle.Render(entry.ModelKey)
 		if m.CheapMode {
-			if cl := config.CheapDisplayLabels[entry.ModelKey]; cl != "" {
+			if cl := config.CheapLabelForKey(entry.ModelKey); cl != "" {
 				name += " " + dimStyle.Render("("+cl+")")
 			}
 		}

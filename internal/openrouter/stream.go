@@ -52,12 +52,13 @@ func CallWithToolsStreaming(
 	if err != nil {
 		return "", "", err
 	}
-	modelID := config.Models[modelKey]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey(modelKey)
+	if err != nil {
+		return "", "", err
 	}
+	modelID := modelSpec.ID
 	if maxTokens <= 0 {
-		if n, ok := config.ModelConfig[modelID]; ok {
+		if n, e := config.MaxOutputByID(modelID); e == nil {
 			maxTokens = n
 		} else {
 			maxTokens = 16000
@@ -65,7 +66,10 @@ func CallWithToolsStreaming(
 	}
 
 	msgs := messagesToOpenAI(messages)
-	nativeSearch := config.HasNativeSearch(modelID)
+	nativeSearch, err := config.HasNativeSearchByID(modelID)
+	if err != nil {
+		return "", "", err
+	}
 	tools := DebateTools
 	if nativeSearch {
 		tools = DebateToolsNoSearch
@@ -169,7 +173,7 @@ func streamOneCall(
 	var contentBuf string
 	var reasoningBuf string
 	toolCallMap := make(map[int]*openai.ToolCall) // index → accumulated tool call
-	lastSentLen := 0                               // content length at last event send
+	lastSentLen := 0                              // content length at last event send
 
 	for {
 		chunk, recvErr := stream.Recv()
@@ -284,10 +288,11 @@ func CallDiscoveryStepStreaming(
 		return CallDiscoveryStep(messages, tools, maxTokens)
 	}
 
-	modelID := config.Models["opus"]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey("opus")
+	if err != nil {
+		return "", nil, 0, 0, err
 	}
+	modelID := modelSpec.ID
 	if maxTokens <= 0 {
 		maxTokens = 2000
 	}

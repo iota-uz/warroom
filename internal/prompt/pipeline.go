@@ -74,10 +74,11 @@ func defaultAgentSet() *debate.AgentSet {
 	keys := []string{"deepseek", "kimi", "gpt", "opus", "gemini", "grok"}
 	debaters := make([]debate.Agent, len(keys))
 	for i, k := range keys {
+		spec := config.MustModelByKey(k)
 		debaters[i] = debate.Agent{
 			Key:     k,
-			ModelID: config.Models[k],
-			Color:   config.ModelColors[k],
+			ModelID: spec.ID,
+			Color:   spec.Color,
 		}
 	}
 	roundNames := make(map[int]string, len(config.RoundNames))
@@ -88,18 +89,18 @@ func defaultAgentSet() *debate.AgentSet {
 	maxTokens := map[int]int{5: 4000}
 
 	return &debate.AgentSet{
-		Debaters:               debaters,
-		ModeratorModelID:       config.ModeratorModel,
-		SummarizerModelID:      config.SummarizerModel,
-		RoundNames:             roundNames,
-		SpeakingOrder:          config.SpeakingOrderByRound,
-		MaxTokensByRound:       maxTokens,
-		DefaultMaxTokens:       16000,
-		ToolRounds:             toolRounds,
-		VerdictTitle:           "INVESTMENT VERDICT",
-		VerdictSynthesisLabel:  "Synthesis Round",
-		VerdictVoteLabel:       "Final Vote",
-		HasNativeSearch:        config.HasNativeSearch,
+		Debaters:              debaters,
+		ModeratorModelID:      config.MustModelByKey("moderator").ID,
+		SummarizerModelID:     config.MustModelByKey("summarizer").ID,
+		RoundNames:            roundNames,
+		SpeakingOrder:         config.SpeakingOrderByRound,
+		MaxTokensByRound:      maxTokens,
+		DefaultMaxTokens:      16000,
+		ToolRounds:            toolRounds,
+		VerdictTitle:          "INVESTMENT VERDICT",
+		VerdictSynthesisLabel: "Synthesis Round",
+		VerdictVoteLabel:      "Final Vote",
+		HasNativeSearch:       config.HasNativeSearch,
 	}
 }
 
@@ -119,10 +120,11 @@ func agentSetFromPreset(p *preset.Preset) *debate.AgentSet {
 	sort.Strings(keys)
 	var debaters []debate.Agent
 	for _, k := range keys {
+		spec := config.MustModelByKey(k)
 		debaters = append(debaters, debate.Agent{
 			Key:     k,
-			ModelID: config.Models[k],
-			Color:   config.ModelColors[k],
+			ModelID: spec.ID,
+			Color:   spec.Color,
 		})
 	}
 
@@ -143,18 +145,18 @@ func agentSetFromPreset(p *preset.Preset) *debate.AgentSet {
 	maxTokens[lastRound] = 4000 // final vote always 4000
 
 	return &debate.AgentSet{
-		Debaters:               debaters,
-		ModeratorModelID:       config.ModeratorModel,
-		SummarizerModelID:      config.SummarizerModel,
-		RoundNames:             roundNames,
-		SpeakingOrder:          p.SpeakingOrderByRound,
-		MaxTokensByRound:       maxTokens,
-		DefaultMaxTokens:       16000,
-		ToolRounds:             toolRounds,
-		VerdictTitle:           p.VerdictTitle,
-		VerdictSynthesisLabel:  p.VerdictSynthesisLabel,
-		VerdictVoteLabel:       p.VerdictVoteLabel,
-		HasNativeSearch:        config.HasNativeSearch,
+		Debaters:              debaters,
+		ModeratorModelID:      config.MustModelByKey("moderator").ID,
+		SummarizerModelID:     config.MustModelByKey("summarizer").ID,
+		RoundNames:            roundNames,
+		SpeakingOrder:         p.SpeakingOrderByRound,
+		MaxTokensByRound:      maxTokens,
+		DefaultMaxTokens:      16000,
+		ToolRounds:            toolRounds,
+		VerdictTitle:          p.VerdictTitle,
+		VerdictSynthesisLabel: p.VerdictSynthesisLabel,
+		VerdictVoteLabel:      p.VerdictVoteLabel,
+		HasNativeSearch:       config.HasNativeSearch,
 	}
 }
 

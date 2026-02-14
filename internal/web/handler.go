@@ -24,16 +24,12 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 // handleConfig returns available models, presets, and API key status.
 func handleConfig(w http.ResponseWriter, _ *http.Request) {
-	models := make([]map[string]string, 0, len(config.Models))
-	keys := make([]string, 0, len(config.Models))
-	for k := range config.Models {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := config.RuntimeModelKeys()
+	models := make([]map[string]string, 0, len(keys))
 	for _, k := range keys {
 		models = append(models, map[string]string{
 			"key":     k,
-			"modelID": config.Models[k],
+			"modelID": config.ModelIDForKey(k),
 		})
 	}
 

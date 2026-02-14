@@ -37,10 +37,11 @@ func CallWithTools(
 	if err != nil {
 		return "", "", err
 	}
-	modelID := config.Models[modelKey]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey(modelKey)
+	if err != nil {
+		return "", "", err
 	}
+	modelID := modelSpec.ID
 	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
 
 	msgs := messagesToOpenAI(messages)
@@ -52,7 +53,10 @@ func CallWithTools(
 	if useTools && modelToolsUnsupported(modelID) {
 		useTools = false
 	}
-	nativeSearch := config.HasNativeSearch(modelID)
+	nativeSearch, err := config.HasNativeSearchByID(modelID)
+	if err != nil {
+		return "", "", err
+	}
 	tools := DebateTools
 	if nativeSearch {
 		tools = DebateToolsNoSearch
@@ -181,10 +185,11 @@ func CallWithResponseFormat(modelKey string, messages []Message, maxTokens int, 
 	if err != nil {
 		return "", 0, 0, err
 	}
-	modelID := config.Models[modelKey]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey(modelKey)
+	if err != nil {
+		return "", 0, 0, err
 	}
+	modelID := modelSpec.ID
 	if maxTokens <= 0 {
 		maxTokens = 4000
 	}

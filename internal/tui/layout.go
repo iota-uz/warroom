@@ -291,7 +291,7 @@ func wordWrap(s string, maxW int) []string {
 
 // modelColor returns the lipgloss color for a model key.
 func modelColor(modelKey string) lipgloss.Color {
-	if c, ok := config.ModelColors[modelKey]; ok && c != "" {
+	if c := config.ColorForKey(modelKey); c != "" {
 		return lipgloss.Color(c)
 	}
 	return lipgloss.Color(colorFg)

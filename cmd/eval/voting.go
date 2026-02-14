@@ -170,19 +170,19 @@ func formatAnalyses(analyses map[string]string) string {
 	return sb.String()
 }
 
-// computeCost estimates USD cost from token counts using config.ModelPricing.
+// computeCost estimates USD cost from token counts using model registry pricing.
 func computeCost(modelKey string, promptTokens, completionTokens int) float64 {
-	modelID := config.Models[modelKey]
+	modelID := config.ModelIDForKey(modelKey)
 	if modelID == "" {
 		log.Printf("computeCost: unknown model key %q", modelKey)
 		return 0
 	}
-	pricing, ok := config.ModelPricing[modelID]
-	if !ok {
+	pricing, err := config.PricingByID(modelID)
+	if err != nil {
 		log.Printf("computeCost: no pricing for model %q (%s)", modelKey, modelID)
 		return 0
 	}
-	inputCostPerM := pricing[0]
-	outputCostPerM := pricing[1]
+	inputCostPerM := pricing.InputPerM
+	outputCostPerM := pricing.OutputPerM
 	return (float64(promptTokens)*inputCostPerM + float64(completionTokens)*outputCostPerM) / 1_000_000
 }

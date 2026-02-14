@@ -26,16 +26,6 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin:     func(_ *http.Request) bool { return true },
 }
 
-// configPricingAdapter implements debate.PricingProvider using config.ModelPricing.
-type configPricingAdapter struct{}
-
-func (configPricingAdapter) PriceForModel(modelID string) (float64, float64) {
-	if p, ok := config.ModelPricing[modelID]; ok {
-		return p[0], p[1]
-	}
-	return 2.0, 10.0
-}
-
 // debateSession holds all state for a single WebSocket debate.
 type debateSession struct {
 	runner    *debate.Runner
@@ -159,7 +149,7 @@ func (ds *debateSession) sendState() {
 	modelKeys := cfg.Agents.DebaterKeys()
 	if len(modelKeys) > 0 {
 		costs := make(map[string]float64, len(modelKeys))
-		lookup := func(k string) string { return config.Models[k] }
+		lookup := config.ModelIDForKey
 		for _, key := range modelKeys {
 			c := state.Cost.ModelCost(key, lookup)
 			if c > 0 {
@@ -204,8 +194,8 @@ func (ds *debateSession) eventLoop(ctx context.Context, topic, presetID string) 
 	sw := session.NewWriter(fs, clock, basePath)
 
 	state := debate.NewState()
-	state.Cost.Pricing = configPricingAdapter{}
-	state.Cost.ModelIDLookup = func(k string) string { return config.Models[k] }
+	state.Cost.Pricing = config.PricingAdapter{}
+	state.Cost.ModelIDLookup = config.ModelIDForKey
 	if topic != "" {
 		state.Topic = topic
 	}

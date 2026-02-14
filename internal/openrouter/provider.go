@@ -431,12 +431,11 @@ func (b *APIBridge) CallDiscovery(_ context.Context, _ string, messages []debate
 	}, err
 }
 
-// modelKeyForID finds the config.Models key that maps to the given model ID.
+// modelKeyForID finds the runtime model key that maps to the given model ID.
 func modelKeyForID(modelID string) string {
-	for key, id := range config.Models {
-		if id == modelID {
-			return key
-		}
+	key, err := config.ModelKeyForID(modelID)
+	if err == nil {
+		return key
 	}
 	// Fallback: use as-is (might be a key already).
 	return modelID

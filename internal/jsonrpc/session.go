@@ -25,16 +25,6 @@ type SessionOpts struct {
 	CheapMode bool
 }
 
-// configPricingAdapter implements debate.PricingProvider using config.ModelPricing.
-type configPricingAdapter struct{}
-
-func (configPricingAdapter) PriceForModel(modelID string) (float64, float64) {
-	if p, ok := config.ModelPricing[modelID]; ok {
-		return p[0], p[1]
-	}
-	return 2.0, 10.0
-}
-
 // Session manages a single debate session over JSON-RPC.
 type Session struct {
 	server *Server
@@ -101,8 +91,8 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID string, cheap 
 	sw := session.NewWriter(fs, clock, basePath)
 
 	state := debate.NewState()
-	state.Cost.Pricing = configPricingAdapter{}
-	state.Cost.ModelIDLookup = func(k string) string { return config.Models[k] }
+	state.Cost.Pricing = config.PricingAdapter{}
+	state.Cost.ModelIDLookup = config.ModelIDForKey
 	if topic != "" {
 		state.Topic = topic
 	}
@@ -177,16 +167,12 @@ func (s *Session) ForceVote() error {
 
 // GetConfig returns the configuration data.
 func (s *Session) GetConfig() map[string]any {
-	models := make([]map[string]string, 0, len(config.Models))
-	keys := make([]string, 0, len(config.Models))
-	for k := range config.Models {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := config.RuntimeModelKeys()
+	models := make([]map[string]string, 0, len(keys))
 	for _, k := range keys {
 		models = append(models, map[string]string{
 			"key":     k,
-			"modelID": config.Models[k],
+			"modelID": config.ModelIDForKey(k),
 		})
 	}
 
@@ -441,7 +427,7 @@ func (s *Session) sendState(runner *debate.Runner, startedAt time.Time) {
 	modelKeys := runner.Config().Agents.DebaterKeys()
 	if len(modelKeys) > 0 {
 		costs := make(map[string]float64, len(modelKeys))
-		lookup := func(k string) string { return config.Models[k] }
+		lookup := config.ModelIDForKey
 		for _, key := range modelKeys {
 			c := state.Cost.ModelCost(key, lookup)
 			if c > 0 {

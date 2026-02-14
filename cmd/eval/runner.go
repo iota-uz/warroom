@@ -14,16 +14,6 @@ import (
 	promptpkg "github.com/iota-uz/warroom/internal/prompt"
 )
 
-// configPricingAdapter implements debate.PricingProvider using config.ModelPricing.
-type configPricingAdapter struct{}
-
-func (configPricingAdapter) PriceForModel(modelID string) (float64, float64) {
-	if p, ok := config.ModelPricing[modelID]; ok {
-		return p[0], p[1]
-	}
-	return 2.0, 10.0
-}
-
 // Runner executes eval scenarios through the debate pipeline.
 type Runner struct {
 	Provider    debate.Provider
@@ -75,8 +65,8 @@ func (r *Runner) runScenario(ctx context.Context, s DecisionScenario) DebateResu
 
 	agents := promptpkg.BuildAgentSet(p)
 	state := debate.NewState()
-	state.Cost.Pricing = configPricingAdapter{}
-	state.Cost.ModelIDLookup = func(k string) string { return config.Models[k] }
+	state.Cost.Pricing = config.PricingAdapter{}
+	state.Cost.ModelIDLookup = config.ModelIDForKey
 	state.Topic = topic
 
 	cfg := debate.RunConfig{

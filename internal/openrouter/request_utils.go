@@ -14,7 +14,8 @@ func normalizedMaxTokens(modelID string, requested int, fallback int) int {
 	if mt <= 0 {
 		mt = fallback
 	}
-	if cap, ok := config.ModelConfig[modelID]; ok && cap > 0 && mt > cap {
+	cap, err := config.MaxOutputByID(modelID)
+	if err == nil && cap > 0 && mt > cap {
 		return cap
 	}
 	return mt

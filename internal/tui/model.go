@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,16 +21,6 @@ import (
 	"github.com/iota-uz/warroom/internal/session"
 	"github.com/iota-uz/warroom/internal/sim"
 )
-
-// configPricingAdapter implements debate.PricingProvider using config.ModelPricing.
-type configPricingAdapter struct{}
-
-func (configPricingAdapter) PriceForModel(modelID string) (float64, float64) {
-	if p, ok := config.ModelPricing[modelID]; ok {
-		return p[0], p[1]
-	}
-	return 2.0, 10.0
-}
 
 // Model is the Bubble Tea model for the War Room TUI.
 // All debate state is read from Runner.State(); the Model only holds TUI-specific fields.
@@ -150,8 +139,8 @@ func newModel(opts ModelOpts, env *sim.Env, provider debate.Provider, live bool)
 	sw := session.NewWriter(env.FS, env.Clock, basePath)
 
 	state := debate.NewState()
-	state.Cost.Pricing = configPricingAdapter{}
-	state.Cost.ModelIDLookup = func(k string) string { return config.Models[k] }
+	state.Cost.Pricing = config.PricingAdapter{}
+	state.Cost.ModelIDLookup = config.ModelIDForKey
 	if opts.InitialTopic != "" {
 		state.Topic = opts.InitialTopic
 	}
@@ -397,12 +386,7 @@ func maskKey(k string) string {
 }
 
 func modelKeys() []string {
-	keys := make([]string, 0, len(config.Models))
-	for k := range config.Models {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return config.RuntimeModelKeys()
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -467,7 +451,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		state.Log("Key: " + maskKey(config.APIKey(m.Env.Getenv)))
 		state.Log("Models: " + strings.Join(modelKeys(), ", "))
-		state.Log("Moderator: " + config.ModeratorModel)
+		state.Log("Moderator: " + config.MustModelByKey("moderator").ID)
 
 		if state.Topic == "" && !m.hasTopicSource {
 			return m, m.showTopicInput()
@@ -537,7 +521,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				state := m.Runner.State()
 				state.Log("Key: " + maskKey(key))
 				state.Log("Models: " + strings.Join(modelKeys(), ", "))
-				state.Log("Moderator: " + config.ModeratorModel)
+				state.Log("Moderator: " + config.MustModelByKey("moderator").ID)
 
 				if state.Topic == "" && !m.hasTopicSource {
 					return m, m.showTopicInput()
