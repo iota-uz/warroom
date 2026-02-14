@@ -57,7 +57,7 @@ type Model struct {
 	ModelCallStart time.Time
 
 	// Streaming preview channel (nil in sim mode)
-	streamCh       chan openrouter.StreamEvent
+	streamCh         chan openrouter.StreamEvent
 	streamHasPreview bool // true when last activity has streaming content
 
 	// Config
@@ -579,9 +579,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		action := m.Runner.Handle(msg.Result)
 
-		// Write preset on first round entry.
+		// Write preset after session starts.
 		state := m.Runner.State()
-		if state.Phase == debate.PhaseRound && state.SessionDir != "" && m.Preset != nil && !m.presetWritten {
+		if state.Phase == debate.PhaseChatRoom && state.SessionDir != "" && m.Preset != nil && !m.presetWritten {
 			_ = m.sessionWriter.WritePreset(string(m.Preset.ID))
 			m.presetWritten = true
 		}
@@ -617,8 +617,7 @@ func (m *Model) showTopicInput() tea.Cmd {
 // isActivePhase returns true for phases where spinner should animate.
 func isActivePhase(phase debate.Phase) bool {
 	switch phase {
-	case debate.PhaseDiscovery, debate.PhaseSmokeTest, debate.PhaseRound,
-		debate.PhaseRoundSummary, debate.PhaseRoundAutoMod:
+	case debate.PhaseChatRoom, debate.PhaseAskUser, debate.PhaseVoting:
 		return true
 	}
 	return false

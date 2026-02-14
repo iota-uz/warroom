@@ -1,12 +1,11 @@
-import { Collapsible } from "../ui/Collapsible";
-import { ROUND_NAMES } from "../../lib/models";
+import type { TranscriptEvent } from "../../types/protocol";
 
 interface IntelFeedProps {
-  summaries: Record<string, string>;
+  transcript: TranscriptEvent[];
   logLines: string[];
 }
 
-export function IntelFeed({ summaries, logLines }: IntelFeedProps) {
+export function IntelFeed({ transcript, logLines }: IntelFeedProps) {
   return (
     <aside className="w-70 border-l border-border-dim flex flex-col bg-surface/50">
       <div className="px-4 py-3 border-b border-border-dim">
@@ -16,21 +15,20 @@ export function IntelFeed({ summaries, logLines }: IntelFeedProps) {
       </div>
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
-        {Object.keys(summaries).length > 0 ? (
-          Object.entries(summaries)
-            .sort(([a], [b]) => Number(a) - Number(b))
-            .map(([round, summary]) => {
-              const roundNum = Number(round);
-              const roundName = ROUND_NAMES[roundNum] ?? `R${roundNum}`;
-              return (
-                <Collapsible key={round} title={`R${roundNum}: ${roundName}`}>
-                  {summary}
-                </Collapsible>
-              );
-            })
+        {transcript.length > 0 ? (
+          transcript.slice(-40).map((ev) => (
+            <div key={ev.id} className="px-3 py-2 rounded-md bg-surface-2/40">
+              <div className="text-[10px] text-subtle font-mono mb-1">
+                [{ev.turn}] {ev.actor || ev.role}
+              </div>
+              <div className="text-[11px] text-muted font-mono leading-relaxed whitespace-pre-wrap">
+                {ev.content || ""}
+              </div>
+            </div>
+          ))
         ) : (
           <p className="text-subtle text-xs italic px-3 py-2">
-            Round summaries will appear here...
+            Transcript events will appear here...
           </p>
         )}
       </div>

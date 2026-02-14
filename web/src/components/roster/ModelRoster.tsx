@@ -5,7 +5,7 @@ import type { Activity } from "../../types/protocol";
 
 interface ModelRosterProps {
   activities: Activity[];
-  currentRound: number;
+  turnIndex: number;
   totalCost: number;
   modelCosts?: Record<string, number>;
   streamTypes?: Record<string, "content" | "tool">;
@@ -18,7 +18,7 @@ interface ModelStatus {
 
 function deriveModelStatuses(
   activities: Activity[],
-  currentRound: number,
+  turnIndex: number,
 ): Map<string, ModelStatus> {
   const statuses = new Map<string, ModelStatus>();
 
@@ -28,7 +28,7 @@ function deriveModelStatuses(
     const model = getModel(a.modelKey);
     if (!MODELS.some((m) => m.key === model.key)) continue;
 
-    if (a.round === currentRound) {
+    if (a.round <= turnIndex) {
       statuses.set(a.modelKey, {
         status: a.status === "calling" ? "calling" : "done",
         excerpt: a.excerpt || undefined,
@@ -39,10 +39,10 @@ function deriveModelStatuses(
   return statuses;
 }
 
-export function ModelRoster({ activities, currentRound, totalCost, modelCosts, streamTypes }: ModelRosterProps) {
+export function ModelRoster({ activities, turnIndex, totalCost, modelCosts, streamTypes }: ModelRosterProps) {
   const statuses = useMemo(
-    () => deriveModelStatuses(activities, currentRound),
-    [activities, currentRound],
+    () => deriveModelStatuses(activities, turnIndex),
+    [activities, turnIndex],
   );
 
   return (

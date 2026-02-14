@@ -19,32 +19,29 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
 
   const phase = snapshot?.phase ?? "init";
   const activities = snapshot?.activities ?? [];
-  const summaries = snapshot?.roundSummaries ?? {};
+  const transcript = snapshot?.transcript ?? [];
   const logLines = snapshot?.logLines ?? [];
 
   const isInterviewPhase =
     phase === "init" ||
     phase === "api_key_setup" ||
     phase === "topic_input" ||
-    phase === "loading_topic" ||
-    phase === "discovery" ||
-    phase === "ask_user";
+    phase === "loading_topic";
 
   return (
     <div className="h-screen flex flex-col bg-base noise-overlay">
       <DashboardHeader
         phase={phase}
-        currentRound={snapshot?.currentRound ?? 0}
+        turnIndex={snapshot?.turnIndex ?? 0}
+        currentSpeaker={snapshot?.currentSpeaker}
+        voteIntentCount={snapshot?.voteIntentCount ?? 0}
+        agentCount={snapshot?.agentCount ?? 6}
+        votingStarted={snapshot?.votingStarted ?? false}
         totalCost={snapshot?.totalCost ?? 0}
         connected={connected}
         topic={snapshot?.topic ?? ""}
         statusLine={snapshot?.statusLine ?? ""}
         startedAtUnix={snapshot?.startedAtUnix}
-        discoveryTurn={snapshot?.discoveryTurn ?? 0}
-        maxDiscoveryTurns={snapshot?.maxDiscoveryTurns ?? 0}
-        modelsTotal={snapshot?.modelsTotal ?? 0}
-        modelsDone={snapshot?.modelsDone ?? 0}
-        roundCount={snapshot?.roundCount ?? 0}
         isInterviewPhase={isInterviewPhase}
       />
 
@@ -53,7 +50,7 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
         {!isInterviewPhase && (
           <ModelRoster
             activities={activities}
-            currentRound={snapshot?.currentRound ?? 0}
+            turnIndex={snapshot?.turnIndex ?? 0}
             totalCost={snapshot?.totalCost ?? 0}
             modelCosts={snapshot?.modelCosts}
             streamTypes={streamTypes}
@@ -64,11 +61,11 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
         <main className={`flex-1 flex flex-col min-w-0 ${isInterviewPhase ? "max-w-2xl mx-auto w-full" : ""}`}>
           {!isInterviewPhase && (
             <RoundTimeline
-              currentRound={snapshot?.currentRound ?? 0}
-              modelsTotal={snapshot?.modelsTotal ?? 0}
-              modelsDone={snapshot?.modelsDone ?? 0}
-              phase={phase}
-              roundCount={snapshot?.roundCount ?? 0}
+              turnIndex={snapshot?.turnIndex ?? 0}
+              currentSpeaker={snapshot?.currentSpeaker}
+              voteIntentCount={snapshot?.voteIntentCount ?? 0}
+              agentCount={snapshot?.agentCount ?? 6}
+              votingStarted={snapshot?.votingStarted ?? false}
             />
           )}
 
@@ -99,7 +96,7 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
 
         {/* Right: Intel Feed */}
         {!isInterviewPhase && (
-          <IntelFeed summaries={summaries} logLines={logLines} />
+          <IntelFeed transcript={transcript} logLines={logLines} />
         )}
       </div>
     </div>

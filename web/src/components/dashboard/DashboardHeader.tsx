@@ -5,17 +5,16 @@ import { useElapsedTimer } from "../../hooks/useElapsedTimer";
 
 interface DashboardHeaderProps {
   phase: string;
-  currentRound: number;
+  turnIndex: number;
+  currentSpeaker?: string;
+  voteIntentCount: number;
+  agentCount: number;
+  votingStarted: boolean;
   totalCost: number;
   connected: boolean;
   topic: string;
   statusLine: string;
   startedAtUnix?: number;
-  discoveryTurn: number;
-  maxDiscoveryTurns: number;
-  modelsTotal: number;
-  modelsDone: number;
-  roundCount: number;
   isInterviewPhase?: boolean;
 }
 
@@ -27,17 +26,16 @@ function formatTimer(seconds: number): string {
 
 export function DashboardHeader({
   phase,
-  currentRound,
+  turnIndex,
+  currentSpeaker,
+  voteIntentCount,
+  agentCount,
+  votingStarted,
   totalCost,
   connected,
   topic,
   statusLine,
   startedAtUnix,
-  discoveryTurn,
-  maxDiscoveryTurns,
-  modelsTotal,
-  modelsDone,
-  roundCount,
   isInterviewPhase,
 }: DashboardHeaderProps) {
   const phaseLabel = PHASE_LABELS[phase] ?? phase.toUpperCase();
@@ -45,16 +43,13 @@ export function DashboardHeader({
   const isActive = phase !== "init" && phase !== "complete" && phase !== "error";
   const elapsed = useElapsedTimer(startedAtUnix, isActive);
 
-  // Build round/discovery indicator
+  // Build room progress indicator
   let progressText = "";
-  if (phase === "discovery" || phase === "ask_user") {
-    progressText = `Turn ${discoveryTurn}/${maxDiscoveryTurns}`;
+  if (votingStarted || phase === "voting") {
+    progressText = `Voting ${voteIntentCount}/${agentCount}`;
   } else {
-    const rc = roundCount || 6;
-    progressText = `R${currentRound + 1}/${rc}`;
-    if (phase === "round" && modelsTotal > 0) {
-      progressText += ` · ${modelsDone}/${modelsTotal}`;
-    }
+    progressText = `Turn ${turnIndex + 1}`;
+    if (currentSpeaker) progressText += ` · ${currentSpeaker}`;
   }
 
   return (

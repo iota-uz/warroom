@@ -1,17 +1,9 @@
-import { Fragment } from "react";
-import {
-  Disclosure,
-  DisclosureButton,
-  DisclosurePanel,
-  Transition,
-} from "@headlessui/react";
 import { DashboardHeader } from "./DashboardHeader";
 import { RoundTimeline } from "../timeline/RoundTimeline";
 import { ModelRoster } from "../roster/ModelRoster";
 import { ActivityFeed } from "../feed/ActivityFeed";
 import { AskUserOverlay } from "../askuser/AskUserOverlay";
 import { CompletionSummary } from "../complete/CompletionSummary";
-import { ROUND_NAMES } from "../../lib/models";
 import type { DebateState } from "../../hooks/useDebate";
 
 interface DebateDashboardProps {
@@ -24,7 +16,7 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
 
   const phase = snapshot?.phase ?? "init";
   const activities = snapshot?.activities ?? [];
-  const summaries = snapshot?.roundSummaries ?? {};
+  const transcript = snapshot?.transcript ?? [];
   const logLines = snapshot?.logLines ?? [];
 
   // Interview phases: before the debate proper starts, hide debate chrome.
@@ -32,25 +24,22 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
     phase === "init" ||
     phase === "api_key_setup" ||
     phase === "topic_input" ||
-    phase === "loading_topic" ||
-    phase === "discovery" ||
-    phase === "ask_user";
+    phase === "loading_topic";
 
   return (
     <div className="h-screen flex flex-col bg-base noise-overlay">
       <DashboardHeader
         phase={phase}
-        currentRound={snapshot?.currentRound ?? 0}
+        turnIndex={snapshot?.turnIndex ?? 0}
+        currentSpeaker={snapshot?.currentSpeaker}
+        voteIntentCount={snapshot?.voteIntentCount ?? 0}
+        agentCount={snapshot?.agentCount ?? 6}
+        votingStarted={snapshot?.votingStarted ?? false}
         totalCost={snapshot?.totalCost ?? 0}
         connected={connected}
         topic={snapshot?.topic ?? ""}
         statusLine={snapshot?.statusLine ?? ""}
         startedAtUnix={snapshot?.startedAtUnix}
-        discoveryTurn={snapshot?.discoveryTurn ?? 0}
-        maxDiscoveryTurns={snapshot?.maxDiscoveryTurns ?? 0}
-        modelsTotal={snapshot?.modelsTotal ?? 0}
-        modelsDone={snapshot?.modelsDone ?? 0}
-        roundCount={snapshot?.roundCount ?? 0}
         isInterviewPhase={isInterviewPhase}
       />
 
@@ -59,7 +48,7 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
         {!isInterviewPhase && (
           <ModelRoster
             activities={activities}
-            currentRound={snapshot?.currentRound ?? 0}
+            turnIndex={snapshot?.turnIndex ?? 0}
             totalCost={snapshot?.totalCost ?? 0}
             modelCosts={snapshot?.modelCosts}
             streamTypes={streamTypes}
@@ -71,11 +60,11 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
           {/* Round timeline — hidden during interview */}
           {!isInterviewPhase && (
             <RoundTimeline
-              currentRound={snapshot?.currentRound ?? 0}
-              modelsTotal={snapshot?.modelsTotal ?? 0}
-              modelsDone={snapshot?.modelsDone ?? 0}
-              phase={phase}
-              roundCount={snapshot?.roundCount ?? 0}
+              turnIndex={snapshot?.turnIndex ?? 0}
+              currentSpeaker={snapshot?.currentSpeaker}
+              voteIntentCount={snapshot?.voteIntentCount ?? 0}
+              agentCount={snapshot?.agentCount ?? 6}
+              votingStarted={snapshot?.votingStarted ?? false}
             />
           )}
 
@@ -90,9 +79,7 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
                 <div className="text-center space-y-3">
                   <div className="w-2 h-2 rounded-full bg-accent animate-pulse-dot mx-auto" />
                   <p className="text-muted text-sm font-body">
-                    {phase === "discovery"
-                      ? "Analyzing your topic..."
-                      : "Initializing..."}
+                    Initializing...
                   </p>
                 </div>
               </div>
@@ -130,41 +117,20 @@ export function DebateDashboard({ state, onAnswer }: DebateDashboardProps) {
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {Object.keys(summaries).length > 0 ? (
-                Object.entries(summaries)
-                  .sort(([a], [b]) => Number(a) - Number(b))
-                  .map(([round, summary]) => {
-                    const roundNum = Number(round);
-                    const roundName = ROUND_NAMES[roundNum] ?? `R${roundNum}`;
-                    return (
-                      <Disclosure key={round}>
-                        <DisclosureButton className="w-full text-left px-3 py-2 rounded-md bg-surface-2/50 hover:bg-surface-2 transition-colors duration-150 flex items-center justify-between group cursor-pointer">
-                          <span className="font-display text-[10px] font-semibold text-muted tracking-wider">
-                            R{roundNum}: {roundName}
-                          </span>
-                          <span className="text-subtle text-[10px] group-data-[open]:rotate-180 transition-transform duration-200">
-                            ▼
-                          </span>
-                        </DisclosureButton>
-                        <Transition
-                          as={Fragment}
-                          enter="ease-out duration-200"
-                          enterFrom="opacity-0 -translate-y-1"
-                          enterTo="opacity-100 translate-y-0"
-                          leave="ease-in duration-150"
-                          leaveFrom="opacity-100 translate-y-0"
-                          leaveTo="opacity-0 -translate-y-1"
-                        >
-                          <DisclosurePanel className="px-3 py-2 text-[11px] text-muted font-mono leading-relaxed whitespace-pre-wrap">
-                            {summary}
-                          </DisclosurePanel>
-                        </Transition>
-                      </Disclosure>
-                    );
-                  })
+              {transcript.length > 0 ? (
+                transcript.slice(-40).map((ev) => (
+                  <div key={ev.id} className="px-3 py-2 rounded-md bg-surface-2/40">
+                    <div className="text-[10px] text-subtle font-mono mb-1">
+                      [{ev.turn}] {ev.actor || ev.role}
+                    </div>
+                    <div className="text-[11px] text-muted font-mono leading-relaxed whitespace-pre-wrap">
+                      {ev.content || ""}
+                    </div>
+                  </div>
+                ))
               ) : (
                 <p className="text-subtle text-xs italic px-3 py-2">
-                  Round summaries will appear here...
+                  Transcript events will appear here...
                 </p>
               )}
             </div>

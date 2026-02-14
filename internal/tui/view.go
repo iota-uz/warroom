@@ -39,7 +39,7 @@ func (m Model) View() string {
 		return m.renderInputView()
 	case debate.PhaseError:
 		return m.renderErrorView()
-	case debate.PhaseDiscovery, debate.PhaseAskUser:
+	case debate.PhaseAskUser:
 		return m.renderDiscoveryView()
 	default:
 		return m.renderDashboardView()
@@ -196,20 +196,10 @@ func (m Model) renderDiscoveryView() string {
 
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
-	roundName := ""
-	if state.DiscoveryTurns > 0 && state.MaxDiscoveryTurns > 0 {
-		roundName = fmt.Sprintf("Discovery — Turn %d/%d", state.DiscoveryTurns, state.MaxDiscoveryTurns)
-	} else if phase == debate.PhaseDiscovery || phase == debate.PhaseAskUser {
-		roundName = "Discovery"
-	}
-	header := renderHeader(-1, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
+	header := renderHeader(-1, "ASK USER", totalCost, elapsed, ps.TotalW, m.CheapMode)
 
 	if phase == debate.PhaseAskUser && m.AskUser != nil {
-		turnInfo := ""
-		if state.MaxDiscoveryTurns > 0 {
-			turnInfo = fmt.Sprintf(" — turn %d/%d", state.DiscoveryTurns+1, state.MaxDiscoveryTurns)
-		}
-		statusText := fmt.Sprintf("Answering Opus's questions%s", turnInfo)
+		statusText := "Answering operator question"
 
 		if ps.BodyH < 15 {
 			askView := m.AskUser.View()
@@ -274,15 +264,17 @@ func (m Model) renderDiscoveryView() string {
 func (m Model) renderDashboardView() string {
 	ps := computeLayout(m.Width, m.Height)
 	state := m.state()
-	agents := m.agents()
 
-	roundName := ""
-	if agents != nil && state.CurrentRound >= 0 && state.CurrentRound < agents.RoundCount() {
-		roundName = agents.RoundName(state.CurrentRound)
+	roundName := "CHAT ROOM"
+	if state.Phase == debate.PhaseVoting {
+		roundName = "VOTING"
+	}
+	if state.CurrentSpeaker != "" {
+		roundName += " — " + state.CurrentSpeaker
 	}
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
-	header := renderHeader(state.CurrentRound, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
+	header := renderHeader(-1, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
 
 	feedCol := renderColumn("ACTIVITY", m.ActivityFeed.View(), ps.FeedW, ps.BodyH)
 
@@ -363,7 +355,6 @@ func (m Model) renderFeedContent(maxW int) string {
 	}
 
 	state := m.state()
-	agents := m.agents()
 	var b strings.Builder
 	currentRound := -2
 
@@ -384,12 +375,7 @@ func (m Model) renderFeedContent(maxW int) string {
 			}
 			currentRound = entry.Round
 
-			var headerText string
-			if entry.Round < 0 {
-				headerText = " DISCOVERY"
-			} else {
-				headerText = fmt.Sprintf(" R%d %s", entry.Round, entry.RoundName)
-			}
+			headerText := fmt.Sprintf(" TURN %d", entry.Round+1)
 			b.WriteString(roundHeaderStyle.Render(headerText))
 			b.WriteString("\n")
 			ruleW := maxW / 3
@@ -432,11 +418,8 @@ func (m Model) renderFeedContent(maxW int) string {
 			frame := spinnerFrames[m.SpinnerFrame%len(spinnerFrames)]
 			spinner := lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(frame)
 			pos := ""
-			if entry.Round >= 0 && agents != nil {
-				order := agents.SpeakingOrderForRound(state.CurrentRound)
-				pos = fmt.Sprintf("(%d/%d)", state.CurrentModelIx+1, len(order))
-			} else if state.MaxDiscoveryTurns > 0 {
-				pos = fmt.Sprintf("(turn %d/%d)", state.DiscoveryTurns+1, state.MaxDiscoveryTurns)
+			if state.CurrentSpeaker != "" {
+				pos = fmt.Sprintf("(%s)", state.CurrentSpeaker)
 			}
 			elapsed := ""
 			if !m.ModelCallStart.IsZero() && m.Env != nil && m.Env.Clock != nil {
@@ -495,7 +478,6 @@ func (m Model) renderLogLines(maxW int) string {
 func (m Model) renderStatsContent(maxW int) string {
 	var b strings.Builder
 	state := m.state()
-	agents := m.agents()
 
 	promptTok := 0
 	completionTok := 0
@@ -514,21 +496,17 @@ func (m Model) renderStatsContent(maxW int) string {
 	b.WriteString(dimStyle.Render(" Total: ") + costStyle.Render(fmt.Sprintf("$%.4f", totalCost)) + "\n")
 	b.WriteString("\n")
 
-	b.WriteString(panelTitleStyle.Render("Rounds") + "\n")
-	if agents != nil {
-		phase := m.phase()
-		for r := 0; r < agents.RoundCount(); r++ {
-			indicator := roundStatusIndicator(r, state.CurrentRound, phase)
-			label := fmt.Sprintf(" %s %d %s", indicator, r, agents.RoundName(r))
-
-			if r == state.CurrentRound && (phase == debate.PhaseRound || phase == debate.PhaseRoundSummary || phase == debate.PhaseRoundAutoMod) {
-				b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(label) + "\n")
-			} else if r < state.CurrentRound {
-				b.WriteString(successStyle.Render(label) + "\n")
-			} else {
-				b.WriteString(dimStyle.Render(label) + "\n")
-			}
-		}
+	b.WriteString(panelTitleStyle.Render("Room") + "\n")
+	b.WriteString(dimStyle.Render(" Turn: ") + fmt.Sprintf("%d\n", state.CurrentTurn+1))
+	if state.CurrentSpeaker != "" {
+		b.WriteString(dimStyle.Render(" Speaker: ") + state.CurrentSpeaker + "\n")
+	}
+	b.WriteString(dimStyle.Render(" Vote intents: ") + fmt.Sprintf("%d/6\n", len(state.VoteIntents)))
+	if state.VotingStarted {
+		b.WriteString(successStyle.Render(" Voting: started") + "\n")
+	}
+	if state.FinalOutcome != "" {
+		b.WriteString(successStyle.Render(" Outcome: "+state.FinalOutcome) + "\n")
 	}
 
 	return b.String()
@@ -538,29 +516,25 @@ func (m Model) renderStatsContent(maxW int) string {
 func (m Model) modelStatus(key string) string {
 	phase := m.phase()
 	state := m.state()
-	agents := m.agents()
 	if phase == debate.PhaseComplete {
 		return "done"
 	}
-	if phase != debate.PhaseRound && phase != debate.PhaseRoundSummary && phase != debate.PhaseRoundAutoMod {
+	if phase != debate.PhaseChatRoom && phase != debate.PhaseAskUser && phase != debate.PhaseVoting {
 		return "waiting"
 	}
-
-	if agents != nil {
-		order := agents.SpeakingOrderForRound(state.CurrentRound)
-		for i, k := range order {
-			if k == key {
-				if i < state.CurrentModelIx {
-					return "done"
-				}
-				if i == state.CurrentModelIx && phase == debate.PhaseRound {
-					return "calling"
-				}
-				return "waiting"
-			}
+	for i := len(state.Activities) - 1; i >= 0; i-- {
+		a := state.Activities[i]
+		if a.ModelKey != key || a.IsSystem {
+			continue
+		}
+		if a.Status == "calling" {
+			return "calling"
+		}
+		if a.Status == "done" {
+			return "done"
 		}
 	}
-	return "skip"
+	return "waiting"
 }
 
 // modelCost returns the accumulated cost for a single model.
