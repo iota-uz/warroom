@@ -129,6 +129,73 @@ func (m Model) renderModelLineup(width int) string {
 	return b.String()
 }
 
+// renderSessionList renders the recent sessions section for the landing page.
+func (m Model) renderSessionList(width int) string {
+	if len(m.recentSessions) == 0 {
+		return ""
+	}
+
+	var b strings.Builder
+	b.WriteString(sectionLabelStyle.Render("RECENT SESSIONS"))
+	b.WriteString("\n")
+	ruleW := 30
+	if ruleW > width-4 {
+		ruleW = width - 4
+	}
+	b.WriteString(dimStyle.Render(strings.Repeat("\u2500", ruleW)))
+	b.WriteString("\n")
+
+	topicMax := 50
+	if width < 80 {
+		topicMax = 30
+	}
+
+	for i, s := range m.recentSessions {
+		cursor := "  "
+		if m.sessionBrowsing && i == m.sessionCursor {
+			cursor = sessionActiveStyle.Render("> ")
+		}
+
+		topic := s.Topic
+		topicRunes := []rune(topic)
+		if len(topicRunes) > topicMax {
+			topic = string(topicRunes[:topicMax-1]) + "\u2026"
+		}
+
+		date := s.CreatedAt.Local().Format("Jan _2")
+
+		var statusBadge string
+		switch s.Status {
+		case "in_progress":
+			statusBadge = sessionStatusInProgress.Render("\u25cf running")
+		case "complete":
+			statusBadge = sessionStatusComplete.Render("\u2713 done")
+		case "error":
+			statusBadge = sessionStatusError.Render("\u2717 error")
+		default:
+			statusBadge = dimStyle.Render(s.Status)
+		}
+
+		if m.sessionBrowsing && i == m.sessionCursor {
+			b.WriteString(cursor + sessionActiveStyle.Render(topic) + "  " + dimStyle.Render(date) + "  " + statusBadge)
+		} else {
+			b.WriteString(cursor + topic + "  " + dimStyle.Render(date) + "  " + statusBadge)
+		}
+
+		// Action hint on selected row
+		if m.sessionBrowsing && i == m.sessionCursor {
+			hint := "Reuse topic"
+			if s.Status == "in_progress" {
+				hint = "Resume"
+			}
+			b.WriteString("  " + dimStyle.Render("["+hint+"]"))
+		}
+		b.WriteString("\n")
+	}
+
+	return b.String()
+}
+
 // renderInputView renders a clean, centered prompt for API key or topic input.
 func (m Model) renderInputView() string {
 	var content strings.Builder
@@ -163,7 +230,17 @@ func (m Model) renderInputView() string {
 			content.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("\u203a ") + m.TopicInput.View())
 		}
 		content.WriteString("\n\n")
-		content.WriteString(dimStyle.Render("Press Enter to start \u00b7 q or ctrl+c to quit"))
+
+		helpParts := []string{"Enter: start", "q/ctrl+c: quit"}
+		if len(m.recentSessions) > 0 {
+			helpParts = append(helpParts, "Tab: recent sessions")
+		}
+		content.WriteString(dimStyle.Render(strings.Join(helpParts, " \u00b7 ")))
+
+		if sessionList := m.renderSessionList(m.Width); sessionList != "" {
+			content.WriteString("\n\n")
+			content.WriteString(sessionList)
+		}
 	}
 
 	content.WriteString("\n")

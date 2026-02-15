@@ -84,4 +84,17 @@ var (
 	sectionLabelStyle = lipgloss.NewStyle().
 				Bold(true).
 				Foreground(lipgloss.Color(colorFgDim))
+
+	// Session list: highlighted row.
+	sessionActiveStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color(colorAccent)).
+				Bold(true)
+
+	// Session list: status badges.
+	sessionStatusInProgress = lipgloss.NewStyle().
+				Foreground(lipgloss.Color(colorAccent))
+	sessionStatusComplete = lipgloss.NewStyle().
+				Foreground(lipgloss.Color(colorSuccess))
+	sessionStatusError = lipgloss.NewStyle().
+				Foreground(lipgloss.Color(colorError))
 )

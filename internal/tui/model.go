@@ -58,6 +58,12 @@ type Model struct {
 	sessionWriter  *session.Writer
 	hasTopicSource bool // true if pipeline provides topic (file, resume)
 	presetWritten  bool // true if preset persisted to session dir
+
+	// Recent sessions (landing page)
+	recentSessions  []session.SessionSummary
+	sessionCursor   int
+	sessionBrowsing bool // true = session list has focus
+	modelOpts       ModelOpts
 }
 
 // ModelOpts configures TUI model construction.
@@ -167,6 +173,7 @@ func newModel(opts ModelOpts, env *sim.Env, provider debate.Provider, live bool)
 		LiveTicks:      live,
 		sessionWriter:  sw,
 		hasTopicSource: opts.TopicFile != "" || opts.ResumeSession != "",
+		modelOpts:      opts,
 	}
 }
 
@@ -535,6 +542,44 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		if m.inputPhase == debate.PhaseTopicInput && m.TopicInput != nil {
+			// Session browsing mode: navigate and select sessions
+			if m.sessionBrowsing && len(m.recentSessions) > 0 {
+				switch msg.String() {
+				case "up", "k":
+					if m.sessionCursor > 0 {
+						m.sessionCursor--
+					}
+					return m, nil
+				case "down", "j":
+					if m.sessionCursor < len(m.recentSessions)-1 {
+						m.sessionCursor++
+					}
+					return m, nil
+				case "enter":
+					s := m.recentSessions[m.sessionCursor]
+					if s.Status == "in_progress" {
+						// Resume: recreate model with ResumeSession
+						resumeOpts := m.modelOpts
+						resumeOpts.ResumeSession = s.ID
+						newM := NewModel(resumeOpts)
+						newM.Width = m.Width
+						newM.Height = m.Height
+						return newM, newM.Init()
+					}
+					// Completed/error: reuse topic text
+					m.TopicInput.SetValue(s.Topic)
+					m.sessionBrowsing = false
+					return m, m.TopicInput.Focus()
+				case "esc":
+					m.sessionBrowsing = false
+					return m, m.TopicInput.Focus()
+				case "tab":
+					m.sessionBrowsing = false
+					return m, m.TopicInput.Focus()
+				}
+				return m, nil
+			}
+
 			switch msg.String() {
 			case "enter":
 				topic := strings.TrimSpace(m.TopicInput.Value())
@@ -547,6 +592,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.inputPhase = ""
 				action := m.Runner.Init()
 				return m, m.handleAction(action)
+			case "tab":
+				if len(m.recentSessions) > 0 {
+					m.sessionBrowsing = true
+					m.TopicInput.Blur()
+					return m, nil
+				}
 			}
 			var cmd tea.Cmd
 			*m.TopicInput, cmd = m.TopicInput.Update(msg)
@@ -590,6 +641,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ActivityFeed.ScrollDown(3)
 			return m, nil
 		}
+
+	case sessionsLoadedMsg:
+		m.recentSessions = msg.Sessions
+		return m, nil
 
 	case AskUserDoneMsg:
 		toolID := m.askToolID
@@ -655,7 +710,26 @@ func (m *Model) showTopicInput() tea.Cmd {
 	ti.Width = inputW
 	m.TopicInput = &ti
 	m.inputPhase = debate.PhaseTopicInput
-	return ti.Focus()
+	m.sessionBrowsing = false
+	m.sessionCursor = 0
+	return tea.Batch(ti.Focus(), m.loadRecentSessionsCmd())
+}
+
+// loadRecentSessionsCmd returns a Cmd that asynchronously loads recent sessions.
+func (m *Model) loadRecentSessionsCmd() tea.Cmd {
+	getenv := m.Env.Getenv
+	getwd := m.Env.Getwd
+	return func() tea.Msg {
+		basePath := getenv("WARROOM_DIR")
+		if basePath == "" {
+			if cwd, err := getwd(); err == nil && cwd != "" {
+				basePath = filepath.Join(cwd, "sessions")
+			} else {
+				basePath = "sessions"
+			}
+		}
+		return sessionsLoadedMsg{Sessions: session.ListRecent(basePath, 5)}
+	}
 }
 
 // showOperatorInput opens a composer for injecting an operator message into the room transcript.
