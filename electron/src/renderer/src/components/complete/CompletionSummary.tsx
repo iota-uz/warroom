@@ -1,37 +1,11 @@
 import { Panel } from "../ui/Panel";
-import type { CompleteData, StateSnapshot, VoteBallot } from "../../types/protocol";
+import { BallotCard } from "../ui/BallotCard";
+import type { CompleteData, StateSnapshot } from "../../types/protocol";
 
 interface CompletionSummaryProps {
   complete: CompleteData;
   snapshot: StateSnapshot | null;
   onGoHome?: () => void;
-}
-
-function BallotCard({ agent, ballot }: { agent: string; ballot: VoteBallot }) {
-  return (
-    <div className="bg-surface-2/50 rounded-md px-3 py-2.5 animate-slide-up">
-      <div className="flex items-center justify-between mb-1.5">
-        <span className="font-display text-xs font-semibold tracking-wider text-accent">
-          {agent.toUpperCase()}
-        </span>
-        <span className="font-mono text-[10px] text-muted tabular-nums">
-          {ballot.confidence}% confidence
-        </span>
-      </div>
-      <div className="h-1.5 bg-base rounded-full overflow-hidden mb-2">
-        <div
-          className="h-full bg-success/70 rounded-full transition-all duration-700"
-          style={{ width: `${ballot.confidence}%` }}
-        />
-      </div>
-      <p className="font-mono text-sm text-success">{ballot.vote}</p>
-      {ballot.reasoning && (
-        <p className="text-[11px] text-muted font-body mt-1.5 leading-relaxed">
-          {ballot.reasoning}
-        </p>
-      )}
-    </div>
-  );
 }
 
 export function CompletionSummary({ complete, snapshot, onGoHome }: CompletionSummaryProps) {

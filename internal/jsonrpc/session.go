@@ -59,6 +59,10 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID, sessionID str
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if sessionID != "" && !validSessionID(sessionID) {
+		return web.StateSnapshot{}, fmt.Errorf("invalid session id")
+	}
+
 	// Cancel and wait for any previous session goroutine to exit.
 	if s.cancel != nil {
 		s.cancel()
@@ -123,11 +127,8 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID, sessionID str
 	s.forceVoteCh = make(chan struct{}, 1)
 	s.operatorMsgCh = make(chan string, 8)
 
-	// When resuming, the topic comes from the loaded session — treat it as provided.
-	effectiveTopic := topic
-	if sessionID != "" {
-		effectiveTopic = sessionID // non-empty signals "don't wait for topic"
-	}
+	// When resuming, the topic is loaded from the session on disk — skip waiting.
+	hasTopic := topic != "" || sessionID != ""
 
 	// Start the event loop in a goroutine.
 	// Capture runner as a local variable to avoid races on s.runner.
@@ -136,7 +137,7 @@ func (s *Session) Initialize(ctx context.Context, topic, presetID, sessionID str
 	s.done = make(chan struct{})
 	go func() {
 		defer close(s.done)
-		s.eventLoop(loopCtx, runner, effectiveTopic)
+		s.eventLoop(loopCtx, runner, hasTopic)
 	}()
 
 	return snap, nil
@@ -186,6 +187,11 @@ func (s *Session) OperatorMessage(message string) error {
 	default:
 		return fmt.Errorf("operator message queue full")
 	}
+}
+
+// validSessionID checks that a session ID doesn't contain path traversal sequences.
+func validSessionID(id string) bool {
+	return id != "" && id != "." && !strings.Contains(id, "/") && !strings.Contains(id, "\\") && !strings.Contains(id, "..")
 }
 
 // GetConfig returns the configuration data.
@@ -254,7 +260,7 @@ func (s *Session) ListSessions() []map[string]string {
 
 // GetSession returns session details by ID.
 func (s *Session) GetSession(id string) (any, error) {
-	if id == "" || strings.Contains(id, "/") || strings.Contains(id, "..") || id == "." {
+	if !validSessionID(id) {
 		return nil, &Error{Code: CodeInvalidParams, Message: "invalid session id"}
 	}
 	basePath := web.SessionsBasePath()
@@ -284,9 +290,10 @@ func (s *Session) Shutdown() {
 
 // eventLoop drives the debate, sending notifications to the client via JSON-RPC.
 // runner is passed as a parameter (not read from s.runner) to avoid data races.
-func (s *Session) eventLoop(ctx context.Context, runner *debate.Runner, topic string) {
+// hasTopic is true when a topic was provided at init or when resuming (topic comes from disk).
+func (s *Session) eventLoop(ctx context.Context, runner *debate.Runner, hasTopic bool) {
 	// Wait for topic if not provided.
-	if topic == "" {
+	if !hasTopic {
 		select {
 		case t := <-s.topicCh:
 			runner.State().Topic = t

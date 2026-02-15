@@ -1,29 +1,15 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useLocation } from "wouter";
 import { PageShell } from "../layouts/PageShell";
 import { StatusBadge } from "../components/ui/StatusBadge";
+import { BallotCard } from "../components/ui/BallotCard";
 import { Collapsible } from "../components/ui/Collapsible";
-import { useSessionDetail, type TranscriptEvent } from "../hooks/useSessions";
+import { transcriptToMarkdown, copyOrDownload } from "../lib/export";
+import { useSessionDetail } from "../hooks/useSessions";
 
 function renderEventContent(content?: string, toolName?: string): string {
   if (toolName) return `${toolName}: ${content ?? ""}`.trim();
   return content ?? "";
-}
-
-function sessionToMarkdown(
-  topic: string,
-  transcript: TranscriptEvent[],
-): string {
-  const lines: string[] = [`# War Room: ${topic}`, ""];
-  for (const ev of transcript) {
-    const actor = ev.actor || ev.role;
-    const content = (ev.content ?? "").trim();
-    const prefix = ev.toolName ? `[${ev.toolName}] ` : "";
-    lines.push(`**${actor.toUpperCase()}** (turn ${ev.turn})${prefix}`);
-    if (content) lines.push(content);
-    lines.push("");
-  }
-  return lines.join("\n");
 }
 
 export function SessionDetailPage() {
@@ -35,24 +21,22 @@ export function SessionDetailPage() {
     ([, a], [, b]) => b.confidence - a.confidence,
   );
   const [exportFlash, setExportFlash] = useState(false);
+  const exportTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const handleExport = async () => {
+  useEffect(() => {
+    return () => clearTimeout(exportTimerRef.current);
+  }, []);
+
+  const handleExport = useCallback(async () => {
     if (!session) return;
-    const md = sessionToMarkdown(session.topic, transcript);
-    try {
-      await navigator.clipboard.writeText(md);
+    const md = transcriptToMarkdown(transcript, session.topic);
+    const copied = await copyOrDownload(md, `warroom-${session.id}.md`);
+    if (copied) {
       setExportFlash(true);
-      setTimeout(() => setExportFlash(false), 2000);
-    } catch {
-      const blob = new Blob([md], { type: "text/markdown" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `warroom-${session.id}.md`;
-      a.click();
-      URL.revokeObjectURL(url);
+      clearTimeout(exportTimerRef.current);
+      exportTimerRef.current = setTimeout(() => setExportFlash(false), 2000);
     }
-  };
+  }, [session, transcript]);
 
   const canResume = session?.status === "in_progress";
 
@@ -90,7 +74,7 @@ export function SessionDetailPage() {
       )}
 
       {error && (
-        <p className="text-red-400 font-body">Error: {error}</p>
+        <p className="text-error font-body">Error: {error}</p>
       )}
 
       {session && (
@@ -127,30 +111,9 @@ export function SessionDetailPage() {
               buttonClassName="text-sm text-accent"
               panelClassName="text-sm text-text font-body leading-relaxed"
             >
-              <div className="space-y-3">
-                {ballots.map(([actor, ballot]) => (
-                  <div key={actor} className="bg-surface-2/50 rounded-md px-3 py-2">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-accent font-display text-xs tracking-wider">
-                        {actor.toUpperCase()}
-                      </span>
-                      <span className="font-mono text-[10px] text-muted">
-                        {ballot.confidence}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-base rounded-full overflow-hidden mb-1.5">
-                      <div
-                        className="h-full bg-success/70 rounded-full"
-                        style={{ width: `${ballot.confidence}%` }}
-                      />
-                    </div>
-                    <p className="font-mono text-xs text-success">{ballot.vote}</p>
-                    {ballot.reasoning && (
-                      <p className="text-[11px] text-muted font-body mt-1">
-                        {ballot.reasoning}
-                      </p>
-                    )}
-                  </div>
+              <div className="space-y-2">
+                {ballots.map(([agent, ballot]) => (
+                  <BallotCard key={agent} agent={agent} ballot={ballot} />
                 ))}
               </div>
             </Collapsible>

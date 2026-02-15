@@ -32,7 +32,7 @@ export function SessionListPage() {
       )}
 
       {error && (
-        <p className="text-red-400 font-body">Error: {error}</p>
+        <p className="text-error font-body">Error: {error}</p>
       )}
 
       {!loading && !error && sessions.length === 0 && (

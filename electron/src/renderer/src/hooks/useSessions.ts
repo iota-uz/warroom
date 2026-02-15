@@ -1,25 +1,10 @@
 import { useEffect, useState } from "react";
+import type { TranscriptEvent, VoteBallot } from "../types/protocol";
 
 interface SessionInfo {
   id: string;
   topic: string;
   status: string;
-}
-
-interface VoteBallot {
-  vote: string;
-  confidence: number;
-  reasoning?: string;
-}
-
-interface TranscriptEvent {
-  id: string;
-  turn: number;
-  role: string;
-  actor?: string;
-  content?: string;
-  toolName?: string;
-  createdAt: string;
 }
 
 interface SessionDetail {
@@ -38,7 +23,7 @@ interface SessionDetail {
   };
 }
 
-export type { SessionInfo, SessionDetail, TranscriptEvent };
+export type { SessionInfo, SessionDetail };
 
 export function useSessionList() {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);

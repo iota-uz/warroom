@@ -19,13 +19,14 @@ export function LandingScreen() {
   const [cheap, setCheap] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [config, setConfig] = useState<ConfigData | null>(null);
+  const [configError, setConfigError] = useState(false);
   const [, navigate] = useLocation();
 
   useEffect(() => {
     window.electronAPI
       .getConfig()
       .then((data) => setConfig(data as ConfigData))
-      .catch(() => {});
+      .catch(() => setConfigError(true));
   }, []);
 
   const handleSubmit = () => {
@@ -39,7 +40,8 @@ export function LandingScreen() {
   };
 
   const presets = config?.presets ?? [];
-  const hasAPIKey = config?.hasAPIKey ?? true;
+  // If config fetch failed, assume key is missing (fail-safe).
+  const hasAPIKey = configError ? false : (config?.hasAPIKey ?? true);
 
   return (
     <PageShell maxWidth="2xl" centered>
@@ -54,8 +56,15 @@ export function LandingScreen() {
           </p>
         </div>
 
-        {/* API key warning */}
-        {!hasAPIKey && (
+        {/* Connection / API key warning */}
+        {configError && (
+          <div className="mb-6 px-4 py-3 bg-error/10 border border-error/30 rounded-lg text-center">
+            <p className="text-error text-sm font-body">
+              Could not connect to the backend. The Go process may not be running.
+            </p>
+          </div>
+        )}
+        {!configError && !hasAPIKey && (
           <div className="mb-6 px-4 py-3 bg-error/10 border border-error/30 rounded-lg text-center">
             <p className="text-error text-sm font-body">
               No API key detected. Set <code className="font-mono text-xs bg-surface-2 px-1 py-0.5 rounded">OPENROUTER_API_KEY</code> environment variable before starting.

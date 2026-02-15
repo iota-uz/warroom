@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DashboardHeader } from "./DashboardHeader";
 import { ModelRoster } from "../roster/ModelRoster";
 import { AskUserOverlay } from "../askuser/AskUserOverlay";
 import { CompletionSummary } from "../complete/CompletionSummary";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import { Badge } from "../ui/Badge";
+import { transcriptToMarkdown, copyOrDownload } from "../../lib/export";
 import type { DebateState } from "../../hooks/useDebate";
 import type { Activity, TranscriptEvent } from "../../types/protocol";
 
@@ -40,25 +41,6 @@ function renderActivityLine(activity: Activity): string {
   const status = activity.status === "calling" ? "calling" : activity.status;
   const excerpt = activity.excerpt ? ` ${activity.excerpt}` : "";
   return `[${activity.modelKey}] ${status}${excerpt}`;
-}
-
-function transcriptToMarkdown(
-  transcript: TranscriptEvent[],
-  topic?: string,
-): string {
-  const lines: string[] = [];
-  if (topic) {
-    lines.push(`# War Room: ${topic}`, "");
-  }
-  for (const ev of transcript) {
-    const actor = ev.actor || ev.role;
-    const content = (ev.content ?? "").trim();
-    const prefix = ev.toolName ? `[${ev.toolName}] ` : "";
-    lines.push(`**${actor.toUpperCase()}** (turn ${ev.turn})${prefix}`);
-    if (content) lines.push(content);
-    lines.push("");
-  }
-  return lines.join("\n");
 }
 
 /** Renders inline markdown: **bold**, *italic*, `code`, and ### headings */
@@ -240,23 +222,23 @@ export function DebateDashboard({
     }
   };
 
-  const handleExport = async () => {
+  const exportTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const handleExport = useCallback(async () => {
     const md = transcriptToMarkdown(transcript, snapshot?.topic);
-    try {
-      await navigator.clipboard.writeText(md);
+    const copied = await copyOrDownload(
+      md,
+      `warroom-${snapshot?.sessionDir || "transcript"}.md`,
+    );
+    if (copied) {
       setExportFlash(true);
-      setTimeout(() => setExportFlash(false), 2000);
-    } catch {
-      // Fallback: create a blob download
-      const blob = new Blob([md], { type: "text/markdown" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `warroom-${snapshot?.sessionDir || "transcript"}.md`;
-      a.click();
-      URL.revokeObjectURL(url);
+      clearTimeout(exportTimerRef.current);
+      exportTimerRef.current = setTimeout(() => setExportFlash(false), 2000);
     }
-  };
+  }, [transcript, snapshot?.topic, snapshot?.sessionDir]);
+
+  useEffect(() => {
+    return () => clearTimeout(exportTimerRef.current);
+  }, []);
 
   const renderTranscriptEvent = (event: TranscriptEvent) => {
     const badge = roleBadge(event.role);

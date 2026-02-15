@@ -89,6 +89,7 @@ export function useDebate(opts: UseDebateOptions = {}) {
     }
     cleanupRef.current?.();
     cleanupRef.current = null;
+    setState(INITIAL_STATE);
   }, []);
 
   const reset = useCallback(() => {
