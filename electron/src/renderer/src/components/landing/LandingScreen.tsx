@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { PageShell } from "../../layouts/PageShell";
+import { StatusBadge } from "../ui/StatusBadge";
+import { useSessionList } from "../../hooks/useSessions";
 
 interface PresetInfo {
   id: string;
@@ -13,6 +15,19 @@ interface ConfigData {
   hasAPIKey: boolean;
 }
 
+const MAX_RECENT_SESSIONS = 5;
+
+function formatDate(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export function LandingScreen() {
   const [topic, setTopic] = useState("");
   const [preset, setPreset] = useState("");
@@ -21,6 +36,10 @@ export function LandingScreen() {
   const [config, setConfig] = useState<ConfigData | null>(null);
   const [configError, setConfigError] = useState(false);
   const [, navigate] = useLocation();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const { sessions, loading: sessionsLoading } = useSessionList();
+  const recentSessions = sessions.slice(0, MAX_RECENT_SESSIONS);
 
   useEffect(() => {
     window.electronAPI
@@ -39,13 +58,24 @@ export function LandingScreen() {
     }
   };
 
+  const handleReuse = (sessionTopic: string) => {
+    setTopic(sessionTopic);
+    textareaRef.current?.focus();
+  };
+
+  const handleResume = (e: React.MouseEvent, sessionId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    navigate(`/debate?resume=${encodeURIComponent(sessionId)}`);
+  };
+
   const presets = config?.presets ?? [];
-  // If config fetch failed, assume key is missing (fail-safe).
   const hasAPIKey = configError ? false : (config?.hasAPIKey ?? true);
+  const hasSessions = !sessionsLoading && recentSessions.length > 0;
 
   return (
-    <PageShell maxWidth="2xl" centered>
-      <div className="w-full animate-fade-in">
+    <PageShell maxWidth="2xl" centered={!hasSessions}>
+      <div className={`w-full animate-fade-in ${hasSessions ? "pt-14" : ""}`}>
         {/* Logo */}
         <div className="text-center mb-12">
           <h1 className="font-display font-bold text-5xl md:text-6xl text-accent tracking-[0.3em] mb-4">
@@ -75,6 +105,7 @@ export function LandingScreen() {
         {/* Input */}
         <div className="mb-4">
           <textarea
+            ref={textareaRef}
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
             onKeyDown={(e) => {
@@ -155,18 +186,81 @@ export function LandingScreen() {
           </button>
         </div>
 
-        {/* Sessions link */}
-        <div className="text-center mt-8">
-          <Link
-            href="/sessions"
-            className="text-subtle hover:text-muted text-sm font-display tracking-wider transition-colors"
-          >
-            VIEW PAST SESSIONS
-          </Link>
-        </div>
+        {/* Recent sessions */}
+        {hasSessions && (
+          <div className="mt-12">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-display text-xs font-bold text-muted tracking-[0.2em]">
+                RECENT SESSIONS
+              </h2>
+              <Link
+                href="/sessions"
+                className="text-subtle hover:text-muted text-[11px] font-display tracking-wider transition-colors"
+              >
+                VIEW ALL
+              </Link>
+            </div>
+
+            <div className="space-y-2">
+              {recentSessions.map((s) => (
+                <Link
+                  key={s.id}
+                  href={`/sessions/${s.id}`}
+                  className="block bg-surface border border-border-dim rounded-lg px-4 py-3 hover:border-accent/50 transition-all duration-200"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-text font-body text-sm truncate">
+                        {s.topic || s.id}
+                      </p>
+                      <p className="text-subtle text-[11px] font-body mt-0.5">
+                        {formatDate(s.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {s.status === "in_progress" && (
+                        <button
+                          onClick={(e) => handleResume(e, s.id)}
+                          className="text-[10px] font-display tracking-wider text-accent hover:text-accent-dim transition-colors px-2.5 py-1 border border-accent/30 hover:border-accent/60 rounded-md cursor-pointer"
+                        >
+                          RESUME
+                        </button>
+                      )}
+                      {s.status !== "in_progress" && s.topic && (
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleReuse(s.topic);
+                          }}
+                          className="text-[10px] font-display tracking-wider text-subtle hover:text-muted transition-colors px-2.5 py-1 border border-border-dim hover:border-muted/40 rounded-md cursor-pointer"
+                        >
+                          REUSE
+                        </button>
+                      )}
+                      <StatusBadge status={s.status} />
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Sessions link — only show when no recent sessions loaded yet */}
+        {!hasSessions && !sessionsLoading && (
+          <div className="text-center mt-8">
+            <Link
+              href="/sessions"
+              className="text-subtle hover:text-muted text-sm font-display tracking-wider transition-colors"
+            >
+              VIEW PAST SESSIONS
+            </Link>
+          </div>
+        )}
 
         {/* Subtle footer */}
-        <p className="text-center text-subtle text-xs mt-12 tracking-wide">
+        <p className="text-center text-subtle text-xs mt-12 pb-8 tracking-wide">
           CHAT-ROOM MULTI-LLM DECISION ENGINE
         </p>
       </div>

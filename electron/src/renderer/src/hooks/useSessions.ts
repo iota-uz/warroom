@@ -5,6 +5,7 @@ interface SessionInfo {
   id: string;
   topic: string;
   status: string;
+  createdAt?: string;
 }
 
 interface SessionDetail {
