@@ -5,10 +5,10 @@ interface StatusBadgeProps {
 export function StatusBadge({ status }: StatusBadgeProps) {
   const colorClass =
     status === "complete"
-      ? "bg-green-900/30 text-green-400"
+      ? "bg-success/20 text-success"
       : status === "error"
-        ? "bg-red-900/30 text-red-400"
-        : "bg-yellow-900/30 text-yellow-400";
+        ? "bg-error/20 text-error"
+        : "bg-accent/20 text-accent";
 
   return (
     <span

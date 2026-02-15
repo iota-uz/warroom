@@ -114,7 +114,7 @@ export function ModelRoster({
   const ballotCount = Object.keys(voteBallots ?? {}).length;
 
   return (
-    <aside className="w-60 border-r border-border-dim flex flex-col bg-surface/50">
+    <aside role="complementary" aria-label="Model roster" className="w-60 border-r border-border-dim flex flex-col bg-surface/50">
       <div className="px-4 py-3 border-b border-border-dim">
         <h2 className="font-display text-[11px] font-semibold text-muted tracking-[0.2em]">
           AGENTS
@@ -157,7 +157,14 @@ export function ModelRoster({
               <span className="font-mono text-accent">{ballotCount}/{agentCount}</span>
             </div>
             {/* Voting progress bar */}
-            <div className="h-1 bg-surface-2 rounded-full overflow-hidden mt-1">
+            <div
+              role="progressbar"
+              aria-valuenow={agentCount > 0 ? Math.round((ballotCount / agentCount) * 100) : 0}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Voting progress: ${ballotCount} of ${agentCount} agents voted`}
+              className="h-1 bg-surface-2 rounded-full overflow-hidden mt-1"
+            >
               <div
                 className="h-full bg-accent transition-all duration-500 rounded-full"
                 style={{ width: `${agentCount > 0 ? (ballotCount / agentCount) * 100 : 0}%` }}

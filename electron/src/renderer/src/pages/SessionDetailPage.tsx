@@ -125,7 +125,6 @@ export function SessionDetailPage() {
                 <Collapsible
                   key={ev.id}
                   title={`TURN ${ev.turn} \u2014 ${(ev.actor || ev.role).toUpperCase()}`}
-                  defaultOpen
                   className="bg-surface border border-border-dim rounded-lg px-5 py-4"
                   buttonClassName="text-sm text-accent"
                   panelClassName="text-sm text-text font-body leading-relaxed whitespace-pre-wrap"

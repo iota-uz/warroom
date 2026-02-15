@@ -6,7 +6,7 @@ interface ErrorBannerProps {
 
 export function ErrorBanner({ message, onDismiss, onGoHome }: ErrorBannerProps) {
   return (
-    <div className="mx-4 mb-2 px-4 py-3 bg-error/10 border border-error/30 rounded-md animate-fade-in">
+    <div role="alert" aria-live="assertive" className="mx-4 mb-2 px-4 py-3 bg-error/10 border border-error/30 rounded-md animate-fade-in">
       <p className="text-error text-xs font-mono mb-2">{message}</p>
       <div className="flex items-center gap-3">
         {onDismiss && (

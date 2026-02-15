@@ -122,6 +122,56 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return parts;
 }
 
+function renderTranscriptEvent(event: TranscriptEvent) {
+  const badge = roleBadge(event.role);
+  const actor = event.actor || event.role;
+  const content = (event.content ?? "").trim();
+  const isTool = event.role === "tool";
+  const isVote = event.role === "vote";
+
+  // Visual differentiation by role
+  const borderClass = isTool
+    ? "border-border-dim/60 bg-surface/40"
+    : isVote
+      ? "border-accent/30 bg-accent/5"
+      : "border-border-dim bg-surface/70";
+
+  return (
+    <article
+      key={event.id}
+      className={`rounded-lg border px-4 py-3 animate-fade-in ${borderClass}`}
+    >
+      <div className="flex flex-wrap items-center gap-2 mb-2">
+        <Badge label={badge.label} variant={badge.variant} />
+        <span className="font-display text-xs tracking-wider text-accent">
+          {actor}
+        </span>
+        <span className="text-subtle text-[11px] font-mono">
+          turn {event.turn}
+        </span>
+        {event.toolName && (
+          <Badge
+            label={event.toolName}
+            variant="default"
+            className="text-[10px]"
+          />
+        )}
+      </div>
+      <div
+        className={`text-sm leading-relaxed font-body whitespace-pre-wrap break-words ${
+          isTool ? "text-muted font-mono text-xs" : "text-text"
+        }`}
+      >
+        {content
+          ? renderMarkdownContent(content)
+          : event.toolName
+            ? `${event.toolName} executed`
+            : "(empty)"}
+      </div>
+    </article>
+  );
+}
+
 export function DebateDashboard({
   state,
   onAnswer,
@@ -214,6 +264,7 @@ export function DebateDashboard({
 
   const handleShutdown = async () => {
     if (shutdownPending) return;
+    if (!window.confirm("Cancel this debate? API calls in progress will be lost.")) return;
     setShutdownPending(true);
     try {
       await onShutdown();
@@ -239,56 +290,6 @@ export function DebateDashboard({
   useEffect(() => {
     return () => clearTimeout(exportTimerRef.current);
   }, []);
-
-  const renderTranscriptEvent = (event: TranscriptEvent) => {
-    const badge = roleBadge(event.role);
-    const actor = event.actor || event.role;
-    const content = (event.content ?? "").trim();
-    const isTool = event.role === "tool";
-    const isVote = event.role === "vote";
-
-    // Visual differentiation by role
-    const borderClass = isTool
-      ? "border-border-dim/60 bg-surface/40"
-      : isVote
-        ? "border-accent/30 bg-accent/5"
-        : "border-border-dim bg-surface/70";
-
-    return (
-      <article
-        key={event.id}
-        className={`rounded-lg border px-4 py-3 animate-fade-in ${borderClass}`}
-      >
-        <div className="flex flex-wrap items-center gap-2 mb-2">
-          <Badge label={badge.label} variant={badge.variant} />
-          <span className="font-display text-xs tracking-wider text-accent">
-            {actor}
-          </span>
-          <span className="text-subtle text-[11px] font-mono">
-            turn {event.turn}
-          </span>
-          {event.toolName && (
-            <Badge
-              label={event.toolName}
-              variant="default"
-              className="text-[10px]"
-            />
-          )}
-        </div>
-        <div
-          className={`text-sm leading-relaxed font-body whitespace-pre-wrap break-words ${
-            isTool ? "text-muted font-mono text-xs" : "text-text"
-          }`}
-        >
-          {content
-            ? renderMarkdownContent(content)
-            : event.toolName
-              ? `${event.toolName} executed`
-              : "(empty)"}
-        </div>
-      </article>
-    );
-  };
 
   return (
     <div className="h-screen flex flex-col bg-base noise-overlay">

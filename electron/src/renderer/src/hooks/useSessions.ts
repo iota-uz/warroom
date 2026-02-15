@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { TranscriptEvent, VoteBallot } from "../types/protocol";
 
 interface SessionInfo {
@@ -30,7 +30,9 @@ export function useSessionList() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchSessions = useCallback(() => {
+    setLoading(true);
+    setError(null);
     window.electronAPI
       .listSessions()
       .then((data) => {
@@ -44,7 +46,11 @@ export function useSessionList() {
       });
   }, []);
 
-  return { sessions, loading, error };
+  useEffect(() => {
+    fetchSessions();
+  }, [fetchSessions]);
+
+  return { sessions, loading, error, refresh: fetchSessions };
 }
 
 export function useSessionDetail(id: string) {

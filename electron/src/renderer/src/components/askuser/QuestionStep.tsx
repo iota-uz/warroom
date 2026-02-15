@@ -86,6 +86,8 @@ export function QuestionStep({
                   type={question.multiSelect ? "checkbox" : "radio"}
                   name={`question-${stepIndex}`}
                   checked={isSelected}
+                  aria-checked={isSelected}
+                  aria-label={opt.label}
                   onChange={() => onToggle(j)}
                   className="sr-only"
                 />
@@ -150,6 +152,8 @@ export function QuestionStep({
               type={question.multiSelect ? "checkbox" : "radio"}
               name={`question-${stepIndex}`}
               checked={isOtherSelected}
+              aria-checked={isOtherSelected}
+              aria-label="Other"
               onChange={() => {
                 /* Handled by text input focus/change */
               }}

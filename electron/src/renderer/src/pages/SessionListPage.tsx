@@ -1,11 +1,22 @@
+import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { PageShell } from "../layouts/PageShell";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useSessionList } from "../hooks/useSessions";
 
 export function SessionListPage() {
-  const { sessions, loading, error } = useSessionList();
+  const { sessions, loading, error, refresh } = useSessionList();
   const [, navigate] = useLocation();
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [refresh]);
 
   const handleResume = (e: React.MouseEvent, sessionId: string) => {
     e.preventDefault();
@@ -16,9 +27,23 @@ export function SessionListPage() {
   return (
     <PageShell>
       <div className="flex items-center justify-between mb-8">
-        <h1 className="font-display font-bold text-3xl text-accent tracking-widest">
-          SESSIONS
-        </h1>
+        <div className="flex items-center gap-4">
+          <h1 className="font-display font-bold text-3xl text-accent tracking-widest">
+            SESSIONS
+          </h1>
+          <button
+            onClick={() => void window.electronAPI.openSessionsFolder()}
+            className="text-[10px] font-display tracking-wider text-subtle hover:text-muted transition-colors cursor-pointer"
+          >
+            OPEN FOLDER
+          </button>
+          <button
+            onClick={refresh}
+            className="text-[10px] font-display tracking-wider text-subtle hover:text-muted transition-colors cursor-pointer"
+          >
+            REFRESH
+          </button>
+        </div>
         <Link
           href="/"
           className="text-muted hover:text-text font-display text-sm tracking-wider transition-colors"

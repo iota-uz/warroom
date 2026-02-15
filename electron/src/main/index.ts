@@ -19,6 +19,15 @@ app.whenReady().then(() => {
   // Start the Go backend
   bridge.start({ cheap: process.argv.includes("--cheap") });
 
+  // Notify the renderer when the Go process exits unexpectedly
+  bridge.onProcessExit(() => {
+    if ((app as typeof app & { isQuitting: boolean }).isQuitting) return;
+    const win = getMainWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send("backend-exited");
+    }
+  });
+
   // Set up IPC handlers before creating the window
   setupIPC(bridge, getMainWindow);
 

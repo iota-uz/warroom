@@ -52,7 +52,14 @@ export function ModelCard({ alias, color, status, voteReady, excerpt, cost, ball
       {ballot && (
         <div className="mt-1 space-y-1">
           <div className="flex items-center gap-2">
-            <div className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden">
+            <div
+              role="progressbar"
+              aria-valuenow={ballot.confidence}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`${alias} confidence: ${ballot.confidence}%`}
+              className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden"
+            >
               <div
                 className="h-full bg-success/70 rounded-full transition-all duration-700"
                 style={{ width: `${ballot.confidence}%` }}
@@ -82,7 +89,7 @@ export function ModelCard({ alias, color, status, voteReady, excerpt, cost, ball
 
       {/* Per-model cost */}
       {cost != null && cost > 0 && !ballot && (
-        <p className="text-[10px] text-subtle font-mono mt-1">
+        <p aria-label={`Cost: $${cost.toFixed(4)}`} className="text-[10px] text-subtle font-mono mt-1">
           ${cost.toFixed(4)}
         </p>
       )}

@@ -83,6 +83,7 @@ export function LandingScreen() {
                 handleSubmit();
               }
             }}
+            aria-label="Enter your strategic question"
             placeholder="Enter your strategic question..."
             rows={3}
             className="w-full bg-surface border border-border-dim rounded-lg px-5 py-4 text-text font-body text-lg placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent/50 transition-all duration-300 resize-none"

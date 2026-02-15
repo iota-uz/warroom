@@ -23,6 +23,7 @@ export interface ElectronAPI {
   platform: string;
   onNavigate(callback: (path: string) => void): () => void;
   onUpdateDownloaded(callback: (version: string) => void): () => void;
+  onBackendExited(callback: () => void): () => void;
 }
 
 const electronAPI: ElectronAPI = {
@@ -65,6 +66,13 @@ const electronAPI: ElectronAPI = {
     };
     ipcRenderer.on("update:downloaded", handler);
     return () => ipcRenderer.removeListener("update:downloaded", handler);
+  },
+  onBackendExited: (callback) => {
+    const handler = () => {
+      callback();
+    };
+    ipcRenderer.on("backend-exited", handler);
+    return () => ipcRenderer.removeListener("backend-exited", handler);
   },
 };
 

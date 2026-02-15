@@ -4,7 +4,7 @@ import type {
   CompleteData,
   StateSnapshot,
 } from "../types/protocol";
-import { createNotificationListener } from "./useNotifications";
+import { createNotificationListener, listenForUpdateDownloaded } from "./useNotifications";
 
 export interface DebateState {
   connected: boolean;
@@ -12,6 +12,7 @@ export interface DebateState {
   askUser: AskUserData | null;
   complete: CompleteData | null;
   error: string | null;
+  updateReady: string | null;
 }
 
 interface UseDebateOptions {
@@ -25,6 +26,7 @@ const INITIAL_STATE: DebateState = {
   askUser: null,
   complete: null,
   error: null,
+  updateReady: null,
 };
 
 export function useDebate(opts: UseDebateOptions = {}) {
@@ -64,10 +66,6 @@ export function useDebate(opts: UseDebateOptions = {}) {
     [opts.preset, opts.cheap],
   );
 
-  const submitTopic = useCallback((topic: string) => {
-    window.electronAPI.debate.submitTopic(topic);
-  }, []);
-
   const answerUser = useCallback((toolCallID: string, answer: string) => {
     void window.electronAPI.debate.answerUser(toolCallID, answer);
     setState((s) => ({ ...s, askUser: null }));
@@ -103,15 +101,28 @@ export function useDebate(opts: UseDebateOptions = {}) {
   }, []);
 
   useEffect(() => {
+    const removeBackendExited = window.electronAPI.onBackendExited(() => {
+      setState((s) => ({
+        ...s,
+        connected: false,
+        error: "Backend process exited unexpectedly",
+      }));
+    });
+
+    const removeUpdateDownloaded = listenForUpdateDownloaded((version) => {
+      setState((s) => ({ ...s, updateReady: version }));
+    });
+
     return () => {
       cleanupRef.current?.();
+      removeBackendExited();
+      removeUpdateDownloaded();
     };
   }, []);
 
   return {
     state,
     connect,
-    submitTopic,
     answerUser,
     forceVote,
     operatorMessage,

@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import type { AskUserQuestion } from "../../types/protocol";
 import { formatAnswers, type QuestionAnswer } from "./formatAnswers";
 import { QuestionStep } from "./QuestionStep";
@@ -14,16 +14,31 @@ export function AskUserOverlay({
   toolCallID,
   onAnswer,
 }: AskUserOverlayProps) {
+  // --- Fix #14: track JSON parse errors visibly ---
+  const [parseError, setParseError] = useState<string | null>(null);
+
   let parsed: { questions?: AskUserQuestion[] } = {};
   try {
     parsed = JSON.parse(argsJSON);
   } catch {
-    // Fallback: treat as single question
+    if (!parseError) {
+      // We set parse error state via effect below to avoid setting state during render
+    }
   }
 
-  const questions: AskUserQuestion[] = parsed.questions ?? [
-    { question: argsJSON, header: "Answer", options: [], multiSelect: false },
-  ];
+  useEffect(() => {
+    try {
+      JSON.parse(argsJSON);
+    } catch {
+      setParseError("Invalid question format from backend");
+    }
+  }, [argsJSON]);
+
+  const questions: AskUserQuestion[] = parsed.questions ?? (
+    parseError
+      ? [] // Don't fabricate a question from invalid JSON
+      : [{ question: argsJSON, header: "Answer", options: [], multiSelect: false }]
+  );
 
   const totalSteps = questions.length;
 
@@ -31,6 +46,62 @@ export function AskUserOverlay({
   const [answers, setAnswers] = useState<QuestionAnswer[]>(() =>
     questions.map(() => ({ selected: new Set<number>(), customText: "" })),
   );
+
+  // --- Fix #12: Focus management ---
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    // Save the currently focused element so we can restore it later
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    // Focus the first focusable element inside the overlay
+    const container = overlayRef.current;
+    if (container) {
+      const focusable = container.querySelector<HTMLElement>(
+        'button, input, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable) {
+        focusable.focus();
+      } else {
+        container.focus();
+      }
+    }
+
+    // Restore focus on unmount
+    return () => {
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, []);
+
+  // --- Fix #12: Focus trap ---
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab") return;
+    const container = overlayRef.current;
+    if (!container) return;
+
+    const focusableElements = container.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    if (focusableElements.length === 0) return;
+
+    const first = focusableElements[0];
+    const last = focusableElements[focusableElements.length - 1];
+
+    if (e.shiftKey) {
+      if (document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else {
+      if (document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  };
 
   const currentQ = questions[currentStep];
   const currentA = answers[currentStep];
@@ -69,16 +140,20 @@ export function AskUserOverlay({
   const hasAnswer = (a: QuestionAnswer) =>
     a.selected.size > 0 || a.customText.trim() !== "";
 
+  // --- Fix #15: Check raw answers array instead of formatted string ---
   const handleSubmit = () => {
+    const allEmpty = answers.every((a) => a.selected.size === 0 && a.customText.trim() === "");
+    if (allEmpty) return; // All answers are empty/no answer -- don't submit
+
     const formatted = formatAnswers(questions, answers);
-    if (formatted && formatted !== "(no answer)") {
+    if (formatted) {
       onAnswer(toolCallID, formatted);
     }
   };
 
-  const isSingleSimple = totalSteps === 1 && !currentQ.multiSelect;
+  const isSingleSimple = totalSteps === 1 && currentQ && !currentQ.multiSelect;
   const handleOptionClick = (optIndex: number) => {
-    if (isSingleSimple) {
+    if (isSingleSimple && currentQ) {
       const label = currentQ.options[optIndex]?.label;
       if (label) {
         onAnswer(toolCallID, `${currentQ.header}: ${label}`);
@@ -107,12 +182,55 @@ export function AskUserOverlay({
     handleNext();
   };
 
+  // --- Fix #14: Show error state for invalid JSON ---
+  if (parseError) {
+    return (
+      <div
+        ref={overlayRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Intel Request - Error"
+        tabIndex={-1}
+        onKeyDown={handleKeyDown}
+        className="animate-slide-up rounded-lg border border-error/30 bg-surface overflow-hidden"
+      >
+        <div className="flex items-center gap-2.5 px-4 pt-3 pb-2">
+          <div className="w-1.5 h-1.5 rounded-full bg-error" />
+          <span className="font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-error">
+            Intel Request — Error
+          </span>
+        </div>
+        <div className="px-4 pb-2">
+          <p className="text-error text-sm font-body">{parseError}</p>
+        </div>
+        <div className="flex items-center justify-end px-4 pt-1 pb-3">
+          <button
+            type="button"
+            autoFocus
+            onClick={() => onAnswer(toolCallID, "(no answer)")}
+            className="font-display font-semibold tracking-wider px-4 py-2 rounded-md text-xs transition-all duration-150 cursor-pointer bg-surface-2 text-muted hover:text-text hover:bg-surface-2/80"
+          >
+            DISMISS
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!currentQ) return null;
 
   const canProceed = hasAnswer(currentA);
 
   return (
-    <div className="animate-slide-up rounded-lg border border-accent/30 bg-surface overflow-hidden">
+    <div
+      ref={overlayRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Intel Request"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      className="animate-slide-up rounded-lg border border-accent/30 bg-surface overflow-hidden"
+    >
       <form onSubmit={handleFormSubmit}>
         {/* Header */}
         <div className="flex items-center gap-2.5 px-4 pt-3 pb-2">
