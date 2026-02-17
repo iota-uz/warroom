@@ -100,7 +100,7 @@ func defaultAgentSet() *debate.AgentSet {
 		VerdictTitle:          "INVESTMENT VERDICT",
 		VerdictSynthesisLabel: "Synthesis Round",
 		VerdictVoteLabel:      "Final Vote",
-		HasNativeSearch:       func(id string) bool { has, _ := config.HasNativeSearchByID(id); return has },
+		HasNativeSearch:       config.HasNativeSearchByID,
 	}
 }
 
@@ -156,7 +156,7 @@ func agentSetFromPreset(p *preset.Preset) *debate.AgentSet {
 		VerdictTitle:          p.VerdictTitle,
 		VerdictSynthesisLabel: p.VerdictSynthesisLabel,
 		VerdictVoteLabel:      p.VerdictVoteLabel,
-		HasNativeSearch:       func(id string) bool { has, _ := config.HasNativeSearchByID(id); return has },
+		HasNativeSearch:       config.HasNativeSearchByID,
 	}
 }
 

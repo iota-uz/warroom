@@ -162,11 +162,3 @@ func APIKey(getenv func(string) string) string {
 	return keychain.GetOpenRouterAPIKey()
 }
 
-// Deprecated: use HasNativeSearchByID for strict lookup behavior.
-func HasNativeSearch(modelID string) bool {
-	has, err := HasNativeSearchByID(modelID)
-	if err != nil {
-		return false
-	}
-	return has
-}

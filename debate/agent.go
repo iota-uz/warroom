@@ -37,9 +37,10 @@ type AgentSet struct {
 	VerdictSynthesisLabel string
 	VerdictVoteLabel      string
 
-	// HasNativeSearch returns true if the given model ID has built-in web search.
+	// HasNativeSearch returns whether the given model ID has built-in web search.
+	// Unknown model IDs should return (false, nil) or a descriptive error.
 	// When nil, no model is considered to have native search.
-	HasNativeSearch func(modelID string) bool
+	HasNativeSearch func(modelID string) (bool, error)
 }
 
 // DebaterKeys returns the keys of all debater agents.
@@ -113,11 +114,13 @@ func (as *AgentSet) UseTools(round int) bool {
 }
 
 // IsNativeSearch returns true if the given model ID has built-in search.
+// Errors from the lookup function (e.g. unknown model) are treated as false.
 func (as *AgentSet) IsNativeSearch(modelID string) bool {
-	if as.HasNativeSearch != nil {
-		return as.HasNativeSearch(modelID)
+	if as.HasNativeSearch == nil {
+		return false
 	}
-	return false
+	has, err := as.HasNativeSearch(modelID)
+	return err == nil && has
 }
 
 // SpeakingOrderMatrix returns the full speaking order for all rounds.
