@@ -5,93 +5,68 @@ import (
 	"fmt"
 	"log"
 	"sort"
-	"sync"
-	"sync/atomic"
-	"time"
+	"strings"
 
 	"github.com/iota-uz/warroom/debate"
+	"github.com/iota-uz/warroom/internal/config"
 	"github.com/iota-uz/warroom/internal/openrouter"
 	"github.com/iota-uz/warroom/internal/preset"
 	promptpkg "github.com/iota-uz/warroom/internal/prompt"
 )
 
-// Runner executes eval questions with controlled parallelism.
+// Runner executes eval scenarios through the debate pipeline.
 type Runner struct {
 	Provider    debate.Provider
 	PresetID    preset.PresetID
 	Parallelism int
 	MaxCost     float64
-
-	mu          sync.Mutex
-	totalCost   float64
-	costAborted atomic.Bool
 }
 
-// RunAll executes all questions and returns results.
-func (r *Runner) RunAll(ctx context.Context, questions []DatasetQuestion) []QuestionResult {
-	results := make([]QuestionResult, len(questions))
-	sem := make(chan struct{}, r.Parallelism)
+// DebateResult holds the output from a debate run for one scenario.
+type DebateResult struct {
+	ID               int
+	Output           string // all rounds concatenated
+	Cost             float64
+	PromptTokens     int
+	CompletionTokens int
+	DurationSecs     float64
+	RoundResults     map[int]map[string]string
+	Error            string
+}
 
-	var wg sync.WaitGroup
-	for i, q := range questions {
-		wg.Add(1)
-		go func(idx int, question DatasetQuestion) {
-			defer wg.Done()
-			sem <- struct{}{} // acquire
-			defer func() { <-sem }()
+// RunAllScenarios executes all decision scenarios through the debate pipeline.
+func (r *Runner) RunAllScenarios(ctx context.Context, scenarios []DecisionScenario) []DebateResult {
+	results := make([]DebateResult, len(scenarios))
+	pr := parallelRunner{parallelism: r.Parallelism, maxCost: r.MaxCost}
 
-			if r.costAborted.Load() {
-				results[idx] = QuestionResult{
-					ID:          question.ID,
-					Question:    question.Question,
-					GroundTruth: question.GroundTruth,
-					Error:       "aborted: max cost exceeded",
-				}
-				return
-			}
+	pr.run(ctx, len(scenarios), func(ctx context.Context, i int) {
+		results[i] = r.runScenario(ctx, scenarios[i])
+		pr.addCost(results[i].Cost)
+	})
 
-			results[idx] = r.runOne(ctx, question)
-
-			// Check cost limit
-			if r.MaxCost > 0 {
-				r.mu.Lock()
-				r.totalCost += results[idx].Cost
-				over := r.totalCost > r.MaxCost
-				r.mu.Unlock()
-				if over {
-					r.costAborted.Store(true)
-					log.Printf("Max cost $%.2f exceeded (total $%.4f). Aborting remaining questions.", r.MaxCost, r.totalCost)
-				}
-			}
-		}(i, q)
-	}
-	wg.Wait()
 	return results
 }
 
-// runOne executes a single question through the debate pipeline.
-func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
-	start := time.Now()
-
-	topic := formatTopic(q)
+// runScenario executes a single scenario through the debate pipeline.
+func (r *Runner) runScenario(ctx context.Context, s DecisionScenario) DebateResult {
+	topic := s.ToTopic()
 
 	p := preset.Get(r.PresetID)
 	if p == nil {
 		p = preset.Get(preset.Strategy)
 	}
 
-	// Build tool schemas from existing tool definitions.
 	toolSchemas := openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools)
 
-	// Build pipeline using the prompt package's factory.
 	pipeline := promptpkg.BuildPipeline(promptpkg.PipelineOpts{
 		Preset:      p,
-		NoDiscovery: true,
 		ToolSchemas: toolSchemas,
 	})
 
 	agents := promptpkg.BuildAgentSet(p)
 	state := debate.NewState()
+	state.Cost.Pricing = config.PricingAdapter{}
+	state.Cost.ModelIDLookup = config.ModelIDForKey
 	state.Topic = topic
 
 	cfg := debate.RunConfig{
@@ -101,56 +76,72 @@ func (r *Runner) runOne(ctx context.Context, q DatasetQuestion) QuestionResult {
 		State:    state,
 	}
 
-	result, err := debate.Run(ctx, pipeline, cfg, func(phase debate.Phase, status string) {
-		log.Printf("  [Q%d] %s", q.ID, status)
+	result, err := debate.Run(ctx, pipeline, cfg, func(_ debate.Phase, status string) {
+		log.Printf("  [S%d] %s", s.ID, status)
 	})
-	duration := time.Since(start).Seconds()
 
-	qType := "open_ended"
-	if q.IsMultipleChoice() {
-		qType = "multiple_choice"
-	}
-
-	qr := QuestionResult{
-		ID:               q.ID,
-		Question:         q.Question,
-		GroundTruth:      q.GroundTruth,
-		Source:           q.Source,
-		Type:             qType,
-		DurationSecs:     duration,
+	dr := DebateResult{
+		ID:               s.ID,
 		Cost:             result.TotalCost,
 		PromptTokens:     result.PromptTokens,
 		CompletionTokens: result.CompletionTokens,
-		Verdict:          result.Verdict,
 		RoundResults:     result.RoundResults,
 	}
 
 	if err != nil {
-		qr.Error = err.Error()
-		return qr
+		dr.Error = err.Error()
+		return dr
 	}
 
-	qr.PredictedAnswer = ExtractAnswer(q, result.RoundResults)
-	return qr
+	dr.Output = buildDebateOutput(result)
+	return dr
 }
 
-// formatTopic converts a dataset question into a debate topic string.
-// Routing is by question type (multiple-choice vs open-ended), not benchmark name.
-func formatTopic(q DatasetQuestion) string {
-	if q.IsMultipleChoice() {
-		topic := q.Question + "\n\nChoices:\n"
-		letters := make([]string, 0, len(q.Choices))
-		for letter := range q.Choices {
-			letters = append(letters, letter)
-		}
-		sort.Strings(letters)
-		for _, letter := range letters {
-			topic += fmt.Sprintf("(%s) %s\n", letter, q.Choices[letter])
-		}
-		last := letters[len(letters)-1]
-		topic += fmt.Sprintf("\nProvide your final answer as a single letter (A, B, ..., or %s).", last)
-		topic += "\nFINAL_ANSWER: <letter>"
-		return topic
+// buildDebateOutput concatenates all round results and verdict into a single output text.
+func buildDebateOutput(result debate.RunResult) string {
+	var sb strings.Builder
+
+	roundNames := map[int]string{
+		0: "RESEARCH", 1: "PITCH", 2: "CHALLENGE",
+		3: "CONVERGENCE", 4: "SYNTHESIS", 5: "FINAL VOTE",
 	}
-	return q.Question + "\n\nProvide your final answer.\nFINAL_ANSWER: <answer>"
+
+	rounds := make([]int, 0, len(result.RoundResults))
+	for r := range result.RoundResults {
+		rounds = append(rounds, r)
+	}
+	sort.Ints(rounds)
+
+	for _, r := range rounds {
+		models := result.RoundResults[r]
+		if len(models) == 0 {
+			continue
+		}
+
+		name := roundNames[r]
+		if name == "" {
+			name = fmt.Sprintf("ROUND %d", r)
+		}
+		sb.WriteString(fmt.Sprintf("=== Round %d: %s ===\n\n", r, name))
+
+		keys := make([]string, 0, len(models))
+		for k := range models {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+
+		for _, k := range keys {
+			sb.WriteString("--- " + k + " ---\n")
+			sb.WriteString(models[k])
+			sb.WriteString("\n\n")
+		}
+	}
+
+	if result.Verdict != "" {
+		sb.WriteString("=== VERDICT ===\n\n")
+		sb.WriteString(result.Verdict)
+		sb.WriteString("\n")
+	}
+
+	return sb.String()
 }

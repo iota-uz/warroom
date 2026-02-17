@@ -27,10 +27,28 @@ type ActivityEntry struct {
 	HasPreview bool   // true when Excerpt contains streaming preview content
 }
 
+// safeActivityFeedView returns a robust feed view and falls back to direct render
+// if the viewport is not ready or panics.
+func (m Model) safeActivityFeedView(maxW int) (out string) {
+	defer func() {
+		if recover() != nil {
+			out = m.renderFeedContent(maxW)
+		}
+	}()
+	out = m.ActivityFeed.View()
+	if strings.TrimSpace(out) == "" {
+		out = m.renderFeedContent(maxW)
+	}
+	return out
+}
+
 // View renders the TUI.
 func (m Model) View() string {
 	if m.Width == 0 || m.Height == 0 {
 		return m.renderMinimalView()
+	}
+	if m.OperatorInputActive {
+		return m.renderOperatorInputView()
 	}
 
 	phase := m.phase()
@@ -39,7 +57,7 @@ func (m Model) View() string {
 		return m.renderInputView()
 	case debate.PhaseError:
 		return m.renderErrorView()
-	case debate.PhaseDiscovery, debate.PhaseAskUser:
+	case debate.PhaseAskUser:
 		return m.renderDiscoveryView()
 	default:
 		return m.renderDashboardView()
@@ -77,7 +95,11 @@ func renderBanner(width int) string {
 // renderModelLineup renders the model names in their colors.
 func (m Model) renderModelLineup(width int) string {
 	narrow := width < 80
-	order := m.agents().SpeakingOrderForRound(0)
+	agents := m.agents()
+	if agents == nil {
+		return sectionLabelStyle.Render("MODELS") + "\n" + dimStyle.Render(" (unavailable)")
+	}
+	order := agents.SpeakingOrderForRound(0)
 
 	var models []string
 	for _, key := range order {
@@ -107,20 +129,70 @@ func (m Model) renderModelLineup(width int) string {
 	return b.String()
 }
 
-// renderRoundPipeline renders the round names as a pipeline.
-func (m Model) renderRoundPipeline() string {
-	agents := m.agents()
-	var names []string
-	for r := 0; r < agents.RoundCount(); r++ {
-		names = append(names, agents.RoundName(r))
+// renderSessionList renders the recent sessions section for the landing page.
+func (m Model) renderSessionList(width int) string {
+	if len(m.recentSessions) == 0 {
+		return ""
 	}
 
 	var b strings.Builder
-	b.WriteString(sectionLabelStyle.Render("ROUNDS"))
+	b.WriteString(sectionLabelStyle.Render("RECENT SESSIONS"))
 	b.WriteString("\n")
-	b.WriteString(dimStyle.Render(strings.Repeat("\u2500", 30)))
+	ruleW := 30
+	if ruleW > width-4 {
+		ruleW = width - 4
+	}
+	b.WriteString(dimStyle.Render(strings.Repeat("\u2500", ruleW)))
 	b.WriteString("\n")
-	b.WriteString(" " + dimStyle.Render(strings.Join(names, " \u203a ")))
+
+	topicMax := 50
+	if width < 80 {
+		topicMax = 30
+	}
+
+	for i, s := range m.recentSessions {
+		cursor := "  "
+		if m.sessionBrowsing && i == m.sessionCursor {
+			cursor = sessionActiveStyle.Render("> ")
+		}
+
+		topic := s.Topic
+		topicRunes := []rune(topic)
+		if len(topicRunes) > topicMax {
+			topic = string(topicRunes[:topicMax-1]) + "\u2026"
+		}
+
+		date := s.CreatedAt.Local().Format("Jan _2")
+
+		var statusBadge string
+		switch s.Status {
+		case "in_progress":
+			statusBadge = sessionStatusInProgress.Render("\u25cf running")
+		case "complete":
+			statusBadge = sessionStatusComplete.Render("\u2713 done")
+		case "error":
+			statusBadge = sessionStatusError.Render("\u2717 error")
+		default:
+			statusBadge = dimStyle.Render(s.Status)
+		}
+
+		if m.sessionBrowsing && i == m.sessionCursor {
+			b.WriteString(cursor + sessionActiveStyle.Render(topic) + "  " + dimStyle.Render(date) + "  " + statusBadge)
+		} else {
+			b.WriteString(cursor + topic + "  " + dimStyle.Render(date) + "  " + statusBadge)
+		}
+
+		// Action hint on selected row
+		if m.sessionBrowsing && i == m.sessionCursor {
+			hint := "Reuse topic"
+			if s.Status == "in_progress" {
+				hint = "Resume"
+			}
+			b.WriteString("  " + dimStyle.Render("["+hint+"]"))
+		}
+		b.WriteString("\n")
+	}
+
 	return b.String()
 }
 
@@ -148,11 +220,6 @@ func (m Model) renderInputView() string {
 		if m.Preset != nil {
 			content.WriteString(m.renderModelLineup(m.Width))
 			content.WriteString("\n\n")
-
-			if m.Width >= 80 {
-				content.WriteString(m.renderRoundPipeline())
-				content.WriteString("\n\n")
-			}
 		}
 
 		content.WriteString("\n")
@@ -163,9 +230,37 @@ func (m Model) renderInputView() string {
 			content.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("\u203a ") + m.TopicInput.View())
 		}
 		content.WriteString("\n\n")
-		content.WriteString(dimStyle.Render("Press Enter to start \u00b7 q or ctrl+c to quit"))
+
+		helpParts := []string{"Enter: start", "q/ctrl+c: quit"}
+		if len(m.recentSessions) > 0 {
+			helpParts = append(helpParts, "Tab: recent sessions")
+		}
+		content.WriteString(dimStyle.Render(strings.Join(helpParts, " \u00b7 ")))
+
+		if sessionList := m.renderSessionList(m.Width); sessionList != "" {
+			content.WriteString("\n\n")
+			content.WriteString(sessionList)
+		}
 	}
 
+	content.WriteString("\n")
+	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
+}
+
+// renderOperatorInputView renders a centered composer for operator-injected messages.
+func (m Model) renderOperatorInputView() string {
+	var content strings.Builder
+	content.WriteString(renderBanner(m.Width))
+	content.WriteString("\n\n")
+	content.WriteString(sectionLabelStyle.Render("OPERATOR MESSAGE"))
+	content.WriteString("\n")
+	content.WriteString(dimStyle.Render("Inject guidance, constraints, or corrections into the room transcript."))
+	content.WriteString("\n\n")
+	if m.OperatorInput != nil {
+		content.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render("\u203a ") + m.OperatorInput.View())
+	}
+	content.WriteString("\n\n")
+	content.WriteString(dimStyle.Render("Enter: send message · Esc: cancel"))
 	content.WriteString("\n")
 	return lipgloss.Place(m.Width, m.Height, lipgloss.Center, lipgloss.Center, content.String())
 }
@@ -196,20 +291,10 @@ func (m Model) renderDiscoveryView() string {
 
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
-	roundName := ""
-	if state.DiscoveryTurns > 0 && state.MaxDiscoveryTurns > 0 {
-		roundName = fmt.Sprintf("Discovery — Turn %d/%d", state.DiscoveryTurns, state.MaxDiscoveryTurns)
-	} else if phase == debate.PhaseDiscovery || phase == debate.PhaseAskUser {
-		roundName = "Discovery"
-	}
-	header := renderHeader(-1, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
+	header := renderHeader(-1, "ASK USER", totalCost, elapsed, ps.TotalW, m.CheapMode)
 
 	if phase == debate.PhaseAskUser && m.AskUser != nil {
-		turnInfo := ""
-		if state.MaxDiscoveryTurns > 0 {
-			turnInfo = fmt.Sprintf(" — turn %d/%d", state.DiscoveryTurns+1, state.MaxDiscoveryTurns)
-		}
-		statusText := fmt.Sprintf("Answering Opus's questions%s", turnInfo)
+		statusText := "Answering operator question"
 
 		if ps.BodyH < 15 {
 			askView := m.AskUser.View()
@@ -258,11 +343,11 @@ func (m Model) renderDiscoveryView() string {
 	if showStats {
 		discFeedW := ps.TotalW - statsWidth - 3
 		statsContent := m.renderStatsContent(statsWidth)
-		feedCol := renderColumn("DISCOVERY", m.ActivityFeed.View(), discFeedW, ps.BodyH)
+		feedCol := renderColumn("DISCOVERY", m.safeActivityFeedView(discFeedW), discFeedW, ps.BodyH)
 		statsCol := renderColumn("STATS", statsContent, statsWidth, ps.BodyH)
 		body = joinColumns([][]string{feedCol, statsCol}, ps.BodyH)
 	} else {
-		feedCol := renderColumn("DISCOVERY", m.ActivityFeed.View(), ps.TotalW, ps.BodyH)
+		feedCol := renderColumn("DISCOVERY", m.safeActivityFeedView(ps.TotalW), ps.TotalW, ps.BodyH)
 		body = strings.Join(feedCol, "\n")
 	}
 
@@ -274,17 +359,19 @@ func (m Model) renderDiscoveryView() string {
 func (m Model) renderDashboardView() string {
 	ps := computeLayout(m.Width, m.Height)
 	state := m.state()
-	agents := m.agents()
 
-	roundName := ""
-	if agents != nil && state.CurrentRound >= 0 && state.CurrentRound < agents.RoundCount() {
-		roundName = agents.RoundName(state.CurrentRound)
+	roundName := "CHAT ROOM"
+	if state.Phase == debate.PhaseVoting {
+		roundName = "VOTING"
+	}
+	if state.CurrentSpeaker != "" {
+		roundName += " — " + state.CurrentSpeaker
 	}
 	elapsed := m.elapsed()
 	totalCost := m.totalCost()
-	header := renderHeader(state.CurrentRound, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
+	header := renderHeader(-1, roundName, totalCost, elapsed, ps.TotalW, m.CheapMode)
 
-	feedCol := renderColumn("ACTIVITY", m.ActivityFeed.View(), ps.FeedW, ps.BodyH)
+	feedCol := renderColumn("ACTIVITY", m.safeActivityFeedView(ps.FeedW), ps.FeedW, ps.BodyH)
 
 	var body string
 	if ps.ShowRoster && ps.ShowStats {
@@ -314,6 +401,9 @@ func (m Model) renderDashboardView() string {
 func (m Model) renderRosterContent(maxW int) string {
 	var b strings.Builder
 	agents := m.agents()
+	if agents == nil {
+		return dimStyle.Render(" Model roster unavailable")
+	}
 	state := m.state()
 	order := agents.SpeakingOrderForRound(0)
 
@@ -335,7 +425,7 @@ func (m Model) renderRosterContent(maxW int) string {
 
 		b.WriteString(fmt.Sprintf(" %s %s", indicator, nameStyle.Render(key)))
 		if m.CheapMode {
-			if cl := config.CheapDisplayLabels[key]; cl != "" {
+			if cl := config.CheapLabelForKey(key); cl != "" {
 				b.WriteString(" " + dimStyle.Render("("+cl+")"))
 			}
 		}
@@ -363,7 +453,6 @@ func (m Model) renderFeedContent(maxW int) string {
 	}
 
 	state := m.state()
-	agents := m.agents()
 	var b strings.Builder
 	currentRound := -2
 
@@ -384,12 +473,7 @@ func (m Model) renderFeedContent(maxW int) string {
 			}
 			currentRound = entry.Round
 
-			var headerText string
-			if entry.Round < 0 {
-				headerText = " DISCOVERY"
-			} else {
-				headerText = fmt.Sprintf(" R%d %s", entry.Round, entry.RoundName)
-			}
+			headerText := fmt.Sprintf(" TURN %d", entry.Round+1)
 			b.WriteString(roundHeaderStyle.Render(headerText))
 			b.WriteString("\n")
 			ruleW := maxW / 3
@@ -402,7 +486,7 @@ func (m Model) renderFeedContent(maxW int) string {
 		nameStyle := lipgloss.NewStyle().Foreground(modelColor(entry.ModelKey))
 		name := nameStyle.Render(entry.ModelKey)
 		if m.CheapMode {
-			if cl := config.CheapDisplayLabels[entry.ModelKey]; cl != "" {
+			if cl := config.CheapLabelForKey(entry.ModelKey); cl != "" {
 				name += " " + dimStyle.Render("("+cl+")")
 			}
 		}
@@ -416,27 +500,32 @@ func (m Model) renderFeedContent(maxW int) string {
 		case "done":
 			charCount := dimStyle.Render(fmt.Sprintf("%s ch", formatNumber(entry.CharCount)))
 			b.WriteString(fmt.Sprintf("  %s%s: %s\n", name, codePart, charCount))
-			if entry.Excerpt != "" {
+			full := m.agentTurnContent(entry.Round, entry.ModelKey)
+			if strings.TrimSpace(full) == "" {
+				full = entry.Excerpt
+			}
+			if strings.TrimSpace(full) != "" {
 				excW := maxW - 6
 				if excW < 10 {
 					excW = 10
 				}
-				for _, excLine := range strings.Split(entry.Excerpt, "\n") {
-					if len(excLine) > excW {
-						excLine = excLine[:excW-3] + "..."
+				for _, para := range strings.Split(full, "\n") {
+					wrapped := wordWrap(strings.TrimSpace(para), excW)
+					for _, wl := range wrapped {
+						if strings.TrimSpace(wl) == "" {
+							b.WriteString("\n")
+							continue
+						}
+						b.WriteString("    " + excerptStyle.Render(wl) + "\n")
 					}
-					b.WriteString("    " + excerptStyle.Render(excLine) + "\n")
 				}
 			}
 		case "calling":
 			frame := spinnerFrames[m.SpinnerFrame%len(spinnerFrames)]
 			spinner := lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(frame)
 			pos := ""
-			if entry.Round >= 0 && agents != nil {
-				order := agents.SpeakingOrderForRound(state.CurrentRound)
-				pos = fmt.Sprintf("(%d/%d)", state.CurrentModelIx+1, len(order))
-			} else if state.MaxDiscoveryTurns > 0 {
-				pos = fmt.Sprintf("(turn %d/%d)", state.DiscoveryTurns+1, state.MaxDiscoveryTurns)
+			if state.CurrentSpeaker != "" {
+				pos = fmt.Sprintf("(%s)", state.CurrentSpeaker)
 			}
 			elapsed := ""
 			if !m.ModelCallStart.IsZero() && m.Env != nil && m.Env.Clock != nil {
@@ -495,7 +584,6 @@ func (m Model) renderLogLines(maxW int) string {
 func (m Model) renderStatsContent(maxW int) string {
 	var b strings.Builder
 	state := m.state()
-	agents := m.agents()
 
 	promptTok := 0
 	completionTok := 0
@@ -514,21 +602,17 @@ func (m Model) renderStatsContent(maxW int) string {
 	b.WriteString(dimStyle.Render(" Total: ") + costStyle.Render(fmt.Sprintf("$%.4f", totalCost)) + "\n")
 	b.WriteString("\n")
 
-	b.WriteString(panelTitleStyle.Render("Rounds") + "\n")
-	if agents != nil {
-		phase := m.phase()
-		for r := 0; r < agents.RoundCount(); r++ {
-			indicator := roundStatusIndicator(r, state.CurrentRound, phase)
-			label := fmt.Sprintf(" %s %d %s", indicator, r, agents.RoundName(r))
-
-			if r == state.CurrentRound && (phase == debate.PhaseRound || phase == debate.PhaseRoundSummary || phase == debate.PhaseRoundAutoMod) {
-				b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(colorAccent)).Render(label) + "\n")
-			} else if r < state.CurrentRound {
-				b.WriteString(successStyle.Render(label) + "\n")
-			} else {
-				b.WriteString(dimStyle.Render(label) + "\n")
-			}
-		}
+	b.WriteString(panelTitleStyle.Render("Room") + "\n")
+	b.WriteString(dimStyle.Render(" Turn: ") + fmt.Sprintf("%d\n", state.CurrentTurn+1))
+	if state.CurrentSpeaker != "" {
+		b.WriteString(dimStyle.Render(" Speaker: ") + state.CurrentSpeaker + "\n")
+	}
+	b.WriteString(dimStyle.Render(" Vote intents: ") + fmt.Sprintf("%d/6\n", len(state.VoteIntents)))
+	if state.VotingStarted {
+		b.WriteString(successStyle.Render(" Voting: started") + "\n")
+	}
+	if state.FinalOutcome != "" {
+		b.WriteString(successStyle.Render(" Outcome: "+state.FinalOutcome) + "\n")
 	}
 
 	return b.String()
@@ -538,29 +622,25 @@ func (m Model) renderStatsContent(maxW int) string {
 func (m Model) modelStatus(key string) string {
 	phase := m.phase()
 	state := m.state()
-	agents := m.agents()
 	if phase == debate.PhaseComplete {
 		return "done"
 	}
-	if phase != debate.PhaseRound && phase != debate.PhaseRoundSummary && phase != debate.PhaseRoundAutoMod {
+	if phase != debate.PhaseChatRoom && phase != debate.PhaseAskUser && phase != debate.PhaseVoting {
 		return "waiting"
 	}
-
-	if agents != nil {
-		order := agents.SpeakingOrderForRound(state.CurrentRound)
-		for i, k := range order {
-			if k == key {
-				if i < state.CurrentModelIx {
-					return "done"
-				}
-				if i == state.CurrentModelIx && phase == debate.PhaseRound {
-					return "calling"
-				}
-				return "waiting"
-			}
+	for i := len(state.Activities) - 1; i >= 0; i-- {
+		a := state.Activities[i]
+		if a.ModelKey != key || a.IsSystem {
+			continue
+		}
+		if a.Status == "calling" {
+			return "calling"
+		}
+		if a.Status == "done" {
+			return "done"
 		}
 	}
-	return "skip"
+	return "waiting"
 }
 
 // modelCost returns the accumulated cost for a single model.
@@ -592,6 +672,21 @@ func formatCallElapsed(d time.Duration) string {
 		return fmt.Sprintf("%ds", s)
 	}
 	return fmt.Sprintf("%dm%02ds", s/60, s%60)
+}
+
+// agentTurnContent returns the latest full agent message for a turn/actor from transcript.
+func (m Model) agentTurnContent(turn int, actor string) string {
+	state := m.state()
+	for i := len(state.Transcript) - 1; i >= 0; i-- {
+		ev := state.Transcript[i]
+		if ev.Turn != turn || ev.Role != debate.TranscriptRoleAgent {
+			continue
+		}
+		if ev.Actor == actor {
+			return ev.Content
+		}
+	}
+	return ""
 }
 
 // truncatePreview returns the last portion of streaming content, limited to ~200 runes.

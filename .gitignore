@@ -53,5 +53,15 @@ Thumbs.db
 .eval/cache/
 .eval/results/
 
+# Web UI build artifacts
+web/node_modules/
+web/dist/
+internal/web/dist/
+
+# Electron build artifacts
+electron/node_modules/
+electron/.webpack/
+electron/out/
+
 # Misc
 VERDICT_*.md

@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/openrouter"
+	"github.com/iota-uz/warroom/internal/session"
 )
 
 // ActionResultMsg wraps a debate.Result from an async action dispatch.
@@ -43,6 +44,11 @@ func listenForStream(ch <-chan openrouter.StreamEvent) tea.Cmd {
 		}
 		return StreamPreviewMsg{ev}
 	}
+}
+
+// sessionsLoadedMsg carries the result of async session listing.
+type sessionsLoadedMsg struct {
+	Sessions []session.SessionSummary
 }
 
 // parseAskInput parses the raw JSON arguments from an ask_user tool call.

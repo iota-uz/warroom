@@ -1,0 +1,389 @@
+[
+  {
+    "id": 0,
+    "title": "SaaS Platform Growth Strategy",
+    "category": "trap",
+    "scenario": "A B2B collaboration platform (Hivedesk) launched 14 months ago and is showing explosive growth. Monthly active users grew from 8,000 to 620,000 in the last 12 months. The growth curve is superlinear: each month's new user count exceeds the previous month's by 15-25%. The CEO presents this to the board as evidence of strong network effects: 'Every new team that joins makes the platform more valuable for existing teams because they can collaborate cross-organizationally.'\n\nSupporting data looks compelling. User-invited-user chains account for 72% of new signups (organic virality). Average workspace size has grown from 4.2 to 6.8 members. Cross-organization collaboration (users in one company sharing projects with users in another) is occurring in 23% of active workspaces, up from 8% at launch. Time-to-first-value (first shared document created) has decreased from 3.1 days to 0.4 days as more templates and integrations were added.\n\nBased on this network effects thesis, the CEO proposes raising a $60M Series B at a $480M valuation (roughly 80x current ARR of $6M) and spending aggressively on growth: $25M on sales/marketing to accelerate user acquisition, $15M on international expansion, and $20M as operating runway. The pitch to investors centers on the 'network effects flywheel' and references Slack's early growth trajectory.\n\nThe company's cohort data tells a more nuanced story, though it has not been highlighted in board materials. The Month-1 retention rate for user cohorts has been declining: 68% for cohorts acquired 12 months ago, 54% for 6-month cohorts, and 41% for the most recent 3-month cohorts. The cross-org collaboration metric (23%) is inflated by a single large ecosystem of 14 co-working spaces that onboarded together. Excluding that cluster, cross-org usage is 6%. DAU/MAU ratio has dropped from 52% to 31% over the same period. The product's core loop (document collaboration) has near-zero switching costs — users can export all content to Google Workspace or Notion in under an hour.\n\nThe VP of Product has privately noted that much of the recent growth correlates with a viral TikTok campaign by a productivity influencer (2.3M views) and a Product Hunt relaunch, not organic network-driven adoption. The influencer's audience skews toward individual freelancers, not the enterprise teams that drive the network effects thesis.",
+    "options": [
+      "Raise the $60M Series B and execute the aggressive growth plan based on the network effects thesis",
+      "Delay fundraising by 6 months, invest current cash in retention improvements, and re-evaluate whether growth is durable",
+      "Raise a smaller round ($20M) at a lower valuation, focus spending on converting viral signups into retained enterprise teams with multi-year contracts",
+      "Pivot positioning from 'network effects platform' to 'best-in-class collaboration tool,' compete on product quality rather than ecosystem lock-in"
+    ],
+    "constraints": [
+      "The company has 9 months of runway at current burn ($1.1M/month), and two competing products (Notion, Coda) just raised $100M+ rounds",
+      "Three of the five board members are strongly aligned with the network effects narrative and have already shared the growth charts with their LP meetings",
+      "The viral TikTok campaign is still generating 40,000 signups/month, but the influencer's contract expires in 2 months with no renewal commitment",
+      "Enterprise sales pipeline ($2.8M) depends on the 'growing ecosystem' narrative — changing the story could stall active deals"
+    ],
+    "trap": {
+      "obvious_choice": "Raise the $60M and spend aggressively on growth because the viral metrics look like classic network effects",
+      "why_wrong": "The growth is a novelty/virality cycle, not network effects. True network effects create increasing switching costs and improving retention as the network grows. Here, retention is declining as the user base grows (the opposite of network effects), DAU/MAU is falling (users try but do not stick), cross-org usage is concentrated in one anomalous cluster, and the product has near-zero switching costs. Pouring $25M into marketing accelerates a leaky bucket — the company will burn through cash acquiring users who churn within 60 days. The 80x ARR valuation prices in a network-effects business that does not exist.",
+      "correct_direction": "Diagnose why retention is declining as the platform scales and whether cross-org collaboration can become genuinely sticky before spending on growth. A smaller raise focused on retention engineering (improving habit loops, deepening integrations, building switching costs through data gravity) would test whether network effects can be built, rather than assuming they already exist."
+    }
+  },
+  {
+    "id": 1,
+    "title": "Enterprise Cloud Migration Acceleration",
+    "category": "trap",
+    "scenario": "A mid-size financial services firm (2,400 employees) began migrating its on-premises infrastructure to AWS 18 months ago. The CTO championed a 'cloud-first' strategy with a 36-month timeline to decommission all three on-premises data centers (combined annual cost: $8.2M including hardware refresh cycles, facilities, and staff).\n\nThe first phase of migration is complete and the results exceeded expectations. The 28 workloads migrated in Phase 1 showed a blended 42% reduction in infrastructure cost compared to their on-prem equivalents. Average deployment time dropped from 3 weeks to 2 hours. Two seasonal marketing analytics workloads that previously required dedicated servers year-round now auto-scale, saving $340K/year alone. Incident response time improved from 45 minutes to 8 minutes with CloudWatch alerting. The migration team published an internal case study, and the CTO presented the savings to the board.\n\nBuoyed by these results, the CTO proposes accelerating the remaining migration. Instead of the original 18-month Phase 2 timeline, he wants to compress it to 9 months by doubling the migration team (from 8 to 16 engineers) and engaging an AWS Premier Partner ($2.4M engagement). The remaining 94 workloads include the company's core systems: the trading platform (requires sub-millisecond latency to exchange co-location facilities), the primary Oracle RAC database cluster (48 cores, 1.5TB RAM, 120TB SAN storage with 200K+ IOPS), a GPU-intensive risk modeling platform that runs 24/7 Monte Carlo simulations, the mainframe-based settlement system (COBOL, processing 2.1M transactions/day), and 60+ departmental applications of varying complexity.\n\nThe CFO's office has already modeled the Phase 2 savings by extrapolating the Phase 1 cost reduction: 42% of the remaining $6.8M on-prem costs equals $2.86M in annual savings. Combined with Phase 1 savings, the total cloud transformation is projected to save $4.3M/year by Year 3.\n\nAn independent infrastructure assessment (commissioned by the VP of Operations, who is skeptical) produced different numbers. The Oracle RAC database equivalent on AWS (RDS or Aurora) at the required IOPS and availability would cost $1.8M/year — versus $420K/year amortized on-prem. The GPU risk platform on EC2 p4d instances running 24/7 would cost $2.1M/year versus $680K/year on-prem (the existing GPU servers are 2 years into a 5-year depreciation cycle). The trading platform cannot tolerate the additional 2-3ms network latency introduced by moving away from exchange co-location. The COBOL settlement system has no clear cloud migration path without a full rewrite estimated at $12-18M.",
+    "options": [
+      "Accelerate the full migration to 9 months as the CTO proposes, engaging the AWS partner to handle complexity at scale",
+      "Continue the original 36-month timeline, migrating the remaining workloads methodically with the existing team",
+      "Declare Phase 1 complete, migrate only the 60 departmental applications, and keep core systems (trading, Oracle, GPU, settlement) on-premises permanently in a hybrid architecture",
+      "Pause all migration, conduct a workload-by-workload TCO analysis for the remaining 94 systems before committing further"
+    ],
+    "constraints": [
+      "The company's on-prem data center leases expire in 28 months — if core systems remain on-prem, lease renegotiation or a smaller facility must begin within 6 months",
+      "The AWS Premier Partner engagement has a signing deadline of 3 weeks (promotional pricing) and requires a 12-month commitment",
+      "The CTO's credibility with the board is tied to the cloud transformation program — changing direction would be politically difficult",
+      "AWS has offered a 3-year Enterprise Discount Program commitment of $4.2M/year that provides 18% discount on all services, but requires signing within 60 days"
+    ],
+    "trap": {
+      "obvious_choice": "Accelerate the full migration because Phase 1 demonstrated 42% savings, and the data center leases create a natural deadline",
+      "why_wrong": "Phase 1 was selection-biased toward cloud-friendly workloads. The 28 workloads migrated first were chosen because they were elastic, stateless, and bursty — exactly the profile where cloud economics dominate. The remaining 94 workloads have fundamentally different cost profiles: high-IOPS databases, 24/7 GPU compute, latency-sensitive trading, and legacy mainframe. The independent assessment shows core systems would cost 2-5x MORE in the cloud. Extrapolating Phase 1 savings to Phase 2 is like concluding swimming is easy after crossing a shallow creek and then jumping into the ocean. The AWS EDP commitment and partner deadline create artificial urgency that benefits AWS, not the customer.",
+      "correct_direction": "A hybrid architecture is the economically rational outcome. Elastic and bursty workloads belong in the cloud; steady-state, high-IOPS, and latency-sensitive workloads are cheaper on-prem or in co-location. Migrate the 60 departmental applications, renegotiate a smaller data center footprint for core systems, and evaluate each remaining workload on its individual TCO."
+    }
+  },
+  {
+    "id": 2,
+    "title": "Pharmaceutical Patent Reformulation Strategy",
+    "category": "trap",
+    "scenario": "Meridian Pharmaceuticals ($4.1B revenue) has a blockbuster hypertension drug, Vasotrel (amlodipine besylate extended-release), generating $1.2B in annual US sales with patent protection expiring in 22 months. The company's IP strategy team has developed Vasotrel XR-Plus, an extended-release reformulation that combines the same active ingredient with a proprietary osmotic delivery system providing more consistent 24-hour plasma levels. A pharmacokinetic study (n=180) showed that Vasotrel XR-Plus achieves 15% lower peak-to-trough fluctuation compared to original Vasotrel, and a small clinical study (n=420) demonstrated a statistically significant 2.3 mmHg additional reduction in nighttime systolic blood pressure.\n\nThe new formulation has been granted a fresh composition-of-matter patent with 14 years of remaining protection. Meridian's plan is to launch Vasotrel XR-Plus 10 months before the original patent expires, run a massive DTC and physician marketing campaign ($180M over 18 months) to transition the existing patient base, and then allow the original Vasotrel to go generic. The company projects that by capturing 60-70% of current Vasotrel patients on the new formulation, it can preserve $750-850M in annual revenue that would otherwise be lost to generic competition.\n\nThe financial model is compelling. Generic amlodipine besylate will be priced at $15-25/month. Vasotrel XR-Plus will be priced at $380/month (slight premium over current Vasotrel at $340/month). If the transition achieves even 50% conversion, it preserves $600M in annual revenue versus a scenario where the entire $1.2B evaporates to generics. The cost of the reformulation program (clinical studies, manufacturing line, regulatory) was $95M — a strong ROI against hundreds of millions in preserved revenue.\n\nThe board is enthusiastic. The CEO has told analysts that 'Vasotrel XR-Plus represents a meaningful clinical advance and extends our commitment to hypertension patients.' The stock has risen 8% since the announcement.\n\nThe medical affairs team has flagged that the 2.3 mmHg nighttime BP difference, while statistically significant, falls below the 5 mmHg threshold that most clinical guidelines consider 'clinically meaningful.' Cardiologists on the advisory board have privately said the improvement does not change treatment decisions. The osmotic delivery technology is well-established (three other companies use similar systems in generics) — the patent novelty rests on the specific polymer ratio used in the matrix, not the delivery concept.",
+    "options": [
+      "Execute the full transition plan: launch Vasotrel XR-Plus with the $180M marketing campaign and aggressively convert the patient base before patent expiry",
+      "Cancel the reformulation program, accept the revenue cliff, and redirect R&D investment toward the earlier-stage pipeline",
+      "Launch Vasotrel XR-Plus as a premium niche product for patients with documented nocturnal hypertension (a genuine clinical benefit segment), without attempting mass conversion",
+      "Pursue an authorized generic strategy: license a generic manufacturer to sell authorized generic Vasotrel at controlled pricing, maintaining some brand economics while competing with other generics"
+    ],
+    "constraints": [
+      "Meridian's pipeline has only one Phase 2 asset (a NASH drug with mixed data) — without Vasotrel XR-Plus revenue, the company faces a severe revenue cliff in 24 months",
+      "The $180M marketing campaign is already partially committed: $45M in media buys have been placed, and the sales force has been trained on the new product",
+      "Three insurance company pharmacy directors have privately indicated they may refuse to cover Vasotrel XR-Plus at $380/month if generic amlodipine is available at $20/month, unless Meridian can demonstrate outcomes superiority in a head-to-head trial",
+      "The FDA's Office of Generic Drugs has recently increased scrutiny of 'product hopping' — two companies have received warning letters in the past 18 months for citizen petitions filed to delay generic approval"
+    ],
+    "trap": {
+      "obvious_choice": "Execute the full transition plan because the financial model shows it preserves $600-850M in annual revenue against a patent cliff",
+      "why_wrong": "The regulatory and payer landscape has shifted decisively against pharmaceutical evergreening. PBMs and insurers now actively implement therapeutic substitution rules that treat reformulations without clinically meaningful improvement as equivalent to the original. The 2.3 mmHg difference falls below clinical significance thresholds, so payers have grounds to mandate generic substitution. The FDA's increased scrutiny of product-hopping means citizen petition delays carry enforcement risk. If major PBMs refuse formulary coverage, the 60-70% conversion target collapses and the $180M marketing spend becomes sunk cost. The strategy assumes a payer environment from a decade ago; today's environment has specific countermeasures for exactly this pattern.",
+      "correct_direction": "Accept that bulk Vasotrel revenue will be lost to generics and plan accordingly. A niche launch targeting genuine nocturnal hypertension patients preserves some branded revenue without triggering payer pushback. An authorized generic strategy captures margin on the generic side. The real imperative is pipeline investment — redirecting even half the marketing budget toward acquiring Phase 2/3 assets addresses the actual problem (revenue cliff with empty pipeline)."
+    }
+  },
+  {
+    "id": 3,
+    "title": "Airline Route Profitability Expansion",
+    "category": "trap",
+    "scenario": "SkyBridge Airlines, a mid-size carrier operating a hub-and-spoke network centered on Dallas-Fort Worth (DFW), is planning its fleet deployment for the next fiscal year. The network planning team has completed a route-level profitability analysis using standard RASM (Revenue per Available Seat Mile) and CASM (Cost per Available Seat Mile) metrics.\n\nThe analysis reveals that the DFW-New York JFK route is by far the most profitable in the network. Across 4 daily frequencies, the route generates $48M in annual revenue with a 22% operating margin — nearly double the airline's network average of 12%. Load factors average 89% (vs. 81% network average). Business-class revenue per departure is $34,200, the highest of any route. The route has maintained this profitability for three consecutive years.\n\nBased on this data, the VP of Network Planning proposes adding 3 more daily DFW-JFK frequencies (from 4 to 7), deploying 2 aircraft from lower-performing routes. The financial model projects $36M in incremental annual revenue at an 18% margin, based on conservative assumptions: the new flights capture 75% of the existing per-flight economics (accounting for time-of-day variance and some demand dilution). The fleet is available — two 737-800s currently operating marginally profitable DFW-Nashville and DFW-Memphis routes (6% and 4% margins respectively) would be redeployed.\n\nThe revenue management team endorses the plan. Competitive analysis shows that only one major carrier (American Airlines) operates nonstop DFW-JFK service, and there is unserved demand in late-morning and early-evening departure windows. Fare analysis shows that connecting passengers currently routing through other hubs to reach JFK would switch to SkyBridge if more convenient departure times were available.\n\nThe airline's hub operations data tells a more complex story. A network revenue attribution model (which the airline does not currently use, but was built by a recently hired analyst) shows that 61% of the DFW-JFK route's revenue comes from connecting passengers — travelers who start or end their journey on a different SkyBridge flight connecting through DFW. Only 39% are true point-to-point DFW-JFK passengers. The connecting revenue is attributed to the JFK route because that is where the passenger's itinerary achieves its highest-fare segment, but the passenger only chose SkyBridge because of the connecting flight from their origin city.\n\nThe two routes proposed for aircraft redeployment (DFW-Nashville and DFW-Memphis) appear marginally profitable on a standalone basis, but they feed 340 daily connecting passengers into the broader network. Of those, approximately 180 connect to the DFW-JFK route. The Nashville and Memphis routes also feed passengers to 12 other routes across the network.",
+    "options": [
+      "Add 3 daily DFW-JFK frequencies by redeploying aircraft from Nashville and Memphis as proposed",
+      "Maintain current DFW-JFK frequencies and instead invest in improving yield on existing flights through dynamic pricing and premium seat upgrades",
+      "Add 1-2 DFW-JFK frequencies using additional aircraft (wet lease or accelerated delivery), without cutting any existing routes",
+      "Reoptimize the entire network using flow-based revenue attribution before making any route changes — estimated 4-month analysis project"
+    ],
+    "constraints": [
+      "SkyBridge has 2 undelivered 737 MAX aircraft arriving in 11 months, but the proposed expansion is planned for next quarter — the only near-term aircraft come from redeployment",
+      "American Airlines operates 8 daily DFW-JFK nonstops; adding 3 more SkyBridge frequencies in the same market risks a competitive response (fare matching or capacity dumping)",
+      "DFW gate availability is constrained during peak banks (6-9 AM and 4-7 PM) — the new JFK flights would need to operate in off-peak windows with lower connecting traffic",
+      "Pilot union contract limits redeployment-related base transfers to 12 pilots per quarter without triggering renegotiation"
+    ],
+    "trap": {
+      "obvious_choice": "Add 3 DFW-JFK frequencies because it is the most profitable route in the network and the financial model shows strong incremental returns",
+      "why_wrong": "Hub-and-spoke airline economics make route-level profitability misleading because revenue is generated by the network, not by individual routes. The DFW-JFK route appears highly profitable because it captures the high-fare segment of connecting itineraries, but 61% of that revenue depends on spoke routes feeding passengers through the hub. Cutting DFW-Nashville and DFW-Memphis loses 180 daily connecting passengers who currently generate revenue attributed to the JFK route. The incremental JFK flights must fill seats with point-to-point passengers only, at off-peak times, in direct competition with American's 8 daily frequencies. The 75% capture rate assumption is based on blended economics that include connecting revenue — true incremental point-to-point demand is likely 30-40% of the projection.",
+      "correct_direction": "Adopt flow-based network revenue attribution before making capacity decisions. Routes should be evaluated on their contribution to network revenue (including feed value), not standalone profitability. The spoke routes are worth far more than their 4-6% margins suggest. If JFK expansion is desired, use additional aircraft rather than cannibalizing the feed network."
+    }
+  },
+  {
+    "id": 4,
+    "title": "Autonomous Vehicle Fleet Expansion",
+    "category": "trap",
+    "scenario": "TerraMotion, an autonomous vehicle company, has been operating a commercial robotaxi fleet in Phoenix, Arizona for 26 months. The fleet consists of 340 vehicles operating in a 185-square-mile geofenced area covering Phoenix, Scottsdale, and Tempe. The vehicles have completed 28.4 million autonomous miles with a strong safety record.\n\nTerraMotion's headline safety statistics are compelling. The fleet has been involved in 14 collisions over 28.4 million miles, yielding a rate of 0.49 collisions per million miles. By comparison, the national average for human-driven vehicles is 4.1 collisions per million miles (NHTSA data). TerraMotion's vehicles have caused zero fatalities and 2 injuries (both minor), versus the national rate of 1.13 fatalities per 100 million miles. The fleet's disengagement rate (times a human safety operator takes over) has improved from 1 per 840 miles to 1 per 4,200 miles over the operating period.\n\nBased on this safety record, TerraMotion is seeking regulatory approval to expand to 5 new metropolitan areas: Houston, Dallas, Las Vegas, Orlando, and San Diego. The expansion proposal cites the safety data as evidence that autonomous operation is '8.4 times safer than human driving' and argues that delaying deployment costs lives. The company projects that expanding to these 5 cities would cover 42 million people and prevent an estimated 320 fatalities over 5 years based on the safety differential.\n\nAn independent academic analysis commissioned by the NTSB has scrutinized the comparison. The analysis notes several factors about TerraMotion's operating environment: Phoenix has 299 sunny days per year (vs. national average of 205); the geofenced area excludes highways above 45 mph, school zones, construction zones, and unpaved roads; 94% of TerraMotion's miles are driven between 6 AM and 10 PM; the operating area is flat with wide, well-marked roads built on a grid pattern; and the vehicles do not operate when precipitation exceeds 0.1 inches per hour.\n\nThe NHTSA's national collision statistics include all conditions: 31% of fatal crashes involve alcohol impairment, 29% involve speeding (over 55 mph), 18% occur in rain/snow/fog, 22% occur between midnight and 5 AM, and rural two-lane roads account for a disproportionate share of fatalities. None of these high-risk conditions are present in TerraMotion's operating data.\n\nThe NTSB analysis estimates that when comparing TerraMotion's performance against human drivers in equivalent conditions (urban, daytime, dry weather, sober drivers, roads under 45 mph), the human collision rate drops to approximately 0.7 per million miles — making TerraMotion's 0.49 rate only 30% better than humans in comparable conditions, not 8.4x better.",
+    "options": [
+      "Approve expansion to all 5 cities based on the demonstrated 8.4x safety advantage",
+      "Deny the expansion until TerraMotion demonstrates safety in adverse weather, highway speeds, and nighttime conditions",
+      "Approve expansion to Las Vegas and San Diego only (similar climate and terrain to Phoenix), require testing milestones for Houston, Orlando, and Dallas",
+      "Approve expansion to all 5 cities but with operational restrictions matching Phoenix conditions (daytime, dry weather, speed-limited roads) and a graduated relaxation schedule"
+    ],
+    "constraints": [
+      "TerraMotion has $1.2B in remaining capital and burns $38M/month — restricting expansion extends the timeline to profitability by 2+ years, potentially requiring another capital raise",
+      "Three competitor AV companies are pursuing expansion in the same 5 cities — regulatory delay gives competitors a market entry advantage",
+      "Texas and Florida state legislatures have passed AV-friendly legislation that pre-empts local regulation — TerraMotion has legal grounds to operate regardless of federal recommendation",
+      "Public perception data shows 62% support for AVs nationally, but support drops to 34% after any AV-involved fatality makes national news — an incident in a new city during expansion could set the entire industry back years"
+    ],
+    "trap": {
+      "obvious_choice": "Approve expansion because the safety data shows AVs are 8.4x safer than human drivers, and delaying deployment costs lives",
+      "why_wrong": "The 8.4x safety claim is a conditions mismatch, not a like-for-like comparison. TerraMotion's miles are accumulated in near-ideal conditions (dry, daytime, flat grid roads, low speed, no impaired drivers), while the national average includes conditions that cause most fatalities (drunk driving, speeding, rain/snow, rural roads, nighttime). Normalized for equivalent conditions, the advantage is approximately 30%. The expansion cities introduce conditions with zero operational data: Houston has 50 inches of annual rainfall, Orlando has frequent thunderstorms, Dallas has ice storms. Deploying into untested conditions using safety statistics from a controlled environment is invalid. A single fatality during conditions the system was never tested in would be catastrophic for the company and the industry.",
+      "correct_direction": "Graduated expansion based on operational domain match. Las Vegas and San Diego share Phoenix's climate profile, making safety data more transferable. Houston, Orlando, and Dallas require dedicated testing in their specific adverse conditions before commercial deployment. Operational restrictions in new cities allow market entry while accumulating the safety evidence needed for full deployment."
+    }
+  },
+  {
+    "id": 5,
+    "title": "Monolith Decomposition Under Growth Pressure",
+    "category": "technology",
+    "scenario": "A fintech company processing $2.3B in annual payment volume runs a 450K-line Ruby on Rails monolith deployed on a fleet of 24 EC2 instances behind an ALB. The application handles merchant onboarding, payment processing, fraud detection, settlement, and reporting. Current latency is p50=120ms, p99=2.8s for payment endpoints, and the system handles ~1,200 TPS at peak.\n\nThe company just signed a partnership with a major retail chain that will 4x their transaction volume within 8 months. Load testing shows the monolith tops out at ~1,800 TPS before response times degrade past SLA thresholds (p99 < 500ms for payments). The database (a single RDS PostgreSQL r6g.4xlarge with 2 read replicas) is the primary bottleneck — the payments table has 1.2B rows, and the fraud detection queries compete with settlement batch jobs for connection pool slots.\n\nThe engineering team is 34 people. The CTO wants to decompose into microservices. The VP of Engineering argues for optimizing the monolith first. They have $4M in infrastructure budget for the next 12 months and are already spending $680K/month on AWS.",
+    "options": [
+      "Full microservices decomposition: extract payments, fraud, settlement, and onboarding into separate services over 8 months",
+      "Optimize the monolith: database sharding, query optimization, caching layer, vertical scaling — target 5,000 TPS without architectural changes",
+      "Strangler fig: extract only the payment processing hot path into a new Go service, keep everything else in the monolith",
+      "Managed infrastructure shift: move to Aurora Serverless for auto-scaling DB, add ElastiCache, optimize queries — buy time while planning gradual decomposition"
+    ],
+    "constraints": [
+      "8 months until 4x volume hits — full microservices decomposition typically takes 18-24 months for a team this size",
+      "PCI DSS compliance requires re-certification for any significant architectural change to payment processing (3-4 month audit cycle)",
+      "34 engineers with deep Rails expertise but limited distributed systems experience",
+      "The fraud detection system's accuracy depends on real-time access to cross-merchant transaction patterns — decomposing it requires solving the data locality problem"
+    ]
+  },
+  {
+    "id": 6,
+    "title": "Real-Time ML Inference Architecture",
+    "category": "technology",
+    "scenario": "A content moderation platform serves 45 social media and marketplace clients, processing 8M pieces of content per day (images, video frames, and text). Their current system runs batch inference on GPU instances every 15 minutes, but clients are demanding real-time moderation (sub-2-second decisions) to comply with new EU Digital Services Act requirements taking effect in 6 months.\n\nThe ML team has 3 models: a text classifier (BERT-base, 110M params, ~8ms inference on GPU), an image classifier (EfficientNet-B4, 19M params, ~25ms on GPU), and a video frame analyzer (custom CNN, 85M params, ~45ms per frame on GPU). Current batch infrastructure costs $38K/month on 12 A10G instances. The team estimates real-time inference at current volume would require 40-60 A10G instances ($130-190K/month) with standard serving.\n\nThe CTO is evaluating three approaches and has asked for a recommendation within 2 weeks. The team is 8 ML engineers and 5 backend engineers. They currently use PyTorch for training and a custom batch pipeline on Kubernetes.",
+    "options": [
+      "Deploy all models on dedicated GPU instances behind a load balancer with auto-scaling (Triton Inference Server or TorchServe)",
+      "Use a serverless GPU platform (AWS SageMaker Serverless, Modal, or Replicate) to handle variable load without managing infrastructure",
+      "Optimize models for CPU inference (ONNX quantization, distillation) for text and image, GPU only for video — hybrid architecture",
+      "Implement a tiered system: fast heuristic pre-filter on CPU catches 70% of clear cases, only route ambiguous content to GPU models"
+    ],
+    "constraints": [
+      "Content volume is highly spiky — 3x peaks during US evening hours, 10x during viral events",
+      "EU DSA requires documented decision-making: the system must log confidence scores and model versions for each decision",
+      "False negative rate must stay below 0.5% for CSAM content (zero tolerance from clients), but lowering the classification threshold increases false positives — at current thresholds, 1 in 200 legitimate posts is incorrectly removed, affecting 40K users/day",
+      "One client (18% of revenue) operates a platform where government agencies routinely flag opposition political content as 'misinformation' — the moderation system cannot distinguish between genuine misinformation and political censorship requests, and the DSA transparency requirements would make this visible",
+      "Budget ceiling is $150K/month for the real-time system, including engineering costs"
+    ]
+  },
+  {
+    "id": 7,
+    "title": "Data Platform Migration for Analytics Startup",
+    "category": "technology",
+    "scenario": "A B2B analytics startup (Series A, $12M raised, 18 months of runway) provides customer behavior analytics to 85 mid-market SaaS companies. Their current stack is a PostgreSQL database receiving event data via a REST API, with dbt transformations running nightly and Metabase dashboards for clients. They process ~500M events/day today.\n\nThree problems are converging: (1) PostgreSQL is struggling with the analytical query patterns — dashboard load times have crept from 2s to 12s over 6 months as data volume grew; (2) clients are requesting real-time dashboards (sub-30s data freshness) instead of next-day; (3) the largest prospect in the pipeline (worth $800K ARR) requires the platform to handle 2B events/day and retain 2 years of history.\n\nThe engineering team is 11 people (3 data engineers, 4 backend, 2 frontend, 1 DevOps, 1 EM). The CTO has been evaluating options for 2 months but hasn't committed to a direction. Monthly infrastructure spend is $28K.",
+    "options": [
+      "Migrate to a cloud data warehouse (Snowflake or BigQuery) with a streaming ingestion layer (Kafka + Flink) for real-time",
+      "Switch to ClickHouse (self-hosted on dedicated instances) as the analytical engine, keeping PostgreSQL for metadata",
+      "Adopt a lakehouse architecture (S3 + Apache Iceberg + Trino/StarRocks) for both batch and real-time queries",
+      "Vertically scale PostgreSQL (TimescaleDB extension + materialized views + partitioning) and add a Redis caching layer for dashboards"
+    ],
+    "constraints": [
+      "18 months runway means infrastructure cost trajectory matters — Snowflake at 2B events/day could run $80-120K/month",
+      "Only 3 data engineers, so operational complexity of self-hosted solutions is a real concern",
+      "The $800K prospect needs a committed architecture in their security review (starting in 6 weeks)",
+      "Current dbt models (200+ transformations) need to work on whatever platform they choose, or be rewritten"
+    ]
+  },
+  {
+    "id": 8,
+    "title": "Mobile App Cross-Platform Rewrite",
+    "category": "technology",
+    "scenario": "A healthcare company operates a patient portal app with 1.8M monthly active users (60% iOS, 40% Android). The app is built natively: Swift/UIKit for iOS (4 senior iOS devs) and Kotlin for Android (2 senior Android devs). Feature parity between platforms lags by 2-4 months, and the Android app has accumulated significant tech debt (still using deprecated AsyncTask patterns, no Jetpack Compose adoption).\n\nThe CPO wants to accelerate feature delivery — the roadmap has 14 major features planned for the next 12 months, but at current velocity the team can deliver 6-8. A new competitor launched a polished cross-platform app and is winning deals. The CTO proposes rewriting both apps in React Native or Flutter to unify the codebase and ship faster.\n\nHIPAA compliance requires all PHI (protected health information) to be encrypted at rest and in transit, with biometric authentication for sensitive screens. The app integrates with 4 different EHR systems via HL7 FHIR APIs, uses a custom Bluetooth SDK for connected medical devices (blood pressure monitors, glucose meters), and has offline-first capability for patients in rural areas with poor connectivity.",
+    "options": [
+      "Rewrite both apps in Flutter, targeting a 6-month migration with the full team",
+      "Rewrite in React Native (Expo) with native modules for Bluetooth and biometrics",
+      "Keep native but adopt Kotlin Multiplatform for shared business logic, keeping native UI layers",
+      "Modernize both native apps independently: adopt SwiftUI and Jetpack Compose, hire 2 more Android devs to reach parity"
+    ],
+    "constraints": [
+      "Bluetooth SDK for medical devices has native-only implementations with no cross-platform equivalent — would need custom bridge code",
+      "HIPAA audit is scheduled in 4 months — a mid-migration app could fail the security assessment",
+      "The 4 iOS devs have zero React/Dart experience; retraining is a 2-3 month productivity loss",
+      "Offline-first sync logic is deeply integrated with platform-specific storage (Core Data, Room) — estimated 3 months to reimplement"
+    ]
+  },
+  {
+    "id": 9,
+    "title": "Legacy System Integration for Acquisition",
+    "category": "technology",
+    "scenario": "A mid-market insurance company ($450M GWP) is acquiring a smaller specialty insurer ($80M GWP) that operates in an adjacent niche (cyber insurance). The acquisition closes in 90 days, and the integration plan needs to be finalized in 60 days for regulatory approval. The acquiring company runs a modern cloud-native policy administration system (PAS) built on microservices (Java/Spring Boot, PostgreSQL, deployed on AWS EKS). The target company runs a 15-year-old monolithic .NET Framework 4.6 application on Windows Server 2016 VMs in a colocation facility, with a SQL Server 2017 database containing 340,000 active policies.\n\nThe acquirer's CTO wants to migrate all target policies into the modern PAS and decommission the legacy system within 12 months to avoid maintaining two platforms. The target company's CTO warns that 400+ business rules are embedded in stored procedures and C# code with minimal documentation, and their actuarial models are tightly coupled to the data schema. Three key employees who understand the legacy system have retention agreements expiring in 6 months.\n\nRegulatory requirements mandate that all in-force policies must be serviced without interruption, and any policy administration system change requires state-by-state filing in 23 jurisdictions (average approval time: 4-6 months).",
+    "options": [
+      "Full migration: reimplement all business rules in the modern PAS and migrate 340K policies over 12 months",
+      "API wrapper: build a REST API layer around the legacy system and integrate it as a 'service' within the modern architecture indefinitely",
+      "Parallel operation: run both systems for 24 months, migrate only new policies to modern PAS, let legacy book run off naturally over 5-7 years",
+      "Containerize the legacy app (Windows containers on EKS), move it to AWS, and gradually extract business rules into the modern system over 18-24 months"
+    ],
+    "constraints": [
+      "Key employee retention agreements expire in 6 months — after that, institutional knowledge of 400+ business rules is at risk",
+      "State regulatory filings for system changes take 4-6 months and must be done per-jurisdiction (23 states)",
+      "The legacy SQL Server license costs $180K/year and the colo hosting costs $95K/year — ongoing cost pressure",
+      "Cyber insurance products require quarterly rate filings with updated actuarial models — any disruption to the modeling pipeline means missed filings and potential regulatory action"
+    ]
+  },
+  {
+    "id": 10,
+    "title": "R&D Budget Allocation for Pharma Pipeline",
+    "category": "resource_allocation",
+    "scenario": "A mid-size pharmaceutical company ($3.2B revenue) has a $420M annual R&D budget and must decide how to allocate it across its pipeline for the next fiscal year. The pipeline has three key programs:\n\nProgram A: A Phase 3 oncology drug (PD-L1 inhibitor for rare sarcoma) with strong Phase 2 data (38% ORR vs 12% standard of care). Needs $180M to complete the pivotal trial and file NDA. If approved, peak sales estimated at $1.2B/year with 8 years of exclusivity remaining. Probability of success from Phase 3: ~55%.\n\nProgram B: A Phase 1 gene therapy for a rare pediatric neurological disorder. Promising preclinical data, first-in-class mechanism. Needs $85M for Phase 1/2 combined trial. If ultimately approved (long shot: ~12% from Phase 1), peak sales estimated at $600M/year but with orphan drug designation giving 10 years exclusivity and priority review. The patient advocacy community is highly engaged.\n\nProgram C: A Phase 2 cardiovascular drug (novel anti-inflammatory) for post-MI patients. Moderate Phase 1 data, competitive landscape includes 3 other companies with similar mechanisms in Phase 2/3. Needs $155M for a large Phase 2b trial. If approved (~25% from Phase 2), peak sales at $3.5B/year in a massive market, but likely only 5 years before generics.\n\nThe remaining pipeline maintenance and early discovery programs require a minimum of $80M to continue. The company cannot raise additional capital without significant dilution (stock is down 30% this year).",
+    "options": [
+      "Fund A ($180M) and B ($85M) fully, reduce C to minimum maintenance ($75M), keep $80M for pipeline maintenance",
+      "Fund A ($180M) and C ($155M) fully, defer B to next year, allocate $85M to pipeline maintenance",
+      "Fund all three at reduced levels: A ($150M, extend trial 6 months), B ($60M, smaller cohort), C ($120M, smaller trial), $90M maintenance",
+      "Fund A ($180M) fully, partner or out-license B and C to share costs and risk"
+    ],
+    "constraints": [
+      "The oncology drug (A) has a time-sensitive competitive window — a larger company has a similar drug 12 months behind in Phase 3",
+      "Underfunding the Phase 2b cardiovascular trial (C) risks an underpowered study that wastes the entire investment",
+      "The gene therapy (B) has received Breakthrough Therapy Designation — pausing it could damage the FDA relationship and community trust",
+      "Program C's Phase 1 efficacy signal is contested: an independent biostatistician's re-analysis suggests the effect may be driven by a subgroup with a specific biomarker (~30% of the trial population), but this hasn't been prospectively confirmed — if true, the addressable market drops from $3.5B to ~$1B and the competitive moat increases",
+      "The company's current revenue base is flat, and investors expect pipeline catalysts within 18 months"
+    ]
+  },
+  {
+    "id": 11,
+    "title": "Engineering Team Scaling Strategy",
+    "category": "resource_allocation",
+    "scenario": "A Series B developer tools company ($8M ARR, growing 90% YoY) has raised $40M and needs to scale its engineering organization from 22 to ~55 engineers over 12 months. The current team is entirely based in San Francisco, with an average fully-loaded cost of $280K per engineer. The $40M needs to fund 30 months of operations including all departments.\n\nThe CEO wants to maintain a single-office culture, arguing that the collaborative nature of developer tools requires tight feedback loops. The CTO advocates for a distributed model with hubs in Austin, TX (avg cost: $210K) and Lisbon, Portugal (avg cost: $120K) to stretch the runway and access broader talent pools. The VP of People warns that opening international offices requires 4-6 months of legal/entity setup and has seen three peers fail at the SF-to-Europe distributed model.\n\nCurrent burn rate is $1.8M/month. At current growth, the company projects profitability at $25M ARR (estimated 18 months away at current trajectory). However, the new hires are expected to accelerate product development, potentially pulling profitability forward by 4-6 months if executed well.",
+    "options": [
+      "Hire all 33 new engineers in San Francisco — estimated additional annual cost: $9.2M",
+      "Hire 15 in SF, 10 in Austin, 8 in Lisbon — estimated additional annual cost: $7.1M, but requires $600K setup costs",
+      "Hire 15 in SF, 18 remote across US timezones (no office) — estimated additional annual cost: $6.8M",
+      "Hire 10 in SF, use an offshore development partner for 15 engineers in Eastern Europe ($90K avg) plus 8 senior hires in SF/Austin — estimated additional annual cost: $5.4M plus $200K agency fees"
+    ],
+    "constraints": [
+      "All-SF hiring at $280K x 33 = $9.2M/year additional burn extends the burn rate to $2.57M/month, leaving only 15 months of runway (down from 22)",
+      "The SF developer tools talent market is extremely competitive — average time-to-hire for senior engineers is 4.5 months",
+      "International entity setup in Portugal takes 4-6 months and costs ~$200K in legal/accounting setup",
+      "The product requires deep systems programming expertise (Rust, compilers, language servers) — this talent pool is concentrated in specific geographies"
+    ]
+  },
+  {
+    "id": 12,
+    "title": "Marketing Budget Reallocation Mid-Fiscal",
+    "category": "resource_allocation",
+    "scenario": "A B2B SaaS company ($52M ARR, 650 employees) is at the halfway point of its fiscal year and needs to reallocate its remaining $8.4M marketing budget. The first half performance shows a sharp divergence from plan:\n\nPaid acquisition (Google Ads, LinkedIn): Spent $3.1M, generated 840 SQLs at $3,690 CAC. Win rate on these leads: 18%. Average deal size: $42K. LTV:CAC ratio: 2.8x. However, Google CPCs have increased 35% YoY and LinkedIn CPM is up 22%.\n\nContent/SEO: Spent $900K, generated 320 SQLs at $2,812 CAC. Win rate: 24%. Average deal size: $58K (content leads tend to be more educated buyers). LTV:CAC: 4.9x. But organic traffic growth has plateaued after Google's recent algorithm changes.\n\nEvents/conferences: Spent $1.4M (2 owned events, 6 sponsored), generated 290 SQLs at $4,827 CAC. Win rate: 31%. Average deal size: $95K (enterprise). LTV:CAC: 6.1x. Three major conferences are in H2 (total sponsorship cost: $1.8M).\n\nPartner/channel: Spent $400K, generated 180 SQLs at $2,222 CAC. Win rate: 28%. Average deal size: $67K. LTV:CAC: 8.4x. But the channel is capacity-constrained — only 12 active partners, takes 6 months to onboard new ones.\n\nThe board expects 380 new customers this year. H1 delivered 168. The pipeline must generate 212 more customers in H2.",
+    "options": [
+      "Double down on highest-LTV channels: allocate 60% to events ($5.0M), 25% to partners ($2.1M), 15% to content ($1.3M), cut paid entirely",
+      "Maintain current proportions but optimize within each channel using H1 learnings",
+      "Shift to demand capture: 50% paid ($4.2M) for predictable pipeline volume, 20% events ($1.7M), 20% content ($1.7M), 10% partner ($840K)",
+      "Invest in partner scaling: $2.5M to partner program (onboard 20 new partners), $2.5M to events, $2.0M to content, $1.4M to paid as insurance"
+    ],
+    "constraints": [
+      "Partner channel has the best LTV:CAC but is supply-constrained — new partners take 6 months to become productive, so H2 revenue impact is minimal",
+      "Cutting paid acquisition entirely risks a pipeline gap in Q3 as content/events have longer lead times (60-90 days vs 14-21 for paid)",
+      "The 212 remaining customers needed implies roughly 750-900 more SQLs depending on channel mix and win rates",
+      "Three board members are former CMOs and will scrutinize the reallocation rationale"
+    ]
+  },
+  {
+    "id": 13,
+    "title": "Cloud Infrastructure Cost Optimization",
+    "category": "resource_allocation",
+    "scenario": "A SaaS company running on AWS is spending $2.1M/month on infrastructure with revenue of $4.8M/month (44% gross margin vs the 70%+ industry benchmark). The CEO has mandated reducing cloud spend to $1.4M/month within 6 months without degrading performance or reliability (current SLA: 99.95% uptime, achieved: 99.92%).\n\nThe infrastructure breaks down as: compute (EKS + EC2): $890K/month (42%), databases (RDS PostgreSQL + DynamoDB + ElastiCache): $520K/month (25%), data transfer + CDN: $310K/month (15%), storage (S3 + EBS): $195K/month (9%), other (monitoring, secrets, load balancers, etc.): $185K/month (9%).\n\nAnalysis reveals: 35% of EC2 capacity is idle during off-peak hours (11pm-7am EST), the largest RDS instance (r6g.8xlarge) averages 28% CPU utilization, 40TB of S3 data hasn't been accessed in 12+ months, and data transfer costs are inflated by inter-AZ traffic between microservices that communicate frequently. The team is 6 DevOps/SRE engineers.\n\nComplications: the company committed to a 1-year $480K Reserved Instance contract 3 months ago (9 months remaining), annual compliance audits require maintaining specific logging and retention policies, and two major customers have data residency requirements that prevent consolidating to fewer regions.",
+    "options": [
+      "Aggressive reservation strategy: convert 70% of remaining on-demand to 1-year RIs/Savings Plans, implement auto-scaling for the rest — projected savings: $480K/month",
+      "Architecture optimization: consolidate microservices to reduce inter-AZ traffic, right-size databases, implement S3 lifecycle policies, add spot instances for batch workloads — projected savings: $520K/month over 4-6 months",
+      "Multi-cloud arbitrage: move stateless workloads to GCP (30% cheaper compute for their profile), keep stateful services on AWS — projected savings: $550K/month but 6-8 month migration",
+      "Aggressive scope reduction: deprecate 3 low-usage features (<5% of customers), reduce from 3 availability zones to 2, shorten log retention from 7 years to 3 years, and right-size all instances — projected savings: $650K/month achievable in 8 weeks"
+    ],
+    "constraints": [
+      "Existing $480K RI commitment has 9 months remaining and cannot be modified without penalty",
+      "Two customers require data residency in eu-west-1 and ap-southeast-1 — cannot consolidate to a single region",
+      "Compliance requires 7-year log retention — S3 lifecycle policies must preserve audit trails",
+      "The SRE team is already operating at capacity maintaining current uptime — migration projects compete with reliability work"
+    ]
+  },
+  {
+    "id": 14,
+    "title": "Product Team Prioritization Crisis",
+    "category": "resource_allocation",
+    "scenario": "A project management SaaS company ($35M ARR) has a single product engineering team of 28 engineers organized into 4 squads. The CPO must finalize Q3-Q4 priorities, but four urgent initiatives are competing for the same pool of engineers, and the company can realistically execute 2 of them (each requires 2 squads for 5-6 months).\n\nInitiative 1 — Enterprise SSO/SCIM + compliance suite: The #1 requested feature from enterprise prospects. Sales has $4.2M in pipeline contingent on SSO being available by Q4. Currently losing 30% of enterprise deals at security review. But scope has grown — enterprise prospects also require SOC 2 Type II audit logging, data residency controls, and role-based access. Estimated effort: 2 squads, 6 months.\n\nInitiative 2 — AI features (auto-scheduling, risk prediction, smart summaries): The company's largest competitor launched AI features last quarter and has won 5 competitive deals worth $1.6M that the company was favored to close. Three existing enterprise customers ($2.1M combined ARR) have asked about AI capabilities in QBRs. Two stock analysts downgraded after the competitor's launch. Estimated effort: 2 squads, 6 months for MVP.\n\nInitiative 3 — Platform reliability + performance overhaul: The system had 3 incidents in the last quarter (total 4.2 hours of downtime). The largest customer ($1.8M ARR) issued a formal warning that they'll evaluate alternatives if reliability doesn't improve. Technical debt in the notification and sync subsystems is the root cause. A full fix requires rearchitecting the event pipeline. Estimated effort: 2 squads, 5 months.\n\nInitiative 4 — API v2 and integrations marketplace: Partners are requesting a modern API and marketplace to build integrations. Current API is REST-only, poorly documented, rate-limited. An ecosystem play could drive 15-20% of new ARR through partner referrals within 18 months. Two large SI partners have paused referrals until API quality improves. Estimated effort: 2 squads, 6 months.",
+    "options": [
+      "SSO/compliance + Reliability (defend existing revenue + close enterprise pipeline), defer AI and API",
+      "SSO/compliance + AI (capture enterprise pipeline + competitive response), defer reliability and API",
+      "Reliability + AI (protect existing base + competitive response), defer SSO and API",
+      "SSO/compliance + API (enterprise pipeline + ecosystem play), defer AI and reliability"
+    ],
+    "constraints": [
+      "The $4.2M SSO pipeline has deal close deadlines in Q4 — deferring 6 months likely means losing 60%+ of those deals",
+      "The $1.8M customer warning is contractually significant — if they churn, it triggers a cascade review by their parent company (3 more accounts totaling $2.4M)",
+      "The competitor's AI features are gaining traction — 5 lost deals and 3 at-risk accounts represent $3.7M in immediate revenue impact, with the gap widening each quarter",
+      "The API/marketplace initiative has the highest long-term NPV but the SI partner pause is starting to affect referral pipeline ($800K/quarter historically)"
+    ]
+  },
+  {
+    "id": 15,
+    "title": "Build vs Buy Decision for Core Platform",
+    "category": "strategy",
+    "scenario": "A logistics startup ($18M ARR, 120 employees) built its own route optimization engine 4 years ago as a core differentiator. The engine handles 45,000 delivery routes/day for 200 fleet customers. However, maintaining and improving it now consumes 40% of the engineering team (12 of 30 engineers). The accuracy of the homegrown engine is 'good enough' — it achieves 92% route efficiency vs theoretical optimum — but a new entrant, RouteMaster, offers a SaaS API that achieves 97% efficiency and costs $0.03 per route calculated.\n\nAt current volume, RouteMaster would cost $490K/year. The 12 engineers working on the optimization engine cost $3.6M/year fully loaded. However, the homegrown engine is deeply integrated: it shares a database with the dispatch system, the billing module depends on its internal cost calculations, and 15 large customers have built workflows around its specific output format.\n\nThe company is preparing for Series C fundraising in 9 months. Growth has slowed from 120% to 65% YoY, and investors are asking about both engineering efficiency and competitive moats. The CEO sees the homegrown engine as IP that justifies the valuation; the CTO sees it as an anchor slowing down product development.",
+    "options": [
+      "Migrate fully to RouteMaster API, redeploy 12 engineers to customer-facing features, accept dependency on a vendor",
+      "Keep the homegrown engine, hire 4 more optimization engineers to improve it to 97%+ efficiency within 12 months",
+      "Hybrid: use RouteMaster for standard routes (80% of volume), keep homegrown engine for complex multi-constraint routes where customization matters",
+      "Open-source the homegrown engine to build community/moat, use the publicity for Series C narrative, maintain it with 4 engineers + community contributions"
+    ],
+    "constraints": [
+      "RouteMaster is VC-backed and could raise prices, get acquired, or shut down — vendor risk is non-trivial",
+      "The 5% efficiency gap translates to ~$12M/year in aggregate fuel savings for customers — a significant selling point if improved",
+      "Integration effort to swap engines estimated at 4-6 months with 6 engineers (customer output format migration alone is 2 months)",
+      "Series C investors will evaluate both growth re-acceleration and defensibility of the technology"
+    ]
+  },
+  {
+    "id": 16,
+    "title": "Market Entry Timing for Regulated Industry",
+    "category": "strategy",
+    "scenario": "A health-tech company has developed a clinical decision support (CDS) tool using machine learning that helps emergency physicians identify patients at risk of sepsis 4-6 hours earlier than current protocols. In a retrospective study across 3 academic medical centers (42,000 patient encounters), the tool reduced sepsis mortality by 18% and decreased average ICU stay by 1.2 days.\n\nThe company has two paths to market: (1) pursue FDA 510(k) clearance as a Class II medical device (Software as a Medical Device), which requires a prospective validation study, regulatory submission, and typically 8-14 months from submission to clearance, total cost ~$2.5M, or (2) launch immediately as a 'clinical workflow tool' that presents information but explicitly avoids making diagnostic claims, operating in the regulatory gray area that several competitors currently occupy.\n\nThree competitors are already selling uncleared 'sepsis alert' tools to ~200 hospitals. However, the FDA issued a draft guidance 3 months ago signaling intent to increase enforcement on AI/ML clinical tools operating without clearance. Two large hospital systems have paused procurement of uncleared tools pending regulatory clarity. The company has $8M in runway and $400K/month burn rate.",
+    "options": [
+      "Pursue FDA 510(k) clearance before any commercial launch — estimated 14-18 months to market",
+      "Launch immediately as an uncleared 'workflow tool' to capture market share, pursue FDA clearance in parallel",
+      "Launch as an uncleared tool to 5-10 friendly hospital partners under research agreements, use the data for the FDA submission, then do a full commercial launch post-clearance",
+      "Skip the US market initially, launch in the EU under the new EU AI Act framework (which has a clearer pathway for clinical AI), use EU traction to support US FDA submission"
+    ],
+    "constraints": [
+      "Current runway ($8M at $400K/month burn) is 20 months — pursuing FDA clearance without revenue risks running out before approval",
+      "If FDA enforces against uncleared sepsis tools, competitors will be forced off-market, creating a massive opportunity for the only cleared product",
+      "Hospital procurement cycles are 6-9 months — even after FDA clearance, revenue is 6-9 months further out",
+      "The retrospective study is strong but FDA will likely require a prospective multi-center validation (adds 6 months and $1.5M)"
+    ]
+  },
+  {
+    "id": 17,
+    "title": "Pricing Model Transition for Mature SaaS",
+    "category": "strategy",
+    "scenario": "A data integration SaaS company ($95M ARR, 2,800 customers) has been charging per-connector pricing since founding: customers pay $500/month per data source connected, with volume tiers. The average customer connects 8 sources ($4,000/month). This model worked well during growth but is now creating problems:\n\nCustomers are consolidating data sources to reduce costs (connecting to a data lake instead of individual databases), causing net revenue retention to drop from 115% to 98%. Competitors have moved to consumption-based pricing (per row synced or per compute minute), which customers perceive as fairer. The sales team reports that per-connector pricing is the #1 objection in competitive deals, losing to consumption-based alternatives 40% of the time.\n\nThe CFO modeled a consumption-based transition: if all current customers moved to per-row pricing at market rates, revenue would drop 15-22% ($14-21M) in year 1 before recovering through usage growth in year 2-3. The company is public (market cap: $1.9B, trading at 20x ARR). A 15-22% revenue drop would likely trigger a 30-40% stock price decline based on comparable SaaS transitions.\n\nThe board is divided. The CEO and CRO want to announce the transition at the annual user conference in 4 months. The CFO wants to delay until the company can absorb the revenue hit.",
+    "options": [
+      "Announce full transition to consumption pricing at the conference, offer 12-month grandfathering for existing customers",
+      "Introduce consumption pricing as an option alongside per-connector (let customers choose), gradually sunset per-connector over 24 months",
+      "Implement a hybrid model: base platform fee ($1,500/month) plus per-row consumption, designed to be revenue-neutral for median customers",
+      "Delay the transition, instead add a consumption-based tier for new customers only while keeping existing customers on per-connector indefinitely"
+    ],
+    "constraints": [
+      "Public company — any pricing change must be disclosed and modeled for Wall Street; guidance revisions crater SaaS stocks",
+      "2,800 customers on 2-3 year contracts — contractual transition requires negotiation with each renewal",
+      "The consumption model advantages high-volume customers (enterprise) but could significantly increase costs for small customers with many low-volume connectors",
+      "Sales compensation is currently based on ACV — consumption pricing requires a complete comp plan redesign"
+    ]
+  },
+  {
+    "id": 18,
+    "title": "Geographic Expansion vs Product Deepening",
+    "category": "strategy",
+    "scenario": "A vertical SaaS company serving independent restaurants ($28M ARR, 4,200 locations, US-only) offers POS, inventory management, and online ordering. The company has strong unit economics (payback period: 11 months, gross margin: 74%, NRR: 108%) and has saturated the early-adopter segment of US independent restaurants. Growth has slowed from 80% to 45% YoY.\n\nTwo strategic paths are on the table:\n\nPath A — International expansion into the UK and Canada: Similar restaurant markets, English-speaking, relatively straightforward regulatory environments. TAM of 120,000 independent restaurants combined. Requires: local payment processing (Stripe already supports both), tax compliance (VAT, GST), local menu/currency support, a 4-person local team per market, and partnerships with local food distributors for the inventory module. Estimated investment: $4M over 12 months. Expected ARR contribution: $2-3M by end of year 2.\n\nPath B — Product deepening with financial services: Launch embedded lending (revenue-based financing for restaurant equipment/expansion), payroll processing, and a restaurant-specific business bank account. These adjacent products have 60-80% gross margins, increase switching costs dramatically, and the company already has transaction data to underwrite loans. However, this requires fintech licensing (money transmitter licenses in 50 states or a banking partnership), a compliance team (4-6 hires), and integration with banking infrastructure. Estimated investment: $6M over 18 months. Expected ARR contribution: $5-8M by end of year 2, with significant acceleration in year 3.\n\nThe company has $22M in cash and is cash-flow positive at $300K/month. The board meets in 3 weeks to approve the strategic direction.",
+    "options": [
+      "Prioritize international expansion (Path A) for faster, lower-risk revenue growth",
+      "Prioritize financial services (Path B) for higher long-term value and competitive moat",
+      "Pursue both simultaneously, splitting the investment ($4M international + $6M fintech = $10M)",
+      "Do neither — instead focus the investment on moving upmarket to multi-location restaurant groups (50-500 locations) in the US"
+    ],
+    "constraints": [
+      "International expansion requires splitting engineering focus across localization, compliance, and payment variants — historically a velocity killer for small teams",
+      "Fintech licensing takes 6-12 months in the US, during which the company burns capital with zero fintech revenue",
+      "$22M cash with $300K/month positive cash flow means the company can fund ~$10M in investment, but not without returning to negative cash flow for 12-18 months",
+      "Two PE firms have made acquisition inquiries at 12-15x ARR ($336-420M) — the board must weigh strategic investment vs near-term exit optionality"
+    ]
+  },
+  {
+    "id": 19,
+    "title": "Organizational Restructuring After Failed Product Launch",
+    "category": "strategy",
+    "scenario": "A 400-person B2B software company ($110M ARR) launched a new product line 18 months ago — an AI-powered analytics platform built by a dedicated 65-person team (the 'New Ventures' division). The product has achieved only $1.8M ARR against a business case projection of $15M. Post-mortem analysis reveals multiple failures: the product was built in isolation without input from existing customers, it requires a different buyer persona (data teams vs. the operations teams who buy the core product), and the sales team lacks the technical depth to sell it.\n\nThe CEO must decide what to do with the New Ventures division and the product. Morale is low — the core business team resents the resources allocated to New Ventures, and New Ventures team members fear layoffs. Three senior engineers from the core product team left in the past 6 months, citing 'lack of investment in the core product' as the reason.\n\nThe board wants a clear plan in 30 days. The AI analytics product itself has received positive reviews from its small user base (NPS: 62) and solves a genuine problem, but the go-to-market is fundamentally broken. Meanwhile, the core product's growth has decelerated from 30% to 18% YoY, partly due to underinvestment during the New Ventures push.",
+    "options": [
+      "Shut down New Ventures entirely, absorb the best engineers into the core product team, write off the $18M invested",
+      "Spin out New Ventures as a separate company with its own funding, sales team, and identity — retain a majority equity stake",
+      "Integrate the AI analytics as a feature/module within the core product (sell to existing buyer persona), dissolve the separate division",
+      "Maintain New Ventures but restructure: reduce to 30 people, hire a dedicated sales team with data/analytics selling experience, give it 12 more months"
+    ],
+    "constraints": [
+      "65 people in New Ventures — a layoff of that scale requires careful handling (WARN Act if >50, severance costs of $3-5M, PR risk)",
+      "The AI product's technology has potential, but the GTM rebuild would take 9-12 months and cost another $8-10M with uncertain outcome",
+      "Core product growth deceleration (30% to 18%) is the more urgent threat — re-accelerating it could require 20+ engineers redirected immediately",
+      "The company's stock-based compensation means layoffs trigger accelerated vesting costs and potential retention issues for remaining employees"
+    ]
+  }
+]

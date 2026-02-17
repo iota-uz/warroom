@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	maxRetries   = 5
-	retryBaseMs  = 2000  // 2s, 4s, 8s, 16s, 32s
+	maxRetries  = 5
+	retryBaseMs = 2000 // 2s, 4s, 8s, 16s, 32s
 )
 
 // isRetryable returns true for transient HTTP errors worth retrying.
@@ -159,10 +159,11 @@ func Call(modelKey string, messages []Message, maxTokens int) (content string, p
 	if err != nil {
 		return "", 0, 0, err
 	}
-	modelID := config.Models[modelKey]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey(modelKey)
+	if err != nil {
+		return "", 0, 0, err
 	}
+	modelID := modelSpec.ID
 	if maxTokens <= 0 {
 		maxTokens = 16000
 	}

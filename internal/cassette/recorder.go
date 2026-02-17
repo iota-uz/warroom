@@ -65,6 +65,20 @@ func (r *RecordingAPI) Call(modelKey string, messages []openrouter.Message, maxT
 	return content, pt, ct, err
 }
 
+// CallWithResponseFormat delegates to the inner API and records the result.
+func (r *RecordingAPI) CallWithResponseFormat(modelKey string, messages []openrouter.Message, maxTokens int, responseFormat interface{}) (string, int, int, error) {
+	content, pt, ct, err := r.inner.CallWithResponseFormat(modelKey, messages, maxTokens, responseFormat)
+	r.record(Entry{
+		Type:     TypeCall,
+		ModelKey: modelKey,
+		Content:  content,
+		Prompt:   pt,
+		Complete: ct,
+		Error:    errString(err),
+	})
+	return content, pt, ct, err
+}
+
 // CallDiscoveryStep delegates to the inner API and records the result.
 func (r *RecordingAPI) CallDiscoveryStep(messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int) (string, []openai.ToolCall, int, int, error) {
 	content, toolCalls, pt, ct, err := r.inner.CallDiscoveryStep(messages, tools, maxTokens)

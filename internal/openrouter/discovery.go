@@ -64,10 +64,11 @@ func CallDiscoveryStep(messages []DiscoveryMessage, tools []openai.Tool, maxToke
 		return "", nil, 0, 0, err
 	}
 
-	modelID := config.Models["opus"]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey("opus")
+	if err != nil {
+		return "", nil, 0, 0, err
 	}
+	modelID := modelSpec.ID
 	if maxTokens <= 0 {
 		maxTokens = 2000
 	}

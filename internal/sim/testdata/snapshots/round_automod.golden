@@ -1,18 +1,18 @@
-  WAR ROOM v6                                       Round 1/6 RESEARCH                                       $0.0087  9s
+  WAR ROOM v6                                      Round 1/6 RESEARCH                                       $0.0099  19s
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  MODELS                │  ACTIVITY                                                              │  STATS                
  ✓ gemini              │                                                                        │ Tokens                
-   Zeta $0.001         │                                                                        │  In:  1,250           
+   Zeta $0.002         │                                                                        │  In:  1,250           
  ✓ deepseek            │                                                                        │  Out: 625             
-   Epsilon $0.001      │                                                                        │                       
+   Epsilon $0.000      │                                                                        │                       
  ✓ kimi                │                                                                        │ Cost                  
-   Beta $0.001         │                                                                        │  Total: $0.0087       
+   Beta $0.000         │                                                                        │  Total: $0.0099       
  ✓ gpt                 │                                                                        │                       
-   Alpha $0.001        │                                                                        │ Rounds                
+   Alpha $0.002        │                                                                        │ Rounds                
  ✓ opus                │                                                                        │  ▶ 0 RESEARCH         
-   Gamma $0.001        │                                                                        │  · 1 PITCH            
+   Gamma $0.004        │                                                                        │  · 1 PITCH            
  · grok                │                                                                        │  · 2 CHALLENGE        
-   Delta $0.001        │                                                                        │  · 3 CONVERGENCE      
+   Delta $0.002        │                                                                        │  · 3 CONVERGENCE      
                        │                                                                        │  · 4 SYNTHESIS        
                        │                                                                        │  · 5 FINAL VOTE       
                        │                                                                        │                       

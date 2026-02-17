@@ -124,9 +124,10 @@ func (m *MockCaller) AssertNumCalls(n int) error {
 // MockOpenRouterAPI implements OpenRouterAPI with configurable stubs for tests.
 // No real API calls. Set CallFn, CallDiscoveryStepFn, CallWithToolsFn to override defaults.
 type MockOpenRouterAPI struct {
-	CallFn               func(modelKey string, messages []Message, maxTokens int) (string, int, int, error)
-	CallDiscoveryStepFn  func(messages []DiscoveryMessage, tools []openai.Tool, maxTokens int) (string, []openai.ToolCall, int, int, error)
-	CallWithToolsFn      func(modelKey string, messages []Message, maxTokens int, roundN int, exec ToolExecutor, useTools bool, costTracker *CostTracker, recordUsage func(roundN int, modelKey string, prompt, completion int)) (string, string, error)
+	CallFn                     func(modelKey string, messages []Message, maxTokens int) (string, int, int, error)
+	CallWithResponseFormatFn   func(modelKey string, messages []Message, maxTokens int, responseFormat interface{}) (string, int, int, error)
+	CallDiscoveryStepFn        func(messages []DiscoveryMessage, tools []openai.Tool, maxTokens int) (string, []openai.ToolCall, int, int, error)
+	CallWithToolsFn            func(modelKey string, messages []Message, maxTokens int, roundN int, exec ToolExecutor, useTools bool, costTracker *CostTracker, recordUsage func(roundN int, modelKey string, prompt, completion int)) (string, string, error)
 }
 
 // Call implements OpenRouterAPI.
@@ -135,6 +136,15 @@ func (m *MockOpenRouterAPI) Call(modelKey string, messages []Message, maxTokens 
 		return m.CallFn(modelKey, messages, maxTokens)
 	}
 	return "", 0, 0, nil
+}
+
+// CallWithResponseFormat implements OpenRouterAPI.
+func (m *MockOpenRouterAPI) CallWithResponseFormat(modelKey string, messages []Message, maxTokens int, responseFormat interface{}) (string, int, int, error) {
+	if m.CallWithResponseFormatFn != nil {
+		return m.CallWithResponseFormatFn(modelKey, messages, maxTokens, responseFormat)
+	}
+	// Fall back to regular Call (ignore response format).
+	return m.Call(modelKey, messages, maxTokens)
 }
 
 // CallDiscoveryStep implements OpenRouterAPI.

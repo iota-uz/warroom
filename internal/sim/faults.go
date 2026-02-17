@@ -159,6 +159,19 @@ func (f *FaultyAPI) Call(modelKey string, messages []openrouter.Message, maxToke
 	return content, pt, ct, nil
 }
 
+func (f *FaultyAPI) CallWithResponseFormat(modelKey string, messages []openrouter.Message, maxTokens int, responseFormat interface{}) (string, int, int, error) {
+	if f.shouldPermanentlyFail(modelKey) {
+		return "", 0, 0, fmt.Errorf("simulated permanent crash for %s", modelKey)
+	}
+	if f.isCore(modelKey) {
+		return f.Inner.CallWithResponseFormat(modelKey, messages, maxTokens, responseFormat)
+	}
+	if f.randFloat64() < f.Cfg.APIErrorRate {
+		return "", 0, 0, fmt.Errorf("simulated API error for %s", modelKey)
+	}
+	return f.Inner.CallWithResponseFormat(modelKey, messages, maxTokens, responseFormat)
+}
+
 func (f *FaultyAPI) CallDiscoveryStep(messages []openrouter.DiscoveryMessage, tools []openai.Tool, maxTokens int) (string, []openai.ToolCall, int, int, error) {
 	if f.isCore("opus") {
 		return f.Inner.CallDiscoveryStep(messages, tools, maxTokens)

@@ -8,13 +8,16 @@
 
 ## Layout
 
-- **`cmd/warroom/`** — Entrypoint; Cobra CLI (`--topic-file`, `--no-discovery`, `--resume`). Topic is entered in the TUI.
+- **`cmd/warroom/`** — Entrypoint; Cobra CLI (`--topic-file`, `--no-discovery`, `--resume`). Subcommands: `warroom stdio` (JSON-RPC server for Electron).
 - **`internal/config/`** — Model IDs, pricing, native search flags, env (e.g. `OPENROUTER_API_KEY`).
 - **`internal/openrouter/`** — OpenRouter client (go-openai + custom transport for headers), `Call`, `CallWithTools`, `CallWithResponseFormat`; token/cost tracking.
+- **`internal/jsonrpc/`** — JSON-RPC 2.0 stdio server for Electron IPC. Newline-delimited JSON protocol.
 - **`internal/prompts/`** — All prompt text (infra, tools, personas, discovery, round 0/1/5 system and user prompts); parity with the original Python prompts.
 - **`internal/debate/`** — Tools (warroom_search, calculate, warroom_recall), executor, knowledge base, anonymizer (codenames), cost tracker.
 - **`internal/session/`** — Session I/O: topic, discovery, round outputs, summaries, anonymization map, verdict, cost report, knowledge base JSON, debug logs; `LoadState` for resume.
 - **`internal/tui/`** — Bubble Tea app: phases (init → discovery → smoke → round 0..5 → summary/automod → complete), model ordering, API cmd wiring, resume via `LoadResumeCmd` / `SessionLoadedMsg`.
+- **`internal/web/`** — HTTP server + WebSocket for `--web` mode. Shared protocol types used by jsonrpc.
+- **`electron/`** — Electron desktop app (Forge + Vite + React). Communicates with Go via JSON-RPC over stdio.
 
 ## Conventions
 
@@ -30,7 +33,19 @@
 - `just build` — Build `./warroom`.
 - `just test` — Run tests.
 - `just release` — GoReleaser release (use after tagging, e.g. `git tag v1.0.0`).
+- `just electron-dev` — Run Electron app in dev mode (builds Go binary first).
+- `just electron-bins` — Cross-compile Go binaries for Electron packaging.
+- `just electron-make-mac` — Package Electron app for macOS.
+- `just electron-make-win` — Package Electron app for Windows.
 
 ## Releasing
 
-Tag a version and push; CI runs `just release` (GoReleaser) and publishes to GitHub Releases. See README "Releasing" and "Build pipeline (Justfile)".
+Tag a version and push; CI runs `just release` (GoReleaser) and publishes to GitHub Releases. Electron builds are triggered by the `electron-release.yml` workflow on tag push.
+
+## Architecture: Electron IPC
+
+The Electron app communicates with the Go backend via **JSON-RPC 2.0 over stdio**:
+- Go side: `warroom stdio` command starts the JSON-RPC server reading from stdin, writing to stdout.
+- Electron main process: `go-bridge.ts` spawns the Go binary, sends requests on stdin, reads responses/notifications from stdout.
+- Renderer: communicates with main process via IPC (`contextBridge`), no direct access to Go.
+- Protocol: newline-delimited JSON (one JSON-RPC message per line). Methods: `initialize`, `submitTopic`, `answerUser`, `getConfig`, `listSessions`, `getSession`, `shutdown`. Server sends notifications: `state`, `phaseChange`, `stream`, `askUser`, `roundComplete`, `complete`, `error`.

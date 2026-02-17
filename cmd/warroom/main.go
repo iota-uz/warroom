@@ -11,8 +11,20 @@ import (
 	"github.com/iota-uz/warroom/internal/preset"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/iota-uz/warroom/internal/tui"
+	"github.com/iota-uz/warroom/internal/web"
 	"github.com/spf13/cobra"
 )
+
+func teaProgramOptions() []tea.ProgramOption {
+	opts := []tea.ProgramOption{
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+	}
+	if os.Getenv("WARROOM_DEBUG_PANIC") == "1" {
+		opts = append(opts, tea.WithoutCatchPanics())
+	}
+	return opts
+}
 
 func main() {
 	if err := rootCmd.Execute(); err != nil {
@@ -22,7 +34,6 @@ func main() {
 
 var (
 	topicFile   string
-	noDiscovery bool
 	resume      string
 	cheapMode   bool
 	recordPath  string
@@ -30,18 +41,19 @@ var (
 	headless    bool
 	snapshotDir string
 	presetFlag  string
+	webMode     bool
+	webPort     int
 )
 
 var rootCmd = &cobra.Command{
 	Use:   "warroom",
 	Short: "War Room — 6-model strategy debate TUI",
-	Long:  "Run a multi-LLM strategy debate. Topic is entered in the TUI. Use flags for topic file, no-discovery, or resume.",
+	Long:  "Run a multi-LLM debate in a single shared room. Use flags for topic file, preset, or resume.",
 	RunE:  run,
 }
 
 func init() {
-	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load debate brief from file (skip discovery)")
-	rootCmd.Flags().BoolVar(&noDiscovery, "no-discovery", false, "Use topic as-is without Opus interview")
+	rootCmd.Flags().StringVar(&topicFile, "topic-file", "", "Load topic/brief from file")
 	rootCmd.Flags().StringVar(&resume, "resume", "", "Resume session: session ID (e.g. 20260209_123456) or 'latest'")
 	rootCmd.Flags().BoolVar(&cheapMode, "cheap", false, "Use cheaper models for local testing")
 	rootCmd.Flags().StringVar(&recordPath, "record", "", "Record API responses to cassette JSONL file")
@@ -49,6 +61,8 @@ func init() {
 	rootCmd.Flags().BoolVar(&headless, "headless", false, "Run headless replay (no TUI, prints view snapshots)")
 	rootCmd.Flags().StringVar(&snapshotDir, "snapshot-dir", "", "Save headless snapshots as files (with --headless)")
 	rootCmd.Flags().StringVar(&presetFlag, "preset", "", "Debate mode: strategy, creative, lifestyle, or polymarket (default: strategy)")
+	rootCmd.Flags().BoolVar(&webMode, "web", false, "Start HTTP server with web UI instead of TUI")
+	rootCmd.Flags().IntVar(&webPort, "port", 8080, "Port for web server (with --web)")
 }
 
 func run(cmd *cobra.Command, args []string) error {
@@ -62,9 +76,20 @@ func run(cmd *cobra.Command, args []string) error {
 	if snapshotDir != "" && !headless {
 		return fmt.Errorf("--snapshot-dir requires --headless")
 	}
+	if webMode && replayPath != "" {
+		return fmt.Errorf("--web and --replay are mutually exclusive")
+	}
+
+	// --- Web server mode ---
+	if webMode {
+		return web.Serve(web.Options{
+			Port:      webPort,
+			CheapMode: cheapMode,
+			PresetID:  presetFlag,
+		})
+	}
 
 	opts := tui.ModelOpts{
-		NoDiscovery:   noDiscovery,
 		TopicFile:     topicFile,
 		ResumeSession: resume,
 		CheapMode:     cheapMode,
@@ -92,10 +117,7 @@ func run(cmd *cobra.Command, args []string) error {
 			opts.InitialTopic = playbackAPI.FinalTopic()
 		}
 
-		// Force no-discovery for headless; for interactive, allow discovery
-		// replay if cassette has discovery entries.
 		if headless {
-			opts.NoDiscovery = true
 			return runHeadless(opts, HeadlessConfig{
 				SnapshotDir: snapshotDir,
 				Width:       120,
@@ -103,13 +125,8 @@ func run(cmd *cobra.Command, args []string) error {
 			})
 		}
 
-		// Interactive replay — keep discovery if cassette has it.
-		if !playbackAPI.HasDiscovery() {
-			opts.NoDiscovery = true
-		}
-
 		model := tui.NewModel(opts)
-		p := tea.NewProgram(model, tea.WithAltScreen())
+		p := tea.NewProgram(model, teaProgramOptions()...)
 		_, err = p.Run()
 		return err
 	}
@@ -135,7 +152,7 @@ func run(cmd *cobra.Command, args []string) error {
 		opts.API = recorder
 
 		model := tui.NewModel(opts)
-		p := tea.NewProgram(model, tea.WithAltScreen())
+		p := tea.NewProgram(model, teaProgramOptions()...)
 		finalModel, err := p.Run()
 		if err != nil {
 			return err
@@ -150,7 +167,7 @@ func run(cmd *cobra.Command, args []string) error {
 
 	// --- Normal mode ---
 	model := tui.NewModel(opts)
-	p := tea.NewProgram(model, tea.WithAltScreen())
+	p := tea.NewProgram(model, teaProgramOptions()...)
 	_, err := p.Run()
 	return err
 }

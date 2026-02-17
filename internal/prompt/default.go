@@ -102,7 +102,7 @@ func (b DefaultBuilder) RoundPrompt(modelKey string, round int, ctx debate.Promp
 func (b DefaultBuilder) SummaryMessages(round int, results map[string]string, speakingOrder []string) []debate.Message {
 	input := buildRoundInput(round, results, speakingOrder, 30000)
 	return []debate.Message{
-		{Role: "system", Content: "You are the War Room Moderator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."},
+		{Role: "system", Content: "You are the War Room Facilitator. Summarize the round into argument-threaded format. Group by TOPIC/ARGUMENT. End with: Strongest proposals, Dead proposals, Key questions, Consensus. Dense. Max 1500 words."},
 		{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 	}
 }
@@ -110,7 +110,7 @@ func (b DefaultBuilder) SummaryMessages(round int, results map[string]string, sp
 func (b DefaultBuilder) AutoModMessages(round int, results map[string]string, speakingOrder []string) []debate.Message {
 	input := buildRoundInput(round, results, speakingOrder, 25000)
 	return []debate.Message{
-		{Role: "system", Content: "You are the War Room auto-moderator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [AUTO-MODERATOR]: <nudge>. If no nudge needed: [AUTO-MODERATOR]: Round was productive. Continue."},
+		{Role: "system", Content: "You are the War Room facilitator. Produce a SHORT (2-4 sentence) nudge for the next round. Refer to proposals by codename only. Output: [FACILITATOR]: <nudge>. If no nudge needed: [FACILITATOR]: Round was productive. Continue."},
 		{Role: "user", Content: "Round " + fmt.Sprint(round) + ":\n\n" + input},
 	}
 }
@@ -255,4 +255,70 @@ func lookupCodename(codenames map[string]string, key string) string {
 		}
 	}
 	return key
+}
+
+func (b DefaultBuilder) RoomSystemPrompt(modelKey string, alias string, topic string) string {
+	persona := prompts.GetPersonaBlock(modelKey)
+	return strings.TrimSpace(
+		"You are " + alias + " in a live multi-agent room.\n" +
+			"You are equal to every other participant. No moderator exists.\n" +
+			"Use available tools only when they materially improve decision quality.\n" +
+			"Ignore any persona text that references deprecated or unavailable tools.\n" +
+			"Do not reveal your underlying model identity.\n\n" +
+			"TOPIC:\n" + strings.TrimSpace(topic) + "\n\n" +
+			persona,
+	)
+}
+
+func (b DefaultBuilder) RoomUserPrompt(_ string, ctx debate.RoomPromptContext) string {
+	const maxEventChars = 1200
+	const maxTranscriptChars = 18000
+
+	var transcript strings.Builder
+	remaining := maxTranscriptChars
+	for _, ev := range ctx.RecentEvents {
+		actor := ev.Actor
+		if actor == "" {
+			actor = string(ev.Role)
+		}
+		content := strings.TrimSpace(ev.Content)
+		if len(content) > maxEventChars {
+			content = content[:maxEventChars] + " ... [truncated]"
+		}
+
+		var line string
+		if ev.ToolName != "" {
+			line = fmt.Sprintf("[%d] %s (%s): %s\n", ev.Turn, actor, ev.ToolName, content)
+		} else {
+			line = fmt.Sprintf("[%d] %s: %s\n", ev.Turn, actor, content)
+		}
+		if len(line) > remaining {
+			transcript.WriteString("[...] recent transcript trimmed for context budget\n")
+			break
+		}
+		transcript.WriteString(line)
+		remaining -= len(line)
+	}
+	if transcript.Len() == 0 {
+		transcript.WriteString("(no prior events)\n")
+	}
+	return fmt.Sprintf(
+		"DETERMINISTIC ANCHOR:\n%s\n\nRECENT ROOM EVENTS:\n%s\n"+
+			"You are speaking now as %s.\n"+
+			"If the room has enough evidence and convergence, you may signal vote readiness.",
+		ctx.AnchorText,
+		strings.TrimSpace(transcript.String()),
+		ctx.SpeakerAlias,
+	)
+}
+
+func (b DefaultBuilder) VotePrompt(_ string, alias string, ctx debate.RoomPromptContext) []debate.Message {
+	return []debate.Message{
+		{Role: "system", Content: "You are " + alias + ". Cast a final hidden ballot in JSON with keys vote, confidence, reasoning."},
+		{Role: "user", Content: "Topic:\n" + ctx.Topic + "\n\nAnchor:\n" + ctx.AnchorText + "\n\nReturn JSON only. vote must be YES or NO."},
+	}
+}
+
+func (b DefaultBuilder) VoteOptions() (string, string) {
+	return "YES", "NO"
 }

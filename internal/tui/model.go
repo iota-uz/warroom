@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -30,10 +29,12 @@ type Model struct {
 	inputPhase debate.Phase // non-empty = pre-runner (api_key_setup, topic_input)
 
 	// TUI components
-	APIKeyInput *textinput.Model
-	TopicInput  *textinput.Model
-	AskUser     *AskModel
-	askToolID   string
+	APIKeyInput         *textinput.Model
+	TopicInput          *textinput.Model
+	OperatorInput       *textinput.Model
+	OperatorInputActive bool
+	AskUser             *AskModel
+	askToolID           string
 
 	// Dashboard view state
 	Width        int
@@ -47,7 +48,7 @@ type Model struct {
 	ModelCallStart time.Time
 
 	// Streaming preview channel (nil in sim mode)
-	streamCh       chan openrouter.StreamEvent
+	streamCh         chan openrouter.StreamEvent
 	streamHasPreview bool // true when last activity has streaming content
 
 	// Config
@@ -57,11 +58,16 @@ type Model struct {
 	sessionWriter  *session.Writer
 	hasTopicSource bool // true if pipeline provides topic (file, resume)
 	presetWritten  bool // true if preset persisted to session dir
+
+	// Recent sessions (landing page)
+	recentSessions  []session.SessionSummary
+	sessionCursor   int
+	sessionBrowsing bool // true = session list has focus
+	modelOpts       ModelOpts
 }
 
 // ModelOpts configures TUI model construction.
 type ModelOpts struct {
-	NoDiscovery     bool
 	TopicFile       string
 	ResumeSession   string
 	CheapMode       bool
@@ -121,10 +127,10 @@ func newModel(opts ModelOpts, env *sim.Env, provider debate.Provider, live bool)
 
 	pipeline := prompt.BuildPipeline(prompt.PipelineOpts{
 		Preset:        p,
-		NoDiscovery:   opts.NoDiscovery,
 		TopicFilePath: opts.TopicFile,
 		ResumeSession: opts.ResumeSession,
 		InitialTopic:  opts.InitialTopic,
+		ToolSchemas:   openrouter.ToolSchemasFromOpenAI(openrouter.DebateTools),
 	})
 	agents := prompt.BuildAgentSet(p)
 
@@ -139,6 +145,8 @@ func newModel(opts ModelOpts, env *sim.Env, provider debate.Provider, live bool)
 	sw := session.NewWriter(env.FS, env.Clock, basePath)
 
 	state := debate.NewState()
+	state.Cost.Pricing = config.PricingAdapter{}
+	state.Cost.ModelIDLookup = config.ModelIDForKey
 	if opts.InitialTopic != "" {
 		state.Topic = opts.InitialTopic
 	}
@@ -165,6 +173,7 @@ func newModel(opts ModelOpts, env *sim.Env, provider debate.Provider, live bool)
 		LiveTicks:      live,
 		sessionWriter:  sw,
 		hasTopicSource: opts.TopicFile != "" || opts.ResumeSession != "",
+		modelOpts:      opts,
 	}
 }
 
@@ -253,6 +262,22 @@ func (m *Model) toCmd(action debate.Action) tea.Cmd {
 			result := debate.ExecuteToolLoop(context.Background(), cfg.Provider, a, cfg.Tools, state)
 			return ActionResultMsg{Result: result}
 		})
+	case debate.CallModelTurnAction:
+		if m.LiveTicks {
+			m.ModelCallStart = m.Env.Clock.Now()
+		}
+		provider := m.Runner.Config().Provider
+		return m.batchWithSpinner(func() tea.Msg {
+			tcr, err := provider.CallWithTools(context.Background(), a.ModelID, a.Messages, a.MaxTokens, a.Tools)
+			return ActionResultMsg{Result: debate.LLMWithToolsResult{
+				Content:          tcr.Content,
+				Reasoning:        tcr.Reasoning,
+				ToolCalls:        tcr.ToolCalls,
+				PromptTokens:     tcr.PromptTokens,
+				CompletionTokens: tcr.CompletionTokens,
+				Err:              err,
+			}}
+		})
 	case debate.CallDiscoveryAction:
 		if m.LiveTicks {
 			m.ModelCallStart = m.Env.Clock.Now()
@@ -290,17 +315,11 @@ func (m *Model) toCmd(action debate.Action) tea.Cmd {
 			if loader == nil {
 				return ActionResultMsg{Result: debate.SessionResult{Err: fmt.Errorf("no session loader configured")}}
 			}
-			dir, topic, master, reverse, hist, sums, resumeRound, err := loader.Load(a.SessionID)
-			return ActionResultMsg{Result: debate.SessionResult{
-				SessionDir:  dir,
-				Topic:       topic,
-				MasterMap:   master,
-				ReverseMap:  reverse,
-				History:     hist,
-				Summaries:   sums,
-				ResumeRound: resumeRound,
-				Err:         err,
-			}}
+			chat, err := loader.LoadChat(a.SessionID)
+			if err != nil {
+				return ActionResultMsg{Result: debate.SessionResult{Err: err}}
+			}
+			return ActionResultMsg{Result: debate.SessionResult{SessionDir: chat.SessionDir, Topic: chat.Topic, Chat: chat}}
 		}
 	case debate.BatchAction:
 		cfg := m.Runner.Config()
@@ -374,12 +393,7 @@ func maskKey(k string) string {
 }
 
 func modelKeys() []string {
-	keys := make([]string, 0, len(config.Models))
-	for k := range config.Models {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return config.RuntimeModelKeys()
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -444,7 +458,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		state.Log("Key: " + maskKey(config.APIKey(m.Env.Getenv)))
 		state.Log("Models: " + strings.Join(modelKeys(), ", "))
-		state.Log("Moderator: " + config.ModeratorModel)
+		state.Log("Moderator: " + config.MustModelByKey("moderator").ID)
 
 		if state.Topic == "" && !m.hasTopicSource {
 			return m, m.showTopicInput()
@@ -464,6 +478,32 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if phase == debate.PhaseComplete {
 			return m, tea.Quit
+		}
+		if msg.String() == "v" && (phase == debate.PhaseChatRoom || phase == debate.PhaseAskUser || phase == debate.PhaseVoting) {
+			action := m.Runner.Handle(debate.ForceVoteResult{ByUser: true})
+			return m, m.handleAction(action)
+		}
+		if m.OperatorInputActive && m.OperatorInput != nil {
+			switch msg.String() {
+			case "esc":
+				m.OperatorInput = nil
+				m.OperatorInputActive = false
+				m.Runner.State().StatusLine = "Operator message cancelled."
+				return m, nil
+			case "enter":
+				text := strings.TrimSpace(m.OperatorInput.Value())
+				m.OperatorInput = nil
+				m.OperatorInputActive = false
+				if text == "" {
+					m.Runner.State().StatusLine = "Operator message is empty."
+					return m, nil
+				}
+				action := m.Runner.Handle(debate.OperatorMessageResult{Message: text})
+				return m, m.handleAction(action)
+			}
+			var cmd tea.Cmd
+			*m.OperatorInput, cmd = m.OperatorInput.Update(msg)
+			return m, cmd
 		}
 		if phase == debate.PhaseAskUser && m.AskUser != nil {
 			updated, cmd := m.AskUser.Update(msg)
@@ -488,7 +528,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				state := m.Runner.State()
 				state.Log("Key: " + maskKey(key))
 				state.Log("Models: " + strings.Join(modelKeys(), ", "))
-				state.Log("Moderator: " + config.ModeratorModel)
+				state.Log("Moderator: " + config.MustModelByKey("moderator").ID)
 
 				if state.Topic == "" && !m.hasTopicSource {
 					return m, m.showTopicInput()
@@ -502,6 +542,44 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		if m.inputPhase == debate.PhaseTopicInput && m.TopicInput != nil {
+			// Session browsing mode: navigate and select sessions
+			if m.sessionBrowsing && len(m.recentSessions) > 0 {
+				switch msg.String() {
+				case "up", "k":
+					if m.sessionCursor > 0 {
+						m.sessionCursor--
+					}
+					return m, nil
+				case "down", "j":
+					if m.sessionCursor < len(m.recentSessions)-1 {
+						m.sessionCursor++
+					}
+					return m, nil
+				case "enter":
+					s := m.recentSessions[m.sessionCursor]
+					if s.Status == "in_progress" {
+						// Resume: recreate model with ResumeSession
+						resumeOpts := m.modelOpts
+						resumeOpts.ResumeSession = s.ID
+						newM := NewModel(resumeOpts)
+						newM.Width = m.Width
+						newM.Height = m.Height
+						return newM, newM.Init()
+					}
+					// Completed/error: reuse topic text
+					m.TopicInput.SetValue(s.Topic)
+					m.sessionBrowsing = false
+					return m, m.TopicInput.Focus()
+				case "esc":
+					m.sessionBrowsing = false
+					return m, m.TopicInput.Focus()
+				case "tab":
+					m.sessionBrowsing = false
+					return m, m.TopicInput.Focus()
+				}
+				return m, nil
+			}
+
 			switch msg.String() {
 			case "enter":
 				topic := strings.TrimSpace(m.TopicInput.Value())
@@ -514,17 +592,59 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.inputPhase = ""
 				action := m.Runner.Init()
 				return m, m.handleAction(action)
+			case "tab":
+				if len(m.recentSessions) > 0 {
+					m.sessionBrowsing = true
+					m.TopicInput.Blur()
+					return m, nil
+				}
 			}
 			var cmd tea.Cmd
 			*m.TopicInput, cmd = m.TopicInput.Update(msg)
 			return m, cmd
 		}
 		switch msg.String() {
-		case "up", "down", "pgup", "pgdown":
+		case "m":
+			if phase == debate.PhaseChatRoom || phase == debate.PhaseVoting {
+				return m, m.showOperatorInput()
+			}
+		case "up", "k":
+			m.ActivityFeed.ScrollUp(1)
+			return m, nil
+		case "down", "j":
+			m.ActivityFeed.ScrollDown(1)
+			return m, nil
+		case "pgup", "u", "ctrl+u":
+			m.ActivityFeed.HalfPageUp()
+			return m, nil
+		case "pgdown", "d", "ctrl+d":
+			m.ActivityFeed.HalfPageDown()
+			return m, nil
+		case "g", "home":
+			m.ActivityFeed.GotoTop()
+			return m, nil
+		case "G", "end":
+			m.ActivityFeed.GotoBottom()
+			return m, nil
+		case "left", "right":
 			var cmd tea.Cmd
 			m.ActivityFeed, cmd = m.ActivityFeed.Update(msg)
 			return m, cmd
 		}
+
+	case tea.MouseMsg:
+		switch {
+		case msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonWheelUp:
+			m.ActivityFeed.ScrollUp(3)
+			return m, nil
+		case msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonWheelDown:
+			m.ActivityFeed.ScrollDown(3)
+			return m, nil
+		}
+
+	case sessionsLoadedMsg:
+		m.recentSessions = msg.Sessions
+		return m, nil
 
 	case AskUserDoneMsg:
 		toolID := m.askToolID
@@ -558,11 +678,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		action := m.Runner.Handle(msg.Result)
 
-		// Write preset on first round entry.
+		// Write preset after session starts.
 		state := m.Runner.State()
-		if state.Phase == debate.PhaseRound && state.SessionDir != "" && m.Preset != nil && !m.presetWritten {
-			sd := session.Dir{Root: state.SessionDir, FS: m.Env.FS, Clock: m.Env.Clock}
-			_ = sd.WritePreset(string(m.Preset.ID))
+		if state.Phase == debate.PhaseChatRoom && state.SessionDir != "" && m.Preset != nil && !m.presetWritten {
+			_ = m.sessionWriter.WritePreset(string(m.Preset.ID))
 			m.presetWritten = true
 		}
 
@@ -591,14 +710,54 @@ func (m *Model) showTopicInput() tea.Cmd {
 	ti.Width = inputW
 	m.TopicInput = &ti
 	m.inputPhase = debate.PhaseTopicInput
+	m.sessionBrowsing = false
+	m.sessionCursor = 0
+	return tea.Batch(ti.Focus(), m.loadRecentSessionsCmd())
+}
+
+// loadRecentSessionsCmd returns a Cmd that asynchronously loads recent sessions.
+func (m *Model) loadRecentSessionsCmd() tea.Cmd {
+	getenv := m.Env.Getenv
+	getwd := m.Env.Getwd
+	return func() tea.Msg {
+		basePath := getenv("WARROOM_DIR")
+		if basePath == "" {
+			if cwd, err := getwd(); err == nil && cwd != "" {
+				basePath = filepath.Join(cwd, "sessions")
+			} else {
+				basePath = "sessions"
+			}
+		}
+		return sessionsLoadedMsg{Sessions: session.ListRecent(basePath, 5)}
+	}
+}
+
+// showOperatorInput opens a composer for injecting an operator message into the room transcript.
+func (m *Model) showOperatorInput() tea.Cmd {
+	ti := textinput.New()
+	ti.Placeholder = "Type a message to inject into the room..."
+	ti.CharLimit = 4000
+	inputW := 80
+	if m.Width > 20 {
+		inputW = m.Width - 10
+	}
+	if inputW > 120 {
+		inputW = 120
+	}
+	if inputW < 40 {
+		inputW = 40
+	}
+	ti.Width = inputW
+	m.OperatorInput = &ti
+	m.OperatorInputActive = true
+	m.Runner.State().StatusLine = "Compose operator message (Enter to send, Esc to cancel)"
 	return ti.Focus()
 }
 
 // isActivePhase returns true for phases where spinner should animate.
 func isActivePhase(phase debate.Phase) bool {
 	switch phase {
-	case debate.PhaseDiscovery, debate.PhaseSmokeTest, debate.PhaseRound,
-		debate.PhaseRoundSummary, debate.PhaseRoundAutoMod:
+	case debate.PhaseChatRoom, debate.PhaseAskUser, debate.PhaseVoting:
 		return true
 	}
 	return false
@@ -636,6 +795,19 @@ func dispatchTUIAction(action debate.Action, cfg debate.RunConfig, state *debate
 			return debate.LLMWithToolsResult{Err: fmt.Errorf("no provider configured")}
 		}
 		return debate.ExecuteToolLoop(context.Background(), cfg.Provider, a, cfg.Tools, state)
+	case debate.CallModelTurnAction:
+		if cfg.Provider == nil {
+			return debate.LLMWithToolsResult{Err: fmt.Errorf("no provider configured")}
+		}
+		tcr, err := cfg.Provider.CallWithTools(context.Background(), a.ModelID, a.Messages, a.MaxTokens, a.Tools)
+		return debate.LLMWithToolsResult{
+			Content:          tcr.Content,
+			Reasoning:        tcr.Reasoning,
+			ToolCalls:        tcr.ToolCalls,
+			PromptTokens:     tcr.PromptTokens,
+			CompletionTokens: tcr.CompletionTokens,
+			Err:              err,
+		}
 	case debate.PersistAction:
 		return debate.ExecutePersist(a, cfg.Session, state, cfg.Agents)
 	default:

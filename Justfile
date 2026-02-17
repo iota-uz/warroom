@@ -7,7 +7,7 @@ build:
 
 # Run warroom locally in cheap mode (go run under the hood)
 run *args='--cheap':
-  go run ./cmd/warroom {{ args }}
+  WARROOM_DEBUG_PANIC=1 go run ./cmd/warroom {{ args }}
 
 # Install the binary to $GOPATH/bin or $HOME/go/bin
 install:
@@ -86,26 +86,71 @@ replay path *args='':
 replay-headless path *args='':
   go run ./cmd/warroom --replay {{ path }} --headless {{ args }}
 
-# Run eval benchmark (e.g., just eval, just eval --question-ids 0,1)
-eval *args='--benchmark warroom':
+# Run eval benchmark (e.g., just eval, just eval --mode all, just eval --scenario-ids 0,1)
+eval *args='--benchmark decisions':
   go run ./cmd/eval {{ args }}
 
+# Run eval with all modes (debate + single + voting + judge)
+eval-all *args='':
+  go run ./cmd/eval --mode all {{ args }}
+
 # Run eval with caching disabled
-eval-nocache *args='--benchmark warroom':
+eval-nocache *args='--benchmark decisions':
   go run ./cmd/eval --cache-dir="" {{ args }}
 
-# Score eval results (e.g., just score .eval/results/warroom_20260101_120000.json)
+# Score eval results (e.g., just score .eval/results/decisions_20260101_120000.json)
 score path:
-  uv run --with-requirements .eval/requirements.txt python .eval/scoring/score.py {{ path }}
+  python .eval/scoring/score.py {{ path }}
 
-# Curate the warroom eval dataset (run once, commit output)
-eval-curate:
-  uv run --with-requirements .eval/requirements.txt python .eval/scripts/curate_warroom.py
+# Run in web server dev mode (Go manages Vite)
+web *args='--cheap':
+  go run ./cmd/warroom --web {{ args }}
+
+# Build production binary with embedded web UI
+build-web:
+  cd web && npm install && npm run build
+  rm -rf internal/web/dist
+  cp -r web/dist internal/web/dist
+  go build -tags embed -o warroom ./cmd/warroom
+
+# --- Electron desktop app ---
+
+# Install Electron app dependencies
+electron-install:
+  cd electron && pnpm install
+
+# Run Electron app in dev mode (requires `just build` first for Go binary)
+electron-dev: build electron-install
+  cd electron && pnpm start
+
+# Cross-compile Go binaries for Electron packaging
+electron-bins:
+  GOOS=darwin GOARCH=arm64 go build -o electron/resources/bin/darwin-arm64/warroom ./cmd/warroom
+  GOOS=darwin GOARCH=amd64 go build -o electron/resources/bin/darwin-amd64/warroom ./cmd/warroom
+  mkdir -p electron/resources/bin/darwin-universal
+  lipo -create -output electron/resources/bin/darwin-universal/warroom \
+    electron/resources/bin/darwin-arm64/warroom electron/resources/bin/darwin-amd64/warroom
+  GOOS=windows GOARCH=amd64 go build -o electron/resources/bin/windows-amd64/warroom.exe ./cmd/warroom
+
+# Package Electron app (macOS)
+electron-make-mac: electron-bins electron-install
+  cd electron && pnpm run make -- --platform darwin
+
+# Package Electron app (Windows)
+electron-make-win: electron-install
+  GOOS=windows GOARCH=amd64 go build -o electron/resources/bin/windows-amd64/warroom.exe ./cmd/warroom
+  cd electron && pnpm run make -- --platform win32
+
+# Publish Electron app to GitHub Releases
+electron-publish: electron-bins electron-install
+  cd electron && pnpm run publish
 
 # Remove build artifacts
 clean:
   rm -f warroom
   rm -rf dist
+  rm -rf web/dist web/node_modules
+  rm -rf electron/resources/bin electron/out electron/node_modules
 
 # Default: show recipes
 default:

@@ -89,6 +89,11 @@ func (p *PlaybackAPI) Call(modelKey string, _ []openrouter.Message, _ int) (stri
 	return entry.Content, entry.Prompt, entry.Complete, nil
 }
 
+// CallWithResponseFormat pops the next Call entry (same as Call, ignores response format).
+func (p *PlaybackAPI) CallWithResponseFormat(modelKey string, messages []openrouter.Message, maxTokens int, _ interface{}) (string, int, int, error) {
+	return p.Call(modelKey, messages, maxTokens)
+}
+
 // CallDiscoveryStep pops the next discovery entry.
 func (p *PlaybackAPI) CallDiscoveryStep(_ []openrouter.DiscoveryMessage, _ []openai.Tool, _ int) (string, []openai.ToolCall, int, int, error) {
 	p.mu.Lock()

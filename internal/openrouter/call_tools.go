@@ -37,20 +37,26 @@ func CallWithTools(
 	if err != nil {
 		return "", "", err
 	}
-	modelID := config.Models[modelKey]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey(modelKey)
+	if err != nil {
+		return "", "", err
 	}
-	if maxTokens <= 0 {
-		if n, ok := config.ModelConfig[modelID]; ok {
-			maxTokens = n
-		} else {
-			maxTokens = 16000
-		}
-	}
+	modelID := modelSpec.ID
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
 
 	msgs := messagesToOpenAI(messages)
-	nativeSearch := config.HasNativeSearch(modelID)
+	// Some bridge paths request tool-capable calls but don't provide a tool executor.
+	// In that case we must disable tool execution to avoid nil dereference.
+	if useTools && exec == nil {
+		useTools = false
+	}
+	if useTools && modelToolsUnsupported(modelID) {
+		useTools = false
+	}
+	nativeSearch, err := config.HasNativeSearchByID(modelID)
+	if err != nil {
+		return "", "", err
+	}
 	tools := DebateTools
 	if nativeSearch {
 		tools = DebateToolsNoSearch
@@ -82,6 +88,12 @@ func CallWithTools(
 			return callResult{r}, e
 		})
 		if err != nil {
+			if useTools && isBadRequest400(err) {
+				// Some models reject tool-calling requests on OpenRouter. Fall back to plain completion.
+				markModelToolsUnsupported(modelID)
+				useTools = false
+				continue
+			}
 			return "", "", err
 		}
 		resp := result.resp
@@ -173,10 +185,11 @@ func CallWithResponseFormat(modelKey string, messages []Message, maxTokens int, 
 	if err != nil {
 		return "", 0, 0, err
 	}
-	modelID := config.Models[modelKey]
-	if modelID == "" {
-		modelID = config.ModeratorModel
+	modelSpec, err := config.ModelByKey(modelKey)
+	if err != nil {
+		return "", 0, 0, err
 	}
+	modelID := modelSpec.ID
 	if maxTokens <= 0 {
 		maxTokens = 4000
 	}

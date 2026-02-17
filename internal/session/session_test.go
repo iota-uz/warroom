@@ -6,15 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/sim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func testDir(path string) Dir {
-	return Dir{Root: path, FS: sim.OSFS{}, Clock: sim.WallClock{}}
-}
 
 func TestVoteTally_JSON(t *testing.T) {
 	r5 := map[string]string{
@@ -55,7 +53,6 @@ func TestVoteTally_Empty(t *testing.T) {
 	assert.Empty(t, details)
 }
 
-// Bug-hunting: empty string key in r5 (e.g. from malformed data) must not panic or break format.
 func TestVoteTally_EmptyKey(t *testing.T) {
 	r5 := map[string]string{"": `{"vote":"YES","confidence":80}`}
 	yes, _, details := VoteTally(r5)
@@ -64,30 +61,6 @@ func TestVoteTally_EmptyKey(t *testing.T) {
 	assert.Contains(t, details[0], "YES")
 }
 
-func TestLoadState_Integration(t *testing.T) {
-	dir := t.TempDir()
-	d := testDir(dir)
-	require.NoError(t, d.WriteTopic("test topic"))
-	round0Results := map[string]string{
-		"gemini": "r0", "deepseek": "r0", "kimi": "r0", "gpt": "r0", "opus": "r0", "grok": "r0",
-	}
-	payload0 := map[string]interface{}{"round": 0, "results": round0Results}
-	jb, _ := json.MarshalIndent(payload0, "", "  ")
-	require.NoError(t, os.WriteFile(d.Path("round_0.json"), jb, 0644))
-	require.NoError(t, os.WriteFile(d.Path("round_1_kimi.txt"), []byte("r1"), 0644))
-
-	topic, master, reverse, history, summaries, resumeRound, err := LoadState(dir, sim.OSFS{})
-	require.NoError(t, err)
-	assert.Equal(t, "test topic", topic)
-	assert.Equal(t, 1, resumeRound)
-	assert.Len(t, history[0], 6)
-	assert.Equal(t, "r1", history[1]["kimi"])
-	_ = master
-	_ = reverse
-	_ = summaries
-}
-
-// BET/PASS tests for polymarket preset vote format.
 func TestVoteTally_BetPass_JSON(t *testing.T) {
 	r5 := map[string]string{
 		"gpt":    `{"vote":"BET","confidence":85,"reasoning":"x","top_concern":"","roi_range":"","message_to_operator":""}`,
@@ -124,7 +97,6 @@ func TestVoteTally_Deploy_Regex(t *testing.T) {
 	assert.Equal(t, float64(55), no)
 }
 
-// Adversarial tests: VoteTally and LoadState edge cases.
 func TestVoteTally_Adversarial(t *testing.T) {
 	t.Run("confidence over 100", func(t *testing.T) {
 		r5 := map[string]string{
@@ -155,140 +127,245 @@ func TestVoteTally_Adversarial(t *testing.T) {
 	})
 }
 
-func TestLoadState_TopicAndAnonymization(t *testing.T) {
-	dir := t.TempDir()
-	d := testDir(dir)
-	require.NoError(t, d.WriteTopic("my debate"))
-	anonPayload := map[string]interface{}{
-		"master_map":  map[string]string{"gpt": "Alpha"},
-		"reverse_map": map[string]string{"Alpha": "gpt"},
+// --- Slugify and GenerateID tests ---
+
+func TestSlugify(t *testing.T) {
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{"Should we adopt Rust?", "should-we-adopt-rust"},
+		{"Hello, World!!!", "hello-world"},
+		{"  spaces  everywhere  ", "spaces-everywhere"},
+		{"", "session"},
+		{"a", "a"},
+		{strings.Repeat("x", 100), strings.Repeat("x", 60)},
 	}
-	jb, _ := json.Marshal(anonPayload)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "anonymization_map.json"), jb, 0644))
-	topic, master, reverse, _, _, resumeRound, err := LoadState(dir, sim.OSFS{})
-	require.NoError(t, err)
-	assert.Equal(t, "my debate", topic)
-	assert.Equal(t, "Alpha", master["gpt"])
-	assert.Equal(t, "gpt", reverse["Alpha"])
-	assert.Equal(t, 0, resumeRound)
-}
-
-func TestLoadState_Adversarial(t *testing.T) {
-	t.Run("missing directory", func(t *testing.T) {
-		_, _, _, _, _, _, err := LoadState("/nonexistent/path/12345", sim.OSFS{})
-		require.NoError(t, err)
-	})
-	t.Run("corrupt round JSON", func(t *testing.T) {
-		dir := t.TempDir()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "topic.txt"), []byte("topic"), 0644))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "round_0.json"), []byte("not json"), 0644))
-		topic, _, _, history, _, resumeRound, err := LoadState(dir, sim.OSFS{})
-		require.NoError(t, err)
-		assert.Equal(t, "topic", topic)
-		assert.Len(t, history[0], 0)
-		assert.Equal(t, 0, resumeRound)
-	})
-}
-
-func TestDir_WriteTopic(t *testing.T) {
-	dir := t.TempDir()
-	d := testDir(dir)
-	require.NoError(t, d.WriteTopic("my topic"))
-	b, err := os.ReadFile(d.Path("topic.txt"))
-	require.NoError(t, err)
-	assert.Equal(t, "my topic", string(b))
-}
-
-func TestDir_WriteRound(t *testing.T) {
-	dir := t.TempDir()
-	d := testDir(dir)
-	results := map[string]string{"gpt": "response A", "opus": "response B"}
-	require.NoError(t, d.WriteRound(1, "PITCH", "the topic", results, defaultSpeakingOrder()))
-	md, err := os.ReadFile(d.Path("round_1.md"))
-	require.NoError(t, err)
-	body := string(md)
-	assert.Contains(t, body, "# Round 1 — PITCH")
-	assert.Contains(t, body, "GPT")
-	assert.Contains(t, body, "response A")
-	assert.Contains(t, body, "OPUS")
-	assert.Contains(t, body, "response B")
-	var j struct {
-		Round   int               `json:"round"`
-		Results map[string]string `json:"results"`
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			got := Slugify(tt.input)
+			assert.Equal(t, tt.want, got)
+		})
 	}
-	jb, _ := os.ReadFile(d.Path("round_1.json"))
-	require.NoError(t, json.Unmarshal(jb, &j))
-	assert.Equal(t, 1, j.Round)
-	assert.Equal(t, results, j.Results)
 }
 
-func TestDir_WriteRoundSummary(t *testing.T) {
+func TestGenerateID(t *testing.T) {
+	id := GenerateID("Should we adopt Rust?")
+	// Format: {8 chars}-{slug}
+	parts := strings.SplitN(id, "-", 2)
+	require.Len(t, parts, 2)
+	assert.Len(t, parts[0], 8, "random prefix should be 8 chars")
+	assert.Contains(t, parts[1], "should-we-adopt-rust")
+
+	// IDs should be unique.
+	id2 := GenerateID("Should we adopt Rust?")
+	assert.NotEqual(t, id, id2, "IDs should be unique")
+}
+
+// --- Writer tests (new session.json format) ---
+
+func TestWriter_EnsureDir(t *testing.T) {
 	dir := t.TempDir()
-	d := testDir(dir)
-	require.NoError(t, d.WriteRoundSummary(2, "Summary text here"))
-	b, err := os.ReadFile(d.Path("round_2_summary.md"))
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+
+	root, err := w.EnsureDir("Test Topic")
 	require.NoError(t, err)
-	assert.Contains(t, string(b), "# Round 2 — Summary")
-	assert.Contains(t, string(b), "Summary text here")
+	assert.NotEmpty(t, root)
+	assert.Contains(t, root, "test-topic")
+
+	// Verify session.json was created.
+	b, err := os.ReadFile(filepath.Join(root, "session.json"))
+	require.NoError(t, err)
+	var sd SessionData
+	require.NoError(t, json.Unmarshal(b, &sd))
+	assert.Equal(t, "Test Topic", sd.Topic)
+	assert.Equal(t, "in_progress", sd.Status)
+	assert.NotEmpty(t, sd.ID)
+
+	// Second call returns same dir.
+	root2, err := w.EnsureDir("Different Topic")
+	require.NoError(t, err)
+	assert.Equal(t, root, root2)
 }
 
-func TestDir_WriteAnonymization(t *testing.T) {
+func TestWriter_WriteTopic(t *testing.T) {
 	dir := t.TempDir()
-	d := testDir(dir)
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	_, err := w.EnsureDir("initial")
+	require.NoError(t, err)
+
+	require.NoError(t, w.WriteTopic("updated topic"))
+	sd := loadSessionJSON(t, w.Dir())
+	assert.Equal(t, "updated topic", sd.Topic)
+}
+
+func TestWriter_WriteRoundModel(t *testing.T) {
+	dir := t.TempDir()
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	_, err := w.EnsureDir("test")
+	require.NoError(t, err)
+
+	require.NoError(t, w.WriteRoundModel(0, "gpt", "response A", "thinking..."))
+	require.NoError(t, w.WriteRoundModel(0, "opus", "response B", ""))
+
+	sd := loadSessionJSON(t, w.Dir())
+	require.NotNil(t, sd.Rounds["0"])
+	assert.Equal(t, "response A", sd.Rounds["0"].Results["gpt"])
+	assert.Equal(t, "response B", sd.Rounds["0"].Results["opus"])
+	assert.Equal(t, "thinking...", sd.Rounds["0"].Reasoning["gpt"])
+}
+
+func TestWriter_WriteRoundSummary(t *testing.T) {
+	dir := t.TempDir()
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	_, err := w.EnsureDir("test")
+	require.NoError(t, err)
+
+	require.NoError(t, w.WriteRoundSummary(2, "Summary text here"))
+	sd := loadSessionJSON(t, w.Dir())
+	assert.Equal(t, "Summary text here", sd.Rounds["2"].Summary)
+}
+
+func TestWriter_WriteAnonymization(t *testing.T) {
+	dir := t.TempDir()
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	_, err := w.EnsureDir("test")
+	require.NoError(t, err)
+
 	master := map[string]string{"gpt": "Alpha"}
 	reverse := map[string]string{"Alpha": "gpt"}
-	require.NoError(t, d.WriteAnonymization(master, reverse, "# Mapping\nAlpha = GPT"))
-	assert.FileExists(t, d.Path("anonymization_map.md"))
-	assert.FileExists(t, d.Path("anonymization_map.json"))
-	b, _ := os.ReadFile(d.Path("anonymization_map.json"))
-	var m map[string]interface{}
-	require.NoError(t, json.Unmarshal(b, &m))
-	assert.Equal(t, "Alpha", m["master_map"].(map[string]interface{})["gpt"])
+	require.NoError(t, w.WriteAnonymization(master, reverse, "mapping text"))
+
+	sd := loadSessionJSON(t, w.Dir())
+	require.NotNil(t, sd.Anonymization)
+	assert.Equal(t, "Alpha", sd.Anonymization.MasterMap["gpt"])
+	assert.Equal(t, "gpt", sd.Anonymization.ReverseMap["Alpha"])
 }
 
-func TestDir_WriteVerdict(t *testing.T) {
+func TestWriter_WriteVerdict(t *testing.T) {
 	dir := t.TempDir()
-	d := testDir(dir)
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	_, err := w.EnsureDir("test")
+	require.NoError(t, err)
+
 	r4 := map[string]string{"gpt": "synthesis"}
 	r5 := map[string]string{"gpt": "vote"}
 	details := []string{"- **GPT**: YES @ 80/100"}
-	require.NoError(t, d.WriteVerdict("Topic", "mapping", r4, r5, 0.5, details, "WAR ROOM v6 — FINAL VERDICT", "Synthesized Strategy", "Final Votes — Confidence Weighted"))
-	b, err := os.ReadFile(d.Path("VERDICT.md"))
-	require.NoError(t, err)
-	body := string(b)
-	assert.Contains(t, body, "WAR ROOM v6")
-	assert.Contains(t, body, "Topic")
-	assert.Contains(t, body, "Synthesized Strategy")
-	assert.Contains(t, body, "synthesis")
-	assert.Contains(t, body, "Weighted Tally")
-	assert.Contains(t, body, "$0.5000")
+	require.NoError(t, w.WriteVerdict("Topic", "mapping", r4, r5, 0.5, details, "WAR ROOM VERDICT", "Synthesized", "Votes"))
+
+	sd := loadSessionJSON(t, w.Dir())
+	assert.Contains(t, sd.Verdict, "WAR ROOM VERDICT")
+	assert.Equal(t, "complete", sd.Status)
 }
 
-func TestDefaultLoader_Load(t *testing.T) {
+func TestDefaultLoader_LoadChat(t *testing.T) {
 	dir := t.TempDir()
-	d := testDir(dir)
-	require.NoError(t, d.WriteTopic("resume topic"))
-	// Load by explicit dir name (base is cwd/sessions; we can't use that easily from test).
-	// So test with a loader that resolves to our temp dir: use filepath.Base(dir) and set WARROOM_DIR to parent.
-	base := filepath.Dir(dir)
-	name := filepath.Base(dir)
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	root, err := w.EnsureDir("resume topic")
+	require.NoError(t, err)
+	require.NoError(t, w.WriteChatState(debate.ChatSessionSnapshot{
+		Topic:       "resume topic",
+		Phase:       debate.PhaseChatRoom,
+		CurrentTurn: 3,
+		Transcript: []debate.TranscriptEvent{
+			{Turn: 0, Role: debate.TranscriptRoleSystem, Content: "started"},
+		},
+	}))
+
 	loader := DefaultLoader{
-		FS:     sim.OSFS{},
+		FS: sim.OSFS{},
 		Getenv: func(key string) string {
 			if key == "WARROOM_DIR" {
-				return base
+				return dir
 			}
 			return ""
 		},
 		Getwd: os.Getwd,
 	}
-	sessionDir, topic, master, reverse, history, summaries, resumeRound, err := loader.Load(name)
+
+	snap, loadErr := loader.LoadChat(filepath.Base(root))
+	require.NoError(t, loadErr)
+	assert.Equal(t, root, snap.SessionDir)
+	assert.Equal(t, "resume topic", snap.Topic)
+	assert.Equal(t, debate.PhaseChatRoom, snap.Phase)
+	assert.Equal(t, 3, snap.CurrentTurn)
+	require.Len(t, snap.Transcript, 1)
+}
+
+func TestDefaultLoader_LoadChat_RejectsLegacy(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "legacy")
+	require.NoError(t, os.MkdirAll(root, 0755))
+	sd := SessionData{
+		ID:        "legacy",
+		Topic:     "legacy",
+		Status:    "in_progress",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+	b, _ := json.Marshal(sd)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "session.json"), b, 0644))
+
+	loader := DefaultLoader{
+		FS: sim.OSFS{},
+		Getenv: func(key string) string {
+			if key == "WARROOM_DIR" {
+				return dir
+			}
+			return ""
+		},
+		Getwd: os.Getwd,
+	}
+
+	_, err := loader.LoadChat("legacy")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "chat_v2")
+}
+
+func TestReadPreset(t *testing.T) {
+	t.Run("from session.json", func(t *testing.T) {
+		dir := t.TempDir()
+		sd := SessionData{ID: "test", Preset: "polymarket", Status: "in_progress", Rounds: make(map[string]*RoundData)}
+		b, _ := json.Marshal(sd)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "session.json"), b, 0644))
+		assert.Equal(t, "polymarket", ReadPreset(dir, sim.OSFS{}))
+	})
+	t.Run("default", func(t *testing.T) {
+		dir := t.TempDir()
+		assert.Equal(t, "strategy", ReadPreset(dir, sim.OSFS{}))
+	})
+}
+
+func TestLoadSessionData(t *testing.T) {
+	dir := t.TempDir()
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	root, err := w.EnsureDir("test")
 	require.NoError(t, err)
-	assert.Equal(t, dir, sessionDir)
-	assert.Equal(t, "resume topic", topic)
-	assert.NotNil(t, master)
-	assert.NotNil(t, reverse)
-	assert.NotNil(t, history)
-	assert.NotNil(t, summaries)
-	assert.Equal(t, 0, resumeRound)
+
+	sd := LoadSessionData(root, sim.OSFS{})
+	require.NotNil(t, sd)
+	assert.Equal(t, "test", sd.Topic)
+	assert.Equal(t, "in_progress", sd.Status)
+}
+
+func TestWriter_SetDir_LoadsExisting(t *testing.T) {
+	dir := t.TempDir()
+	w := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	root, err := w.EnsureDir("original topic")
+	require.NoError(t, err)
+
+	// Create a new writer and set dir to the existing session.
+	w2 := NewWriter(sim.OSFS{}, sim.WallClock{}, dir)
+	w2.SetDir(root)
+	assert.Equal(t, "original topic", w2.Data().Topic)
+}
+
+// loadSessionJSON is a test helper to load and parse session.json from a dir.
+func loadSessionJSON(t *testing.T, dir string) SessionData {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "session.json"))
+	require.NoError(t, err)
+	var sd SessionData
+	require.NoError(t, json.Unmarshal(b, &sd))
+	return sd
 }

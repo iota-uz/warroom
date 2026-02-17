@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/iota-uz/warroom/debate"
 	"github.com/iota-uz/warroom/internal/config"
@@ -25,9 +26,7 @@ func (p *Provider) Call(ctx context.Context, modelID string, messages []debate.M
 	if err != nil {
 		return debate.CallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 16000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
 
 	req := openai.ChatCompletionRequest{
 		Model:     modelID,
@@ -64,16 +63,14 @@ func (p *Provider) CallWithTools(ctx context.Context, modelID string, messages [
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 16000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
 
 	req := openai.ChatCompletionRequest{
 		Model:     modelID,
 		Messages:  debateMessagesToOpenAI(messages),
 		MaxTokens: maxTokens,
 	}
-	if len(tools) > 0 {
+	if len(tools) > 0 && !modelToolsUnsupported(modelID) {
 		req.Tools = debateToolSchemasToOpenAI(tools)
 		req.ToolChoice = "auto"
 	}
@@ -85,6 +82,18 @@ func (p *Provider) CallWithTools(ctx context.Context, modelID string, messages [
 		r, e := client.CreateChatCompletion(ctx, req)
 		return callResult{r}, e
 	})
+	if err != nil {
+		if len(req.Tools) > 0 && isBadRequest400(err) {
+			// Model likely rejects tool-calling payload; retry without tools and remember.
+			markModelToolsUnsupported(modelID)
+			req.Tools = nil
+			req.ToolChoice = ""
+			result, err = retryCall(func() (callResult, error) {
+				r, e := client.CreateChatCompletion(ctx, req)
+				return callResult{r}, e
+			})
+		}
+	}
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
@@ -109,9 +118,7 @@ func (p *Provider) CallDiscovery(ctx context.Context, modelID string, messages [
 	if err != nil {
 		return debate.ToolCallResult{}, err
 	}
-	if maxTokens <= 0 {
-		maxTokens = 2000
-	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 2000)
 
 	req := openai.ChatCompletionRequest{
 		Model:     modelID,
@@ -148,12 +155,132 @@ func (p *Provider) CallDiscovery(ctx context.Context, modelID string, messages [
 	}, nil
 }
 
+// Compile-time check: Provider implements debate.StreamingProvider.
+var _ debate.StreamingProvider = (*Provider)(nil)
+
+// CallWithToolsStreaming implements debate.StreamingProvider.CallWithToolsStreaming.
+// It streams partial content on eventCh and runs the full tool loop internally.
+func (p *Provider) CallWithToolsStreaming(ctx context.Context, modelID string, messages []debate.Message, maxTokens int, tools []debate.ToolSchema, eventCh chan<- debate.StreamEvent) (debate.ToolCallResult, error) {
+	client, err := openRouterClient()
+	if err != nil {
+		return debate.ToolCallResult{}, err
+	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 16000)
+
+	msgs := debateMessagesToOpenAI(messages)
+	var oaiTools []openai.Tool
+	if len(tools) > 0 && !modelToolsUnsupported(modelID) {
+		oaiTools = debateToolSchemasToOpenAI(tools)
+	}
+
+	modelKey := modelKeyForID(modelID)
+
+	req := openai.ChatCompletionRequest{
+		Model:     modelID,
+		Messages:  msgs,
+		MaxTokens: maxTokens,
+		Stream:    true,
+		StreamOptions: &openai.StreamOptions{
+			IncludeUsage: true,
+		},
+	}
+	if len(oaiTools) > 0 {
+		req.Tools = oaiTools
+		req.ToolChoice = "auto"
+	}
+
+	// Bridge: streamOneCall uses openrouter.StreamEvent, caller expects debate.StreamEvent.
+	internalCh := make(chan StreamEvent, 32)
+	fwdDone := make(chan struct{})
+	go func() {
+		forwardStreamEvents(internalCh, eventCh)
+		close(fwdDone)
+	}()
+
+	content, reasoning, toolCalls, pt, ct, streamErr := streamOneCall(client, req, modelKey, internalCh)
+	close(internalCh)
+	<-fwdDone // wait for forwarder to drain before returning
+	if streamErr != nil {
+		return p.CallWithTools(ctx, modelID, messages, maxTokens, tools)
+	}
+
+	return debate.ToolCallResult{
+		Content:          content,
+		Reasoning:        reasoning,
+		ToolCalls:        openAIToolCallsToDebate(toolCalls),
+		PromptTokens:     pt,
+		CompletionTokens: ct,
+	}, nil
+}
+
+// CallDiscoveryStreaming implements debate.StreamingProvider.CallDiscoveryStreaming.
+func (p *Provider) CallDiscoveryStreaming(ctx context.Context, modelID string, messages []debate.DiscoveryMessage, maxTokens int, tools []debate.ToolSchema, eventCh chan<- debate.StreamEvent) (debate.ToolCallResult, error) {
+	client, err := openRouterClient()
+	if err != nil {
+		return debate.ToolCallResult{}, err
+	}
+	maxTokens = normalizedMaxTokens(modelID, maxTokens, 2000)
+
+	modelKey := modelKeyForID(modelID)
+
+	req := openai.ChatCompletionRequest{
+		Model:     modelID,
+		Messages:  debateDiscoveryToOpenAI(messages),
+		MaxTokens: maxTokens,
+		Stream:    true,
+		StreamOptions: &openai.StreamOptions{
+			IncludeUsage: true,
+		},
+	}
+	if len(tools) > 0 && !modelToolsUnsupported(modelID) {
+		req.Tools = debateToolSchemasToOpenAI(tools)
+		req.ToolChoice = "auto"
+	}
+
+	internalCh := make(chan StreamEvent, 32)
+	fwdDone := make(chan struct{})
+	go func() {
+		forwardStreamEvents(internalCh, eventCh)
+		close(fwdDone)
+	}()
+
+	content, reasoning, toolCalls, pt, ct, streamErr := streamOneCall(client, req, modelKey, internalCh)
+	close(internalCh)
+	<-fwdDone // wait for forwarder to drain before returning
+	if streamErr != nil {
+		return p.CallDiscovery(ctx, modelID, messages, maxTokens, tools)
+	}
+
+	return debate.ToolCallResult{
+		Content:          content,
+		Reasoning:        reasoning,
+		ToolCalls:        openAIToolCallsToDebate(toolCalls),
+		PromptTokens:     pt,
+		CompletionTokens: ct,
+	}, nil
+}
+
+// forwardStreamEvents converts openrouter.StreamEvent to debate.StreamEvent.
+func forwardStreamEvents(src <-chan StreamEvent, dst chan<- debate.StreamEvent) {
+	for ev := range src {
+		dst <- debate.StreamEvent{
+			ModelKey: ev.ModelKey,
+			Type:     debate.StreamEventType(ev.Type),
+			Content:  ev.Content,
+		}
+	}
+}
+
 // --- Type conversion helpers ---
 
 func debateMessagesToOpenAI(msgs []debate.Message) []openai.ChatCompletionMessage {
 	out := make([]openai.ChatCompletionMessage, len(msgs))
 	for i, m := range msgs {
-		out[i] = openai.ChatCompletionMessage{Role: m.Role, Content: m.Content}
+		msg := openai.ChatCompletionMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID}
+		if len(m.ToolCalls) > 0 {
+			msg.ToolCalls = debateToolCallsToOpenAI(m.ToolCalls)
+		}
+		out[i] = msg
 	}
 	return out
 }
@@ -249,11 +376,46 @@ func (b *APIBridge) Call(_ context.Context, modelID string, messages []debate.Me
 	}, err
 }
 
-// CallWithTools delegates to the live client (not the legacy API).
+// CallWithTools delegates to the configured API bridge implementation.
 func (b *APIBridge) CallWithTools(ctx context.Context, modelID string, messages []debate.Message, maxTokens int, tools []debate.ToolSchema) (debate.ToolCallResult, error) {
-	// Use the new Provider path for tool calls.
-	p := &Provider{}
-	return p.CallWithTools(ctx, modelID, messages, maxTokens, tools)
+	modelKey := modelKeyForID(modelID)
+	orMsgs := make([]Message, len(messages))
+	for i, m := range messages {
+		orMsgs[i] = Message{
+			Role:    m.Role,
+			Content: m.Content,
+		}
+	}
+	content, _, err := b.API.CallWithTools(modelKey, orMsgs, maxTokens, 0, nil, len(tools) > 0, nil, nil)
+	_ = ctx
+	toolCalls, cleaned := parseScriptedToolCalls(content)
+	return debate.ToolCallResult{
+		Content:          cleaned,
+		ToolCalls:        toolCalls,
+		PromptTokens:     0,
+		CompletionTokens: 0,
+	}, err
+}
+
+func parseScriptedToolCalls(content string) ([]debate.ToolCall, string) {
+	trimmed := strings.TrimSpace(content)
+	const prefix = "__warroom_sim_tool:"
+	if !strings.HasPrefix(trimmed, prefix) {
+		return nil, content
+	}
+	rest := strings.TrimPrefix(trimmed, prefix)
+	rest = strings.TrimSuffix(rest, "__")
+	parts := strings.SplitN(rest, " ", 2)
+	name := strings.TrimSpace(parts[0])
+	args := "{}"
+	if len(parts) == 2 && strings.TrimSpace(parts[1]) != "" {
+		args = strings.TrimSpace(parts[1])
+	}
+	return []debate.ToolCall{{
+		ID:        "tc_scripted_" + name,
+		Name:      name,
+		Arguments: args,
+	}}, ""
 }
 
 // CallDiscovery delegates to the legacy API.
@@ -269,12 +431,11 @@ func (b *APIBridge) CallDiscovery(_ context.Context, _ string, messages []debate
 	}, err
 }
 
-// modelKeyForID finds the config.Models key that maps to the given model ID.
+// modelKeyForID finds the runtime model key that maps to the given model ID.
 func modelKeyForID(modelID string) string {
-	for key, id := range config.Models {
-		if id == modelID {
-			return key
-		}
+	key, err := config.ModelKeyForID(modelID)
+	if err == nil {
+		return key
 	}
 	// Fallback: use as-is (might be a key already).
 	return modelID

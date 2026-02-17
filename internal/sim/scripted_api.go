@@ -151,6 +151,10 @@ func (s *ScriptedAPI) Call(modelKey string, messages []openrouter.Message, _ int
 	return s.FallbackContent, 10, 10, nil
 }
 
+func (s *ScriptedAPI) CallWithResponseFormat(modelKey string, messages []openrouter.Message, maxTokens int, _ interface{}) (string, int, int, error) {
+	return s.Call(modelKey, messages, maxTokens)
+}
+
 func (s *ScriptedAPI) CallDiscoveryStep(_ []openrouter.DiscoveryMessage, _ []openai.Tool, _ int) (string, []openai.ToolCall, int, int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -224,47 +228,23 @@ func DefaultDebateResponses(rng *rand.Rand) *ScriptedAPI {
 	api.Rng = rng
 	api.ToolPlan = DefaultToolPlan
 
-	// Smoke test response (called on "opus")
-	api.CallResponses["opus"] = append(api.CallResponses["opus"], ScriptedResponse{
-		Content: "OK", Prompt: 5, Complete: 2,
-	})
-
-	// Summarizer and moderator responses (multiple rounds)
-	for r := 0; r < 5; r++ {
-		api.CallResponses["summarizer"] = append(api.CallResponses["summarizer"], ScriptedResponse{
-			Content: fmt.Sprintf("Round %d summary: all models contributed.", r), Prompt: 100, Complete: 50,
+	chatModels := []string{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"}
+	for _, m := range chatModels {
+		// First turn for each model: signal readiness to vote.
+		api.CallWithToolsResponses[m] = append(api.CallWithToolsResponses[m], ScriptedResponse{
+			Content: "__warroom_sim_tool:start_vote__",
+			Prompt:  100, Complete: 20,
 		})
-		api.CallResponses["moderator"] = append(api.CallResponses["moderator"], ScriptedResponse{
-			Content: "[AUTO-MODERATOR]: Round was productive. Continue.", Prompt: 100, Complete: 20,
+		// Follow-up turn output after tool execution.
+		api.CallWithToolsResponses[m] = append(api.CallWithToolsResponses[m], ScriptedResponse{
+			Content:  fmt.Sprintf("[%s] Ready to vote. Core argument preserved.", m),
+			Prompt:   120,
+			Complete: 80,
 		})
 	}
 
-	// Round 0-4: responses for each model.
-	// Populate both CallResponses and CallWithToolsResponses since the pipeline
-	// may emit either CallLLMAction or CallLLMWithToolsAction depending on
-	// whether tool schemas are provided.
-	roundModels := [][]string{
-		{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
-		{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
-		{"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
-		{"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
-		{"gpt", "opus"},
-	}
-	for r, models := range roundModels {
-		for _, m := range models {
-			resp := ScriptedResponse{
-				Content:  fmt.Sprintf("[%s round %d] Analysis and proposal.", m, r),
-				Prompt:   200,
-				Complete: 100,
-			}
-			api.CallResponses[m] = append(api.CallResponses[m], resp)
-			api.CallWithToolsResponses[m] = append(api.CallWithToolsResponses[m], resp)
-		}
-	}
-
-	// Round 5: uses APICallCmd (not CallWithTools) — votes
-	round5Models := []string{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"}
-	for _, m := range round5Models {
+	// Hidden ballots during voting stage use plain Call.
+	for _, m := range chatModels {
 		vote := "YES"
 		if rng != nil && rng.Float64() < 0.3 {
 			vote = "NO"
@@ -290,22 +270,12 @@ func DefaultToolPlan(modelKey string, roundN int, iter int, _ *rand.Rand) []Tool
 	}
 	var specs []ToolCallSpec
 	specs = append(specs, ToolCallSpec{Name: "calculate", Args: map[string]interface{}{"expression": "2+2"}, ID: "tc_calc"})
-	if roundN > 0 {
-		specs = append(specs, ToolCallSpec{Name: "warroom_recall", Args: map[string]interface{}{"query": "What are the key points so far?"}, ID: "tc_recall"})
-	}
-	defaultOrder := [][]string{
-		{"gemini", "deepseek", "kimi", "gpt", "opus", "grok"},
-		{"kimi", "gpt", "opus", "gemini", "grok", "deepseek"},
-		{"deepseek", "grok", "gemini", "kimi", "opus", "gpt"},
-		{"opus", "gpt", "grok", "kimi", "gemini", "deepseek"},
-		{"gpt", "opus"},
-		{"gemini", "grok", "kimi", "gpt", "opus", "deepseek"},
-	}
-	if roundN >= 0 && roundN < len(defaultOrder) {
-		order := defaultOrder[roundN]
-		if len(order) > 0 && modelKey == order[0] {
-			specs = append(specs, ToolCallSpec{Name: "warroom_search", Args: map[string]interface{}{"query": fmt.Sprintf("Round %d baseline data", roundN), "context": "simulation tool-loop"}, ID: "tc_search"})
-		}
+	if roundN > 0 && modelKey == "gpt" {
+		specs = append(specs, ToolCallSpec{
+			Name: "transcript_search",
+			Args: map[string]interface{}{"query": "baseline data", "limit": 2},
+			ID:   "tc_transcript",
+		})
 	}
 	return specs
 }
