@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import type { AskUserQuestion } from "../../types/protocol";
 import { formatAnswers, type QuestionAnswer } from "./formatAnswers";
 import { QuestionStep } from "./QuestionStep";
@@ -14,31 +14,18 @@ export function AskUserOverlay({
   toolCallID,
   onAnswer,
 }: AskUserOverlayProps) {
-  // --- Fix #14: track JSON parse errors visibly ---
-  const [parseError, setParseError] = useState<string | null>(null);
-
-  let parsed: { questions?: AskUserQuestion[] } = {};
-  try {
-    parsed = JSON.parse(argsJSON);
-  } catch {
-    if (!parseError) {
-      // We set parse error state via effect below to avoid setting state during render
-    }
-  }
-
-  useEffect(() => {
+  // F20: Parse once via useMemo — avoids flash-of-wrong-content
+  const { questions, parseError } = useMemo(() => {
     try {
-      JSON.parse(argsJSON);
+      const parsed = JSON.parse(argsJSON) as { questions?: AskUserQuestion[] };
+      const qs: AskUserQuestion[] = parsed.questions ?? [
+        { question: argsJSON, header: "Answer", options: [], multiSelect: false },
+      ];
+      return { questions: qs, parseError: null };
     } catch {
-      setParseError("Invalid question format from backend");
+      return { questions: [] as AskUserQuestion[], parseError: "Invalid question format from backend" };
     }
   }, [argsJSON]);
-
-  const questions: AskUserQuestion[] = parsed.questions ?? (
-    parseError
-      ? [] // Don't fabricate a question from invalid JSON
-      : [{ question: argsJSON, header: "Answer", options: [], multiSelect: false }]
-  );
 
   const totalSteps = questions.length;
 

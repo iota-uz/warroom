@@ -19,6 +19,9 @@ export interface ElectronAPI {
   listSessions(): Promise<unknown>;
   getSession(id: string): Promise<unknown>;
   openSessionsFolder(): Promise<void>;
+  restartBackend(): Promise<void>;
+  setApiKey(apiKey: string): Promise<void>;
+  saveFile(filename: string, content: string): Promise<string | null>;
   quit(): Promise<void>;
   platform: string;
   onNavigate(callback: (path: string) => void): () => void;
@@ -51,6 +54,9 @@ const electronAPI: ElectronAPI = {
   listSessions: () => ipcRenderer.invoke("sessions:list"),
   getSession: (id) => ipcRenderer.invoke("sessions:get", id),
   openSessionsFolder: () => ipcRenderer.invoke("app:openSessionsFolder"),
+  restartBackend: () => ipcRenderer.invoke("app:restartBackend"),
+  setApiKey: (apiKey) => ipcRenderer.invoke("app:setApiKey", apiKey),
+  saveFile: (filename, content) => ipcRenderer.invoke("app:saveFile", filename, content),
   quit: () => ipcRenderer.invoke("app:quit"),
   platform: process.platform,
   onNavigate: (callback) => {

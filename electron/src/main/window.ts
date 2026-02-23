@@ -1,4 +1,4 @@
-import { BrowserWindow } from "electron";
+import { app, BrowserWindow, session } from "electron";
 import windowStateKeeper from "electron-window-state";
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -32,6 +32,20 @@ export function createWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
+
+  // F05: Set production CSP via session headers
+  if (app.isPackaged) {
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          "Content-Security-Policy": [
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'",
+          ],
+        },
+      });
+    });
+  }
 
   windowState.manage(mainWindow);
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);

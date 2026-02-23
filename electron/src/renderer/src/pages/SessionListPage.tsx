@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { PageShell } from "../layouts/PageShell";
 import { StatusBadge } from "../components/ui/StatusBadge";
@@ -7,6 +7,8 @@ import { useSessionList } from "../hooks/useSessions";
 export function SessionListPage() {
   const { sessions, loading, error, refresh } = useSessionList();
   const [, navigate] = useLocation();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -23,6 +25,21 @@ export function SessionListPage() {
     e.stopPropagation();
     navigate(`/debate?resume=${encodeURIComponent(sessionId)}`);
   };
+
+  // F32: Filter sessions by search term and status
+  const filtered = useMemo(() => {
+    let result = sessions;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      result = result.filter(
+        (s) => (s.topic || "").toLowerCase().includes(q) || s.id.toLowerCase().includes(q),
+      );
+    }
+    if (statusFilter !== "all") {
+      result = result.filter((s) => s.status === statusFilter);
+    }
+    return result;
+  }, [sessions, search, statusFilter]);
 
   return (
     <PageShell>
@@ -52,6 +69,30 @@ export function SessionListPage() {
         </Link>
       </div>
 
+      {/* F32: Search and filter */}
+      {sessions.length > 0 && (
+        <div className="flex items-center gap-3 mb-6">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search sessions..."
+            aria-label="Search sessions"
+            className="flex-1 bg-surface border border-border-dim rounded-md px-3 py-2 text-sm text-text font-body placeholder:text-subtle focus:outline-none focus:ring-1 focus:ring-accent/50"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+            className="bg-surface border border-border-dim rounded-md px-3 py-2 text-sm text-text font-body focus:outline-none focus:ring-1 focus:ring-accent/50 cursor-pointer"
+          >
+            <option value="all">All</option>
+            <option value="complete">Complete</option>
+            <option value="in_progress">In Progress</option>
+          </select>
+        </div>
+      )}
+
       {loading && (
         <p className="text-muted font-body">Loading sessions...</p>
       )}
@@ -66,7 +107,10 @@ export function SessionListPage() {
 
       {!loading && !error && sessions.length > 0 && (
         <div className="space-y-3">
-          {sessions.map((s) => (
+          {filtered.length === 0 && (
+            <p className="text-subtle font-body">No sessions match your search.</p>
+          )}
+          {filtered.map((s) => (
             <Link
               key={s.id}
               href={`/sessions/${s.id}`}

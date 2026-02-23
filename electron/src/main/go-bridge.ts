@@ -28,6 +28,8 @@ type PendingRequest = {
   reject: (reason: Error) => void;
 };
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 120_000; // 2 minutes
+
 export class GoBridge {
   private process: ChildProcess | null = null;
   private readline: Interface | null = null;
@@ -98,11 +100,12 @@ export class GoBridge {
     this.process.on("error", (err) => {
       console.error("[go-bridge] process error:", err);
       this.cleanup();
+      this.onExit?.();
     });
   }
 
   /** Send a JSON-RPC request and wait for the response. */
-  async request(method: string, params?: unknown): Promise<unknown> {
+  async request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown> {
     if (!this.process?.stdin?.writable) {
       throw new Error("Go process not running");
     }
@@ -115,11 +118,29 @@ export class GoBridge {
       params,
     };
 
+    const timeout = timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Request "${method}" timed out after ${timeout}ms`));
+      }, timeout);
+
+      this.pending.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        reject: (reason) => {
+          clearTimeout(timer);
+          reject(reason);
+        },
+      });
+
       const line = JSON.stringify(req) + "\n";
       this.process!.stdin!.write(line, (err) => {
         if (err) {
+          clearTimeout(timer);
           this.pending.delete(id);
           reject(err);
         }
@@ -181,7 +202,7 @@ export class GoBridge {
     this.readline?.close();
     this.readline = null;
     this.process = null;
-    // Reject all pending requests
+    // Reject all pending requests (reject() clears individual timers)
     for (const [, pending] of this.pending) {
       pending.reject(new Error("Go process terminated"));
     }

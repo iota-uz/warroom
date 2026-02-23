@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { DashboardHeader } from "./DashboardHeader";
 import { ModelRoster } from "../roster/ModelRoster";
 import { AskUserOverlay } from "../askuser/AskUserOverlay";
@@ -122,14 +122,14 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return parts;
 }
 
-function renderTranscriptEvent(event: TranscriptEvent) {
+// F06: Memoized transcript event component — only re-renders when the event changes
+const TranscriptEventItem = memo(function TranscriptEventItem({ event }: { event: TranscriptEvent }) {
   const badge = roleBadge(event.role);
   const actor = event.actor || event.role;
   const content = (event.content ?? "").trim();
   const isTool = event.role === "tool";
   const isVote = event.role === "vote";
 
-  // Visual differentiation by role
   const borderClass = isTool
     ? "border-border-dim/60 bg-surface/40"
     : isVote
@@ -138,7 +138,7 @@ function renderTranscriptEvent(event: TranscriptEvent) {
 
   return (
     <article
-      key={event.id}
+      aria-label={`${actor}, turn ${event.turn}, ${badge.label.toLowerCase()}`}
       className={`rounded-lg border px-4 py-3 animate-fade-in ${borderClass}`}
     >
       <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -170,7 +170,7 @@ function renderTranscriptEvent(event: TranscriptEvent) {
       </div>
     </article>
   );
-}
+});
 
 export function DebateDashboard({
   state,
@@ -192,7 +192,7 @@ export function DebateDashboard({
     phase === "loading_topic" ||
     phase === "resume_loading";
   const isTerminal = phase === "complete" || phase === "error";
-  const canOperate = connected && !isTerminal && phase !== "topic_input";
+  const canOperate = connected && !isTerminal && phase !== "topic_input" && !askUser;
   const voteInFlight = snapshot?.votingStarted ?? false;
 
   const [operatorInput, setOperatorInput] = useState("");
@@ -291,6 +291,23 @@ export function DebateDashboard({
     return () => clearTimeout(exportTimerRef.current);
   }, []);
 
+  // F31: Keyboard shortcuts — use ref to avoid re-registering on every render
+  const handleExportRef = useRef(handleExport);
+  handleExportRef.current = handleExport;
+  const transcriptLenRef = useRef(transcript.length);
+  transcriptLenRef.current = transcript.length;
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const meta = e.metaKey || e.ctrlKey;
+      if (meta && e.key === "e" && transcriptLenRef.current > 0) {
+        e.preventDefault();
+        void handleExportRef.current();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+
   return (
     <div className="h-screen flex flex-col bg-base noise-overlay">
       <DashboardHeader
@@ -337,7 +354,9 @@ export function DebateDashboard({
                 onGoHome={onGoHome}
               />
             ) : transcript.length > 0 ? (
-              transcript.map(renderTranscriptEvent)
+              transcript.map((event) => (
+                <TranscriptEventItem key={event.id} event={event} />
+              ))
             ) : activities.length > 0 ? (
               <div className="space-y-2">
                 {activities.slice(-14).map((activity, idx) => (
@@ -351,9 +370,14 @@ export function DebateDashboard({
               </div>
             ) : (
               <div className="flex items-center justify-center h-full text-subtle text-sm italic font-body">
-                {isBootstrapping
-                  ? "Initializing room..."
-                  : "Waiting for first turn..."}
+                {isBootstrapping ? (
+                  <div className="flex items-center gap-3">
+                    <div className="w-4 h-4 border-2 border-accent/50 border-t-accent rounded-full animate-spin" />
+                    <span>Initializing room...</span>
+                  </div>
+                ) : (
+                  "Waiting for first turn..."
+                )}
               </div>
             )}
           </div>
@@ -368,7 +392,7 @@ export function DebateDashboard({
             </div>
           )}
 
-          <div className="border-t border-border-dim px-4 py-3 bg-surface/40">
+          <div className={`border-t border-border-dim px-4 py-3 bg-surface/40 ${askUser ? "opacity-50 pointer-events-none" : ""}`}>
             <div className="flex items-center gap-2 mb-2">
               <span className="text-[11px] font-display text-muted tracking-[0.18em]">
                 OPERATOR CONTROLS
@@ -387,6 +411,7 @@ export function DebateDashboard({
             </div>
             <div className="flex items-end gap-2">
               <textarea
+                aria-label="Operator message"
                 value={operatorInput}
                 onChange={(e) => setOperatorInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -431,6 +456,7 @@ export function DebateDashboard({
               message={error}
               onDismiss={onDismissError}
               onGoHome={onGoHome}
+              showRestart={!connected}
             />
           )}
         </main>

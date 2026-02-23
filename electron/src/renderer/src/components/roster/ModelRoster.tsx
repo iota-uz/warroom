@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useRef, useMemo, memo } from "react";
 import { ModelCard } from "./ModelCard";
 import type { Activity, TranscriptEvent, VoteBallot } from "../../types/protocol";
 
@@ -90,7 +90,24 @@ function deriveModelStatuses(
   return statuses;
 }
 
-export function ModelRoster({
+// F16: Use stable key to avoid recomputing on every stream tick.
+// The agent list only changes when new agents appear, not on every excerpt update.
+function useStableAgentList(
+  activities: Activity[],
+  transcript: TranscriptEvent[],
+  currentSpeaker?: string,
+): string[] {
+  const prevRef = useRef<string[]>([]);
+  const agents = collectAgents(activities, transcript, currentSpeaker);
+  const key = agents.join(",");
+  const prevKey = prevRef.current.join(",");
+  if (key !== prevKey) {
+    prevRef.current = agents;
+  }
+  return prevRef.current;
+}
+
+export const ModelRoster = memo(function ModelRoster({
   activities,
   transcript,
   currentSpeaker,
@@ -101,17 +118,14 @@ export function ModelRoster({
   voteBallots,
   votingStarted,
 }: ModelRosterProps) {
-  const statuses = useMemo(
-    () => deriveModelStatuses(activities, transcript, phase, currentSpeaker),
-    [activities, transcript, phase, currentSpeaker],
-  );
-  const aliases = useMemo(
-    () => collectAgents(activities, transcript, currentSpeaker),
-    [activities, transcript, currentSpeaker],
-  );
+  const statuses = deriveModelStatuses(activities, transcript, phase, currentSpeaker);
+  const aliases = useStableAgentList(activities, transcript, currentSpeaker);
 
   const isVoting = votingStarted || phase === "voting";
-  const ballotCount = Object.keys(voteBallots ?? {}).length;
+  const ballotCount = useMemo(
+    () => Object.keys(voteBallots ?? {}).length,
+    [voteBallots],
+  );
 
   return (
     <aside role="complementary" aria-label="Model roster" className="w-60 border-r border-border-dim flex flex-col bg-surface/50">
@@ -156,7 +170,6 @@ export function ModelRoster({
               <span className="text-subtle">Voted</span>
               <span className="font-mono text-accent">{ballotCount}/{agentCount}</span>
             </div>
-            {/* Voting progress bar */}
             <div
               role="progressbar"
               aria-valuenow={agentCount > 0 ? Math.round((ballotCount / agentCount) * 100) : 0}
@@ -180,4 +193,4 @@ export function ModelRoster({
       </div>
     </aside>
   );
-}
+});

@@ -16,7 +16,14 @@ export function BallotCard({ agent, ballot }: BallotCardProps) {
           {ballot.confidence}% confidence
         </span>
       </div>
-      <div className="h-1.5 bg-base rounded-full overflow-hidden mb-2">
+      <div
+        role="progressbar"
+        aria-valuenow={ballot.confidence}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`${agent} confidence: ${ballot.confidence}%`}
+        className="h-1.5 bg-base rounded-full overflow-hidden mb-2"
+      >
         <div
           className="h-full bg-success/70 rounded-full transition-all duration-700"
           style={{ width: `${ballot.confidence}%` }}

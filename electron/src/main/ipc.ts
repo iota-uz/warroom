@@ -1,4 +1,5 @@
-import { ipcMain, shell, BrowserWindow } from "electron";
+import { app, dialog, ipcMain, shell, BrowserWindow } from "electron";
+import { writeFile } from "node:fs/promises";
 import { GoBridge } from "./go-bridge";
 
 export function setupIPC(bridge: GoBridge, getWindow: () => BrowserWindow | null): void {
@@ -41,8 +42,7 @@ export function setupIPC(bridge: GoBridge, getWindow: () => BrowserWindow | null
   });
 
   // Desktop features
-  ipcMain.handle("app:openSessionsFolder", async () => {
-    const { app } = await import("electron");
+  ipcMain.handle("app:openSessionsFolder", () => {
     const sessionsPath = app.isPackaged
       ? `${app.getPath("userData")}/sessions`
       : `${process.cwd()}/sessions`;
@@ -50,8 +50,45 @@ export function setupIPC(bridge: GoBridge, getWindow: () => BrowserWindow | null
   });
 
   ipcMain.handle("app:quit", () => {
-    const { app } = require("electron");
     app.quit();
+  });
+
+  // F08: Restart the Go backend process
+  ipcMain.handle("app:restartBackend", () => {
+    bridge.kill();
+    try {
+      bridge.start();
+    } catch (err) {
+      console.error("[ipc] failed to restart backend:", err);
+      throw err;
+    }
+  });
+
+  // F11: Set API key and restart backend with it
+  ipcMain.handle("app:setApiKey", (_event, apiKey: string) => {
+    if (!apiKey || !apiKey.trim()) {
+      throw new Error("API key cannot be empty");
+    }
+    bridge.kill();
+    try {
+      bridge.start({ apiKey: apiKey.trim() });
+    } catch (err) {
+      console.error("[ipc] failed to start backend with new API key:", err);
+      throw err;
+    }
+  });
+
+  // F30: Native save file dialog
+  ipcMain.handle("app:saveFile", async (_event, filename: string, content: string) => {
+    const win = getWindow() ?? BrowserWindow.getFocusedWindow();
+    if (!win) return null;
+    const result = await dialog.showSaveDialog(win, {
+      defaultPath: filename,
+      filters: [{ name: "Markdown", extensions: ["md"] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    await writeFile(result.filePath, content, "utf-8");
+    return result.filePath;
   });
 
   // Forward Go notifications to renderer

@@ -14,13 +14,10 @@ export function createNotificationListener(setState: SetState) {
     switch (method) {
       case "state": {
         const snap = params as StateSnapshot;
-        setState((s) => {
-          return {
-            ...s,
-            snapshot: snap,
-            ...(s.askUser ? {} : { askUser: null }),
-          };
-        });
+        setState((s) => ({
+          ...s,
+          snapshot: snap,
+        }));
         break;
       }
       case "phaseChange":

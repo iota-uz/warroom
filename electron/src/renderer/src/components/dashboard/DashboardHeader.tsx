@@ -55,14 +55,16 @@ export function DashboardHeader({
   }
 
   return (
-    <header className="border-b border-border-dim pt-9">
+    <header aria-label="Debate status" className="border-b border-border-dim pt-9">
       {/* Top bar */}
       <div className="flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-4">
           <span className="font-display font-bold text-accent tracking-[0.2em] text-sm">
             WAR ROOM
           </span>
-          <Badge label={phaseLabel} variant={badgeVariant} />
+          <span aria-live="polite" aria-atomic="true">
+            <Badge label={phaseLabel} variant={badgeVariant} />
+          </span>
           {isActive && (
             <span className="text-subtle text-xs font-mono tabular-nums">
               {formatTimer(elapsed)}
@@ -78,6 +80,7 @@ export function DashboardHeader({
           </span>
           {onShutdown && (
             <button
+              aria-label="Cancel debate"
               onClick={onShutdown}
               disabled={shutdownPending}
               className="text-[10px] font-display tracking-wider text-error/70 hover:text-error transition-colors disabled:opacity-50 cursor-pointer"

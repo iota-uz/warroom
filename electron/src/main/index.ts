@@ -50,13 +50,16 @@ app.whenReady().then(() => {
     }
   });
 
-  // Minimize to tray on window close (instead of quitting)
-  win.on("close", (event) => {
-    if (!(app as typeof app & { isQuitting: boolean }).isQuitting) {
-      event.preventDefault();
-      win.hide();
-    }
-  });
+  // F10: Minimize to tray on window close — macOS only.
+  // On Windows, closing the window quits the app (standard behavior).
+  if (process.platform === "darwin") {
+    win.on("close", (event) => {
+      if (!(app as typeof app & { isQuitting: boolean }).isQuitting) {
+        event.preventDefault();
+        win.hide();
+      }
+    });
+  }
 });
 
 // Mark the app as quitting to allow window close

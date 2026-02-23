@@ -3,6 +3,7 @@ import { Link, useLocation } from "wouter";
 import { PageShell } from "../../layouts/PageShell";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useSessionList } from "../../hooks/useSessions";
+import { listenForUpdateDownloaded } from "../../hooks/useNotifications";
 
 interface PresetInfo {
   id: string;
@@ -35,17 +36,34 @@ export function LandingScreen() {
   const [showOptions, setShowOptions] = useState(false);
   const [config, setConfig] = useState<ConfigData | null>(null);
   const [configError, setConfigError] = useState(false);
+  const [updateReady, setUpdateReady] = useState<string | null>(null);
   const [, navigate] = useLocation();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { sessions, loading: sessionsLoading } = useSessionList();
   const recentSessions = sessions.slice(0, MAX_RECENT_SESSIONS);
 
+  // F19: Retry config fetch with backoff for cold-start race
   useEffect(() => {
-    window.electronAPI
-      .getConfig()
-      .then((data) => setConfig(data as ConfigData))
-      .catch(() => setConfigError(true));
+    let cancelled = false;
+    const fetchConfig = async (retriesLeft: number, delayMs: number) => {
+      try {
+        const data = await window.electronAPI.getConfig();
+        if (!cancelled) {
+          setConfig(data as ConfigData);
+          setConfigError(false);
+        }
+      } catch {
+        if (!cancelled && retriesLeft > 0) {
+          await new Promise((r) => setTimeout(r, delayMs));
+          if (!cancelled) await fetchConfig(retriesLeft - 1, delayMs * 2);
+        } else if (!cancelled) {
+          setConfigError(true);
+        }
+      }
+    };
+    void fetchConfig(3, 1000);
+    return () => { cancelled = true; };
   }, []);
 
   const handleSubmit = () => {
@@ -69,6 +87,11 @@ export function LandingScreen() {
     navigate(`/debate?resume=${encodeURIComponent(sessionId)}`);
   };
 
+  // F09: Listen for update-downloaded events
+  useEffect(() => {
+    return listenForUpdateDownloaded((version) => setUpdateReady(version));
+  }, []);
+
   const presets = config?.presets ?? [];
   const hasAPIKey = configError ? false : (config?.hasAPIKey ?? true);
   const hasSessions = !sessionsLoading && recentSessions.length > 0;
@@ -86,6 +109,15 @@ export function LandingScreen() {
           </p>
         </div>
 
+        {/* F09: Update available banner */}
+        {updateReady && (
+          <div className="mb-6 px-4 py-3 bg-success/10 border border-success/30 rounded-lg text-center">
+            <p className="text-success text-sm font-body">
+              Version {updateReady} is ready. Restart the app to apply the update.
+            </p>
+          </div>
+        )}
+
         {/* Connection / API key warning */}
         {configError && (
           <div className="mb-6 px-4 py-3 bg-error/10 border border-error/30 rounded-lg text-center">
@@ -95,10 +127,32 @@ export function LandingScreen() {
           </div>
         )}
         {!configError && !hasAPIKey && (
-          <div className="mb-6 px-4 py-3 bg-error/10 border border-error/30 rounded-lg text-center">
-            <p className="text-error text-sm font-body">
-              No API key detected. Set <code className="font-mono text-xs bg-surface-2 px-1 py-0.5 rounded">OPENROUTER_API_KEY</code> environment variable before starting.
+          <div className="mb-6 px-4 py-3 bg-error/10 border border-error/30 rounded-lg">
+            <p className="text-error text-sm font-body mb-2 text-center">
+              No API key detected.
             </p>
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                placeholder="Enter your OpenRouter API key"
+                aria-label="OpenRouter API key"
+                className="flex-1 bg-base border border-border-dim rounded-md px-3 py-2 text-sm text-text font-mono placeholder:text-subtle focus:outline-none focus:ring-1 focus:ring-accent/50"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    const val = (e.target as HTMLInputElement).value.trim();
+                    if (val) {
+                      void window.electronAPI.setApiKey(val).then(() => {
+                        setConfig((prev) => prev ? { ...prev, hasAPIKey: true } : prev);
+                        setConfigError(false);
+                      }).catch(() => {
+                        setConfigError(true);
+                      });
+                    }
+                  }
+                }}
+              />
+              <span className="text-[10px] text-subtle font-body">Press Enter to save</span>
+            </div>
           </div>
         )}
 
@@ -128,7 +182,7 @@ export function LandingScreen() {
             className="text-subtle hover:text-muted text-xs font-display tracking-wider transition-colors cursor-pointer"
           >
             {showOptions ? "HIDE OPTIONS" : "OPTIONS"}
-            <span className={`ml-1 inline-block transition-transform duration-200 ${showOptions ? "rotate-180" : ""}`}>
+            <span aria-hidden="true" className={`ml-1 inline-block transition-transform duration-200 ${showOptions ? "rotate-180" : ""}`}>
               &#x25BC;
             </span>
           </button>

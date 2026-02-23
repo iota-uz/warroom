@@ -15,11 +15,17 @@ export function DebatePage() {
   const { state, connect, answerUser, forceVote, operatorMessage, shutdown, reset, dismissError } =
     useDebate({ preset, cheap });
 
+  // F13/F14: connect is now stable (no deps), so this effect only fires
+  // when topic/resume actually change or on mount/unmount.
   useEffect(() => {
     connect(topic, resume);
     return () => {
-      // Disconnect when route params change or component unmounts
-      void window.electronAPI.debate.shutdown().catch(() => {});
+      void window.electronAPI.debate.shutdown().catch((err) => {
+        const msg = err instanceof Error ? err.message : "";
+        if (!msg.includes("not running") && !msg.includes("terminated")) {
+          console.error("[DebatePage] cleanup shutdown error:", err);
+        }
+      });
     };
   }, [topic, resume, connect]);
 

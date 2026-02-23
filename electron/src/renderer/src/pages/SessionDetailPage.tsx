@@ -15,17 +15,20 @@ function renderEventContent(content?: string, toolName?: string): string {
 export function SessionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
-  const { session, loading, error } = useSessionDetail(id!);
-  const transcript = session?.chat?.transcript ?? [];
-  const ballots = Object.entries(session?.chat?.vote_ballots ?? {}).sort(
-    ([, a], [, b]) => b.confidence - a.confidence,
-  );
+
+  // All hooks must be called before any conditional returns (React Rules of Hooks)
+  const { session, loading, error } = useSessionDetail(id ?? "");
   const [exportFlash, setExportFlash] = useState(false);
   const exportTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     return () => clearTimeout(exportTimerRef.current);
   }, []);
+
+  const transcript = session?.chat?.transcript ?? [];
+  const ballots = Object.entries(session?.chat?.vote_ballots ?? {}).sort(
+    ([, a], [, b]) => b.confidence - a.confidence,
+  );
 
   const handleExport = useCallback(async () => {
     if (!session) return;
@@ -37,6 +40,12 @@ export function SessionDetailPage() {
       exportTimerRef.current = setTimeout(() => setExportFlash(false), 2000);
     }
   }, [session, transcript]);
+
+  // F17: Guard against undefined id — after all hooks
+  if (!id) {
+    navigate("/sessions");
+    return null;
+  }
 
   const canResume = session?.status === "in_progress";
 
@@ -60,7 +69,7 @@ export function SessionDetailPage() {
           )}
           {canResume && (
             <button
-              onClick={() => navigate(`/debate?resume=${encodeURIComponent(id!)}`)}
+              onClick={() => navigate(`/debate?resume=${encodeURIComponent(id)}`)}
               className="text-[10px] font-display tracking-wider text-accent hover:text-accent-dim transition-colors px-3 py-1.5 border border-accent/30 hover:border-accent/60 rounded-md cursor-pointer"
             >
               RESUME

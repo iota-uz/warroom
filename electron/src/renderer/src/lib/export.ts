@@ -19,21 +19,24 @@ export function transcriptToMarkdown(
   return lines.join("\n");
 }
 
+/** Export markdown via native save dialog, with clipboard copy as fallback. */
 export async function copyOrDownload(
   markdown: string,
   filename: string,
 ): Promise<boolean> {
+  // F30: Try native save dialog first
+  try {
+    const savedPath = await window.electronAPI.saveFile(filename, markdown);
+    if (savedPath) return true;
+    // User cancelled save dialog — fall through to clipboard
+  } catch {
+    // saveFile not available — fall through to clipboard
+  }
+
   try {
     await navigator.clipboard.writeText(markdown);
     return true; // copied
   } catch {
-    const blob = new Blob([markdown], { type: "text/markdown" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-    return false; // downloaded
+    return false;
   }
 }
